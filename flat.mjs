@@ -65,14 +65,18 @@ const scales = [
   { pitch: 12, stroke: 2, band: 8, rings: 8 },
 ];
 
-export function artboardGrid(width, height, columns) {
+export function artboardGrid(width, height, columns, frame = 0) {
   const rows = Math.max(2, Math.round((columns * height) / width));
   const margin = Math.min(width, height) * 0.052;
+  // Tile bounds already include half a gutter at each perimeter edge.
+  // Reserve the other two halves before fitting the square cells.
+  const across = columns + frame;
+  const down = rows + frame;
   // Keep the average margin near the original, with a minimum on each side.
   const pitch = Math.min(
-    (width + height - 4 * margin) / (columns + rows),
-    (width - margin) / columns,
-    (height - margin) / rows,
+    (width + height - 4 * margin) / (across + down),
+    (width - margin) / across,
+    (height - margin) / down,
   );
   return { rows, pitch, x: (width - columns * pitch) / 2, y: (height - rows * pitch) / 2 };
 }
@@ -273,19 +277,39 @@ export function drawMotif(name, width, height, ink, turn, level, drawGaps = fals
   }
 }
 
+// Retain the sample indices as the curve moves. A sample that becomes
+// paper would hide the perimeter, so fall back to the ink swatch.
+export function frameSwatches({ ink, paper }, colors) {
+  const base = [ink.toUpperCase(), paper.toUpperCase()];
+  return [ink, ...colors.map((color) => (base.includes(color.toUpperCase()) ? null : color))];
+}
+
 export function renderFlat(settings, colors) {
   const [width, height] = formats[settings.format];
   const { columns, span, flatSeed, gutter, ink, paper } = settings;
-  const grid = artboardGrid(width, height, columns);
+  const framed = settings.solidFrame && gutter > 0;
+  const swatches = framed ? frameSwatches(settings, colors) : null;
+  const frameColor = framed ? (swatches[settings.frameIndex] ?? ink) : null;
+  const accents = framed ? swatches.slice(1) : colors;
+  const grid = artboardGrid(width, height, columns, framed ? gutter / 100 : 0);
   const tiles = partition(columns, grid.rows, span, flatSeed);
   const gap = (cell * gutter) / 100;
   const scale = grid.pitch / cell;
+  const half = (gap * scale) / 2;
+  // As in Memphis' grid.pde, the exposed parts of one field form both
+  // the interior gutters and the perimeter. Merged tiles cover their seams.
+  const frame = framed
+    ? `<rect x="${grid.x - half}" y="${grid.y - half}" width="${columns * grid.pitch + 2 * half}" height="${grid.rows * grid.pitch + 2 * half}" fill="${frameColor}"/>`
+    : '';
   const random = randomStream(flatSeed ^ 0x9e3779b9);
   const art = tiles.map(({ x, y, w, h }) => {
     const motif = settings.motifs[Math.floor(random() * settings.motifs.length)];
-    const accent = colors[Math.floor(random() * colors.length)];
-    const light = random() * 100 < settings.coverage ? accent : paper;
-    const reverse = random() < 0.4;
+    const accent = accents[Math.floor(random() * accents.length)];
+    const tint = random() * 100 < settings.coverage;
+    const light = tint && accent && accent !== frameColor ? accent : paper;
+    // Keep a light ground against the ink frame, like wireFillGrid.
+    // Still consume the same random values so the layout stays fixed.
+    const reverse = random() < 0.4 && frameColor !== ink;
     // Painting paper over ink at the clip boundary leaves a hairline when
     // rasterized. For edge-to-edge bands paint the inverse geometry directly.
     const drawGaps = reverse && ['Stripes', 'Diagonals', 'Spread arcs'].includes(motif);
@@ -295,9 +319,9 @@ export function renderFlat(settings, colors) {
     const turn = Math.floor(random() * 4);
     const level = 2 + Math.floor(random() * scales.length);
     const mark = drawMotif(motif, tileW, tileH, foreground, turn, level, drawGaps);
-    const left = grid.x + x * grid.pitch + (gap * scale) / 2;
-    const top = grid.y + y * grid.pitch + (gap * scale) / 2;
+    const left = grid.x + x * grid.pitch + half;
+    const top = grid.y + y * grid.pitch + half;
     return `<svg x="${left}" y="${top}" width="${tileW * scale}" height="${tileH * scale}" viewBox="0 0 ${tileW} ${tileH}" overflow="hidden"><rect width="100%" height="100%" fill="${background}"/><g fill="${foreground}">${mark}</g></svg>`;
   });
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="Memphis flat composition, seed ${flatSeed}"><rect width="100%" height="100%" fill="${paper}"/>${art.join('')}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="Memphis flat composition, seed ${flatSeed}"><rect width="100%" height="100%" fill="${paper}"/>${frame}${art.join('')}</svg>`;
 }

@@ -1,6 +1,15 @@
 import { textures, formats, renderPrint } from './geometry.mjs';
-import { renderFlat, motifs } from './flat.mjs';
+import { renderFlat, motifs, frameSwatches } from './flat.mjs';
 import { palettes, sampleColors, baseColors } from './palette.mjs';
+import {
+  flatRanges,
+  metadataId,
+  snapshot,
+  readSnapshot,
+  isColorMode,
+  isFreeHandle,
+} from './compositions.mjs';
+import { createSavePanel, exportArtwork } from './save-panel.mjs';
 import { createCurveEditor } from './curve-editor.mjs';
 
 const $ = (id) => document.getElementById(id);
@@ -12,6 +21,8 @@ const defaults = {
   columns: 6,
   span: 3,
   gutter: 4,
+  solidFrame: false,
+  frameIndex: 0,
   motifs: [...motifs],
   seed: 81427,
   cubes: 28,
@@ -29,18 +40,12 @@ const defaults = {
   paper: '#FCFBF5',
   ink: '#232521',
 };
-const ranges = {
-  columns: ['Grid columns', 3, 14, ''],
-  span: ['Maximum tile span', 1, 5, ''],
-  gutter: ['Gutter', 0, 30, '%'],
+const cubeRanges = {
   cubes: ['Cube count', 1, 64, ''],
   spacing: ['Spacing', 0, 90, '%'],
   angle: ['Rotation', 0, 359, '°'],
-  count: ['Curve samples', 2, 12, ''],
-  shift: ['Sample shift', -100, 100, '%'],
-  coverage: ['Accent coverage', 0, 100, '%'],
 };
-const colorValid = (c) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c);
+const ranges = { ...flatRanges, ...cubeRanges };
 function restore() {
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey));
@@ -55,55 +60,26 @@ function restore() {
     }
     if (
       !['flat', 'cube'].includes(s.mode) ||
-      !Number.isInteger(s.flatSeed) ||
-      s.flatSeed < 0 ||
-      s.flatSeed > 4294967295 ||
-      !Array.isArray(s.motifs) ||
-      !s.motifs.length ||
-      !s.motifs.every((name) => motifs.includes(name))
-    ) {
-      return structuredClone(defaults);
-    }
-    if (
-      !s ||
       !Number.isInteger(s.seed) ||
       s.seed < 0 ||
       s.seed > 4294967295 ||
-      !Object.hasOwn(formats, s.format)
-    )
-      return structuredClone(defaults);
-    if (
       !Array.isArray(s.textures) ||
       !s.textures.length ||
       !s.textures.every((x) => textures.includes(x))
     )
       return structuredClone(defaults);
-    if (
-      !Array.isArray(s.stops) ||
-      s.stops.length !== 4 ||
-      !s.stops.every(colorValid) ||
-      !['rgb', 'hsl', 'lab'].includes(s.space) ||
-      ![s.paper, s.ink].every(colorValid)
-    )
-      return structuredClone(defaults);
-    if (!['pure', 'endpoints', 'random', 'luminance', 'custom'].includes(s.colorMode))
-      s.colorMode = 'pure';
+    if (!isColorMode(s.colorMode)) s.colorMode = 'pure';
+    s.solidFrame = s.solidFrame === true;
+    if (!Number.isInteger(s.frameIndex) || s.frameIndex < 0 || s.frameIndex > s.count)
+      s.frameIndex = 0;
     // Inner curve handles remain free to move beyond the display gamut.
     s.allowOutside = true;
     if (!Array.isArray(s.freeHandles) || s.freeHandles.length !== 4) {
       s.freeHandles = [null, null, null, null];
     }
-    s.freeHandles = s.freeHandles.map((handle, i) =>
-      s.allowOutside &&
-      (i === 1 || i === 2) &&
-      ['rgb', 'hsl', 'lab'].includes(handle?.space) &&
-      Array.isArray(handle.position) &&
-      handle.position.length === 3 &&
-      handle.position.every(Number.isFinite)
-        ? handle
-        : null,
-    );
-    for (const [key, [, min, max]] of Object.entries(ranges)) {
+    s.freeHandles = s.freeHandles.map((handle, i) => (isFreeHandle(handle, i) ? handle : null));
+    Object.assign(s, readSnapshot(s));
+    for (const [key, [, min, max]] of Object.entries(cubeRanges)) {
       if (!Number.isInteger(s[key]) || s[key] < min || s[key] > max)
         return structuredClone(defaults);
     }
@@ -177,6 +153,9 @@ const iconPaths = {
     '<path d="M2 3a9 9 0 0 1 9 9a1 1 0 0 0 1 1a1 1 0 0 0 1-1a9 9 0 0 1 9-9M2 7a5 5 0 0 1 5 5a5 5 0 0 0 10 0a5 5 0 0 1 5-5M2 11a1 1 0 0 1 1 1a9 9 0 0 0 18 0a1 1 0 0 1 1-1" stroke-width="2" stroke-linecap="butt"/>',
   undo: '<path d="M8 5 3 10l5 5M4 10h9c5 0 7 3 7 7"/>',
   redo: '<path d="m16 5 5 5-5 5m4-5h-9c-5 0-7 3-7 7"/>',
+  bookmark: '<path d="M6 3h12v18l-6-4-6 4z"/>',
+  trash: '<path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/>',
+  open: '<path d="M3 18V5h7l2 3h8v3M3 19l3-8h16l-3 8Z"/>',
   download: '<path d="M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4"/>',
   down: '<path d="m6 9 6 6 6-6"/>',
   arrow: '<path d="M4 12h15m-6-6 6 6-6 6"/>',
@@ -229,6 +208,7 @@ function setupRanges(parent, keys) {
     $(key).addEventListener('input', () => {
       begin();
       state[key] = Number($(key).value);
+      if (key === 'count') state.frameIndex = Math.min(state.frameIndex, state.count);
       draw();
     });
     $(key).addEventListener('change', commit);
@@ -282,6 +262,45 @@ $('seed').onchange = () => {
 $('seed').onkeydown = (e) => {
   if (e.key === 'Enter') $('seed').blur();
 };
+$('solid-frame').onchange = () => {
+  const solidFrame = $('solid-frame').checked;
+  change({ solidFrame, gutter: solidFrame && !state.gutter ? defaults.gutter : state.gutter });
+};
+$('frame-colors').onclick = (e) => {
+  const btn = e.target.closest('button');
+  if (btn) change({ frameIndex: Number(btn.dataset.index) });
+};
+function drawFrame(colors, base) {
+  $('solid-frame').checked = state.solidFrame;
+  const group = $('frame-colors');
+  group.hidden = !state.solidFrame;
+  if (group.hidden) return;
+  const swatches = frameSwatches(base, colors);
+  const selected = swatches[state.frameIndex] ? state.frameIndex : 0;
+  if (group.childElementCount !== swatches.length) {
+    group.replaceChildren(
+      ...swatches.map((_, i) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.dataset.index = i;
+        return btn;
+      }),
+    );
+  }
+  swatches.forEach((color, i) => {
+    const btn = group.children[i];
+    btn.hidden = !color;
+    if (!color) {
+      btn.removeAttribute('aria-pressed');
+      return;
+    }
+    const label = (i ? 'Sample ' + i : 'Ink') + ' ' + color;
+    btn.style.setProperty('--chip', color);
+    btn.title = label;
+    btn.setAttribute('aria-label', label);
+    btn.setAttribute('aria-pressed', String(i === selected));
+  });
+}
 $('format').onchange = () => change({ format: $('format').value });
 
 let drag;
@@ -320,12 +339,25 @@ function closeStructure() {
 function closeColors() {
   if (dialog.open) dialog.close();
 }
+const savePanel = createSavePanel({
+  getState: () => state,
+  load: change,
+  closeEditors: () => {
+    closeStructure();
+    closeColors();
+    commit();
+  },
+  mobileLayout,
+  icon,
+  announce,
+});
 $('mobile-generate').onclick = () => $('generate').click();
 $('mobile-structure').onclick = () => {
   if (document.body.classList.contains('structure-open')) {
     closeStructure();
     return;
   }
+  savePanel.close();
   closeColors();
   document.body.classList.add('structure-open');
   $('mobile-structure').setAttribute('aria-expanded', 'true');
@@ -339,6 +371,7 @@ $('mobile-colors').onclick = () => {
   $('edit-palette').click();
 };
 $('edit-palette').onclick = () => {
+  savePanel.close();
   closeStructure();
   if (mobileLayout.matches) {
     document.body.classList.add('colors-open');
@@ -366,6 +399,7 @@ dialog.addEventListener('close', () => {
   commit();
 });
 mobileLayout.addEventListener('change', () => {
+  savePanel.close();
   closeColors();
   closeStructure();
 });
@@ -460,7 +494,16 @@ function draw() {
   print.dataset.mode = state.mode;
   const render = flat ? renderFlat : renderPrint;
   const colors = sampleColors(state);
-  print.innerHTML = render({ ...state, ...baseColors(state, colors) }, colors);
+  const base = baseColors(state, colors);
+  print.innerHTML = render({ ...state, ...base }, colors);
+  if (flat) {
+    drawFrame(colors, base);
+    const metadata = document.createElementNS('http://www.w3.org/2000/svg', 'metadata');
+    metadata.id = metadataId;
+    metadata.textContent = JSON.stringify(snapshot(state));
+    print.firstElementChild.prepend(metadata);
+  }
+  savePanel.update();
   print.title = flat ? '' : 'Drag horizontally to rotate';
   $('dimensions').textContent = w + ' × ' + h + ' px';
   drawPalette();
@@ -496,45 +539,13 @@ document.addEventListener('keydown', (e) => {
     else history(undo, redo);
   }
 });
-function download(blob, name) {
-  const url = URL.createObjectURL(blob),
-    link = document.createElement('a');
-  link.href = url;
-  link.download = name;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10000);
-}
-async function png(blob, width, height) {
-  const url = URL.createObjectURL(blob);
-  try {
-    const img = new Image();
-    img.src = url;
-    await img.decode();
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    canvas.getContext('2d').drawImage(img, 0, 0);
-    return await new Promise((resolve, reject) =>
-      canvas.toBlob(
-        (b) => (b ? resolve(b) : reject(new Error('PNG encoding failed'))),
-        'image/png',
-      ),
-    );
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
 exportOptions.onclick = async (e) => {
   const ext = e.target.closest('button')?.dataset.export;
   if (!ext) return;
   setExport(false);
   $('export').focus();
-  const name = (state.mode === 'flat' ? 'memphis-' : 'box-matrix-') + state[seedKey()] + '.' + ext;
-  const blob = new Blob([print.innerHTML], { type: 'image/svg+xml;charset=utf-8' });
   try {
-    download(ext === 'svg' ? blob : await png(blob, ...formats[state.format]), name);
+    await exportArtwork(state, ext);
   } catch {
     announce('The image could not be exported. Please try again.');
   }

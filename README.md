@@ -10,6 +10,8 @@ From the repository root, run `python3 -m http.server 3000` and visit [localhost
 
 **Flat composition** fills a two-dimensional grid with rectangular tiles. Set the number of columns, maximum tile span, and gutter. Mix arcs, spreading arcs, rings, stripes, diagonals, pills, crosses, dots, checkerboards, grids, and three types of waves. On mobile, choose motifs under **Structure**. The bottom row lets you select each wave pattern independently. Saved compositions keep their existing motifs except for Steps. If Steps was the only selection, the playground switches to Round waves.
 
+Under **Structure**, turn on **Solid gutter & frame** to add a continuous field of ink behind the tiles. Pick a palette swatch to change its color. The **Gutter** slider sets the same width between tiles and around the entire grid. A separate paper margin surrounds the frame. If the chosen sample becomes the paper color, the frame uses ink.
+
 **Box Matrix** arranges textured cubes on a three-dimensional lattice. Change the cube count, spacing, face textures, and artboard format. Drag the print horizontally or use the rotation slider to orbit the matrix. Each mode keeps its own seed and structure settings. Generate a variation or enter a seed to recall the layout. Both modes share the artboard format and palette. Undo and redo step through edits. The browser remembers the last composition on this device.
 
 On mobile, the bottom toolbar opens structure and color sheets while the composition remains visible. The desktop layout keeps the controls beside the artboard.
@@ -18,11 +20,21 @@ On mobile, the bottom toolbar opens structure and color sheets while the composi
 
 Light and dark can be pure black and white, the curve endpoints, a deterministic pair of sampled colors, or the darkest and brightest sampled colors by relative luminance. Random palette colors change with the composition seed. Existing saved custom ink and paper colors remain available as Saved custom colors.
 
-Export downloads the current artwork as a standalone SVG or a PNG at the dimensions displayed under the artboard.
+## Save a flat composition
+
+Open **Save** in the top bar on desktop or the bottom toolbar on mobile.
+
+- Give the composition a name or use its seed. Select **Save** to add a new snapshot to the gallery in this browser. Select a thumbnail to reopen it. You can undo opening a composition.
+- Use **Save SVG** to keep an editable copy outside this browser. On any device, choose **Open SVG** in the same panel. The playground reads the settings embedded in new Memphis SVGs and redraws the seed, tiles, frame and palette. Older SVGs without settings remain usable as vector images.
+- Use **Save PNG** for an image at the artboard dimensions. Phones that support file sharing offer **Save or share**. You can also touch and hold the preview while the panel is open.
+
+The gallery is local to this site and browser. Clearing site data removes it. **Export** also downloads PNGs and SVGs, including editable settings in flat SVGs.
 
 ## How the patterns fit
 
 The flat artboard centers a grid of square cells. Each cell measures 120 drawing units. A tile spanning `w` by `h` cells has dimensions `120w − gutter` by `120h − gutter`. Their difference is always a multiple of 120. Any repeat that divides 120 therefore leaves the same remainder on both axes. Splitting that remainder equally gives all four edges the same padding.
+
+The solid frame follows `wireFillGrid` and `grid.pde` in the original Memphis sketch. A framed grid of N columns occupies N cell pitches plus one gutter. Each tile starts one gutter inside the field and ends on a cell boundary. A merged tile covers the gutters inside its span.
 
 - Dots, grids, **Waves** and **Round waves** use repeat lengths of 30, 20 or 12 units with dot radii and stroke weights of 5, 3 or 2 units. The fit accounts for stroke thickness and reserves at least one radius beyond the outermost dots. Checker squares measure four stroke widths.
 - **Waves** use the original quadratic curves. **Round waves** join alternating semicircles, each with a radius of one quarter of the wavelength.
@@ -31,7 +43,7 @@ The flat artboard centers a grid of square cells. Each cell measures 120 drawing
 - **Arcs** stop at the short side. **Spread arcs** use the full corner-to-corner distance. Each band and gap measures the diagonal divided by twice the number of rings. A complete band and a complete gap occupy opposite ends.
 - **Diagonals** fit a whole number of periods to each edge. Each stripe covers half a period. The color changes exactly at each corner, so the first and last bands each take a full stripe width along the edge. The stripes run at 45° in square tiles and can tilt slightly in rectangles.
 
-Run `node --test tests/*.test.mjs` to check the geometry and color controls.
+Run `node --test tests/*.test.mjs` to check the geometry, color controls and saved compositions.
 
 ## Sources
 

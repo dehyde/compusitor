@@ -1,0 +1,103 @@
+import { formats } from './geometry.mjs';
+import { motifs } from './flat.mjs';
+
+export const flatRanges = {
+  columns: ['Grid columns', 3, 14, ''],
+  span: ['Maximum tile span', 1, 5, ''],
+  gutter: ['Gutter', 0, 30, '%'],
+  count: ['Curve samples', 2, 12, ''],
+  shift: ['Sample shift', -100, 100, '%'],
+  coverage: ['Accent coverage', 0, 100, '%'],
+};
+export const metadataId = 'compusitor-flat-v1';
+const libraryKey = 'compusitor-gallery-v1';
+const fields = [
+  'flatSeed',
+  'format',
+  'motifs',
+  'solidFrame',
+  'frameIndex',
+  'stops',
+  'freeHandles',
+  'space',
+  'colorMode',
+  'paper',
+  'ink',
+  ...Object.keys(flatRanges),
+];
+const inRange = (n, min, max) => Number.isInteger(n) && n >= min && n <= max;
+const isColor = (value) => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
+const isSpace = (value) => ['rgb', 'hsl', 'lab'].includes(value);
+export const isColorMode = (value) =>
+  ['pure', 'endpoints', 'random', 'luminance', 'custom'].includes(value);
+export function isFreeHandle(point, i) {
+  return (
+    (i === 1 || i === 2) &&
+    isSpace(point?.space) &&
+    Array.isArray(point.position) &&
+    point.position.length === 3 &&
+    point.position.every((v) => Number.isFinite(v) && Math.abs(v) < 1e6)
+  );
+}
+
+// Only flat print settings travel with the artwork. Imported SVG markup
+// never enters the page. We render fresh geometry from validated values.
+export function snapshot(state) {
+  return structuredClone(Object.fromEntries(fields.map((key) => [key, state[key]])));
+}
+
+export function readSnapshot(data) {
+  const s = snapshot(data);
+  const valid =
+    inRange(s.flatSeed, 0, 4294967295) &&
+    typeof s.format === 'string' &&
+    Object.hasOwn(formats, s.format) &&
+    Array.isArray(s.motifs) &&
+    s.motifs.length > 0 &&
+    s.motifs.length <= motifs.length &&
+    new Set(s.motifs).size === s.motifs.length &&
+    s.motifs.every((name) => motifs.includes(name)) &&
+    typeof s.solidFrame === 'boolean' &&
+    inRange(s.frameIndex, 0, s.count) &&
+    Object.entries(flatRanges).every(([key, [, min, max]]) => inRange(s[key], min, max)) &&
+    isColorMode(s.colorMode) &&
+    isColor(s.paper) &&
+    isColor(s.ink) &&
+    isSpace(s.space) &&
+    Array.isArray(s.stops) &&
+    s.stops.length === 4 &&
+    s.stops.every(isColor) &&
+    Array.isArray(s.freeHandles) &&
+    s.freeHandles.length === 4 &&
+    s.freeHandles.every((point, i) => point === null || isFreeHandle(point, i));
+  if (!valid) throw new Error('Invalid composition');
+  s.freeHandles = s.freeHandles.map(
+    (point) => point && { space: point.space, position: point.position },
+  );
+  return s;
+}
+
+export function savedCompositions(storage) {
+  const entries = JSON.parse(storage.getItem(libraryKey) ?? '[]');
+  return entries.map((entry) => {
+    if (typeof entry.id !== 'string' || typeof entry.name !== 'string')
+      throw new Error('Invalid entry');
+    return { id: entry.id, name: entry.name, settings: readSnapshot(entry.settings) };
+  });
+}
+
+export function saveComposition(storage, name, state) {
+  const entries = savedCompositions(storage);
+  const entry = {
+    id: crypto.getRandomValues(new Uint32Array(4)).join('-'),
+    name: name.trim() || 'Memphis ' + state.flatSeed,
+    settings: readSnapshot(state),
+  };
+  storage.setItem(libraryKey, JSON.stringify([entry, ...entries]));
+  return entry;
+}
+
+export function removeComposition(storage, id) {
+  const next = savedCompositions(storage).filter((entry) => entry.id !== id);
+  storage.setItem(libraryKey, JSON.stringify(next));
+}

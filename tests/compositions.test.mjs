@@ -1,0 +1,104 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  snapshot,
+  readSnapshot,
+  saveComposition,
+  savedCompositions,
+  removeComposition,
+} from '../compositions.mjs';
+import { renderFlat } from '../flat.mjs';
+import { sampleColors, baseColors } from '../palette.mjs';
+
+const makeState = () => ({
+  mode: 'flat',
+  flatSeed: 4294967295,
+  seed: 827,
+  angle: 0,
+  columns: 7,
+  span: 4,
+  format: 'Square',
+  gutter: 13,
+  solidFrame: true,
+  frameIndex: 3,
+  motifs: ['Checker', 'Round waves', 'Spread arcs'],
+  ink: '#000000',
+  paper: '#FFFFFF',
+  space: 'rgb',
+  colorMode: 'random',
+  shift: -17,
+  coverage: 45,
+  count: 6,
+  stops: ['#DB8745', '#C2106E', '#03BBA5', '#703CA5'],
+  freeHandles: [null, { space: 'rgb', position: [2.4, -1, 0.2] }, null, null],
+});
+function artwork(settings) {
+  const colors = sampleColors(settings);
+  return renderFlat({ ...settings, ...baseColors({ ...settings, mode: 'flat' }, colors) }, colors);
+}
+function memory() {
+  const entries = new Map();
+  return { getItem: (key) => entries.get(key), setItem: (key, value) => entries.set(key, value) };
+}
+
+test('flat settings survive serialization including frame, free handles and seed-based ink', () => {
+  const original = makeState();
+  const settings = readSnapshot(JSON.parse(JSON.stringify(snapshot(original))));
+  assert.equal(artwork(settings), artwork(original));
+  assert.deepEqual(settings.freeHandles, original.freeHandles);
+  assert.ok(!('seed' in settings || 'mode' in settings || 'angle' in settings));
+});
+
+test('named saves are independent snapshots, newest first, and individually removable', () => {
+  const state = makeState();
+  const store = memory();
+  const first = saveComposition(store, '  Print A ', state);
+  assert.equal(first.name, 'Print A');
+  const before = artwork(first.settings);
+  state.motifs.pop();
+  state.freeHandles[1].position[0] = 0.7;
+  state.frameIndex = 0;
+  const second = saveComposition(store, 'Print A', state);
+  const third = saveComposition(store, ' ', state);
+  assert.equal(third.name, 'Memphis 4294967295');
+  assert.deepEqual(savedCompositions(store), [third, second, first]);
+  assert.equal(artwork(first.settings), before);
+  assert.notEqual(artwork(second.settings), before);
+  removeComposition(store, second.id);
+  assert.deepEqual(savedCompositions(store), [third, first]);
+});
+
+test('invalid imported settings are rejected before they reach the artwork or gallery', () => {
+  const state = makeState();
+  const store = memory();
+  const first = saveComposition(store, 'Original', state);
+  for (const bad of [
+    { motifs: [] },
+    { motifs: ['Steps'] },
+    { motifs: ['Dots', 'Dots'] },
+    { columns: 100000 },
+    { format: 'constructor' },
+    { frameIndex: 7 },
+    { solidFrame: 'true' },
+    { gutter: -4 },
+    { ink: 'url(example)' },
+    { shift: 1.25 },
+    { flatSeed: 4294967296 },
+    { freeHandles: [null, { space: 'lab', position: [Infinity, 0, 0] }, null, null] },
+  ]) {
+    assert.throws(() => saveComposition(store, 'Invalid', { ...state, ...bad }));
+  }
+  assert.deepEqual(savedCompositions(store), [first]);
+  const safe = readSnapshot({ ...state, html: 'ignored', mode: 'cube' });
+  assert.deepEqual(safe, snapshot(state));
+});
+
+test('a failed storage write leaves previously saved results intact', () => {
+  const store = memory();
+  const first = saveComposition(store, 'Print A', makeState());
+  store.setItem = () => {
+    throw new Error('Storage full');
+  };
+  assert.throws(() => saveComposition(store, 'Print B', makeState()), /Storage full/);
+  assert.deepEqual(savedCompositions(store), [first]);
+});

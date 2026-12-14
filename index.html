@@ -42,6 +42,15 @@
             data-icon="redo"
           ></button>
           <span class="divider" aria-hidden="true"></span>
+          <button
+            type="button"
+            id="save"
+            class="plain-btn"
+            aria-controls="save-dialog"
+            aria-haspopup="dialog"
+          >
+            <i data-icon="bookmark"></i>Save
+          </button>
           <div class="export-wrap">
             <button
               id="export"
@@ -118,6 +127,11 @@
             </div>
             <div id="flat-controls">
               <div class="ranges" id="grid-controls"></div>
+              <label class="frame-toggle">
+                <input id="solid-frame" type="checkbox" aria-controls="frame-colors" />
+                Solid gutter &amp; frame
+              </label>
+              <div id="frame-colors" role="group" aria-label="Gutter and frame color" hidden></div>
               <fieldset class="faces">
                 <legend>Tile motifs</legend>
                 <div class="texture-list" id="motifs"></div>
@@ -170,7 +184,54 @@
       <button id="mobile-colors" type="button" aria-controls="palette-dialog" aria-expanded="false">
         <i data-icon="curve"></i>Colors
       </button>
+      <button id="mobile-save" type="button" aria-controls="save-dialog" aria-expanded="false">
+        <i data-icon="bookmark"></i>Save
+      </button>
     </nav>
+    <dialog id="save-dialog" aria-labelledby="save-heading">
+      <div class="dialog-head">
+        <h2 id="save-heading">Save composition</h2>
+        <button
+          type="button"
+          class="icon-btn"
+          id="close-save"
+          aria-label="Close save panel"
+          data-icon="close"
+          autofocus
+        ></button>
+      </div>
+      <div class="dialog-body">
+        <form id="save-form">
+          <input
+            id="save-name"
+            type="text"
+            aria-label="Composition name"
+            maxlength="60"
+            autocomplete="off"
+          />
+          <button type="submit" class="primary"><i data-icon="bookmark"></i>Save</button>
+        </form>
+        <div class="save-files">
+          <button class="plain-btn" id="save-image">
+            <i data-icon="download"></i><span>Save PNG</span>
+          </button>
+          <button class="plain-btn" id="save-svg"><i data-icon="download"></i>Save SVG</button>
+        </div>
+        <p id="save-status" role="status"></p>
+        <div class="library-head">
+          <h3>Saved in this browser</h3>
+          <button id="open-svg"><i data-icon="open"></i>Open SVG</button>
+          <input type="file" accept=".svg,image/svg+xml" id="svg-file" hidden />
+        </div>
+        <div id="library"></div>
+        <p class="library-hint">
+          Save an SVG to reopen and edit it on another device.
+          <span id="press-hint" hidden
+            >Touch and hold the artwork above for more image options.</span
+          >
+        </p>
+      </div>
+    </dialog>
     <dialog id="palette-dialog" aria-labelledby="palette-heading">
       <div class="dialog-head">
         <h2 id="palette-heading">Color Coordinates</h2>
