@@ -393,6 +393,15 @@ function drawPalette() {
   renderCurveView();
   if (!dialog.open) return;
   $('dialog-swatches').innerHTML = strip;
+  $('dialog-swatches').setAttribute(
+    'aria-label',
+    'Print palette. Ink ' +
+      state.ink +
+      ', curve samples ' +
+      colors.slice(1, -1).join(', ') +
+      ', paper ' +
+      state.paper,
+  );
   $('preset').value = idx < 0 ? 'custom' : idx;
   for (const btn of $('spaces').children)
     btn.setAttribute('aria-pressed', String(btn.dataset.space === state.space));

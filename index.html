@@ -162,8 +162,14 @@
           autofocus
         ></button>
       </div>
+      <div class="palette-preview">
+        <div class="control-row">
+          <span>Print palette</span>
+          <select id="preset" aria-label="Palette preset"></select>
+        </div>
+        <div id="dialog-swatches" class="swatches" role="img" aria-label="Print palette"></div>
+      </div>
       <div class="dialog-body">
-        <label class="control-row">Palette<select id="preset"></select></label>
         <div class="curve-panel">
           <div class="plot-toolbar">
             <div class="space-choices" aria-label="Drawing space" role="group" id="spaces"></div>
@@ -196,21 +202,15 @@
           Part of the curve falls outside sRGB. The print uses the nearest displayable channel
           values.
         </p>
-        <fieldset class="handles">
-          <legend>Curve control colors</legend>
-          <div id="handles"></div>
-        </fieldset>
         <div class="ranges" id="palette-ranges"></div>
         <div class="neutrals">
           <label>Paper <input type="color" id="paper" /></label
           ><label>Ink <input type="color" id="ink" /></label>
         </div>
-        <div
-          id="dialog-swatches"
-          class="swatches"
-          role="img"
-          aria-label="Resulting print palette"
-        ></div>
+        <details class="handles">
+          <summary>Edit curve point colors</summary>
+          <div id="handles"></div>
+        </details>
         <button class="primary done" id="done">Done</button>
       </div>
     </dialog>
