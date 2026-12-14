@@ -2,8 +2,10 @@ import { formats, randomStream } from './geometry.mjs';
 
 export const motifs = [
   'Arcs',
+  'Spread arcs',
   'Rings',
   'Stripes',
+  'Diagonals',
   'Pills',
   'Crosses',
   'Dots',
@@ -53,39 +55,83 @@ export function partition(columns, rows, maxSpan, seed) {
   return tiles;
 }
 
-// A Fibonacci count divides the tile exactly, with complete marks at each edge.
-export function stripeLayout(length, count) {
+// Every cell has the same physical size in both directions. A gutter takes the
+// same amount off both dimensions, so W - H is still a whole number of cells.
+const cell = 120;
+const scales = [
+  { pitch: 30, stroke: 5, band: 21, steps: 3 },
+  { pitch: 20, stroke: 3, band: 13, steps: 5 },
+  { pitch: 12, stroke: 2, band: 8, steps: 8 },
+];
+
+export function artboardGrid(width, height, columns) {
+  const rows = Math.max(2, Math.round((columns * height) / width));
+  const margin = Math.min(width, height) * 0.052;
+  // Keep the average margin near the original, with a minimum on each side.
+  const pitch = Math.min(
+    (width + height - 4 * margin) / (columns + rows),
+    (width - margin) / columns,
+    (height - margin) / rows,
+  );
+  return { rows, pitch, x: (width - columns * pitch) / 2, y: (height - rows * pitch) / 2 };
+}
+
+// Count the entire footprint, including the two outer half-strokes. All pitches
+// divide the base cell, so the unused space is identical in both directions.
+export function squareGrid(width, height, pitch, footprint = pitch) {
+  const fit = (length) => 1 + Math.floor((length - footprint) / pitch + 1e-9);
+  const columns = fit(width);
+  const rows = fit(height);
+  const x = (width - (columns - 1) * pitch - footprint) / 2;
+  const y = (height - (rows - 1) * pitch - footprint) / 2;
+  return { columns, rows, x, y };
+}
+
+// Straight bands start and finish with a full gap. On reversed tiles we
+// draw those gaps as the ink, including the ones at both edges.
+export function stripeLayout(length, count, drawGaps = false) {
   const unit = length / (2 * count + 1);
-  return Array.from({ length: count }, (_, i) => ({ start: (2 * i + 1) * unit, width: unit }));
+  const offset = drawGaps ? 0 : 1;
+  return Array.from({ length: count + (drawGaps ? 1 : 0) }, (_, i) => ({
+    start: (2 * i + offset) * unit,
+    width: unit,
+  }));
 }
 
-// Fit whole square modules within a rectangle, keeping equal opposite margins.
-export function squareGrid(width, height, count) {
-  const unit = Math.min(width, height) / count;
-  const columns = Math.max(1, Math.floor(width / unit + 1e-9));
-  const rows = Math.max(1, Math.floor(height / unit + 1e-9));
-  return {
-    unit,
-    columns,
-    rows,
-    x: (width - columns * unit) / 2,
-    y: (height - rows * unit) / 2,
-  };
+// Each edge spans an integer number of periods. Every corner is on a
+// band boundary. The projected width of a 45° band is √2 times
+// its perpendicular weight. Fit the short edge first, so both edges aim
+// for the same period even on a small tile with a large gutter.
+export function diagonalLayout(width, height, weight) {
+  const short = Math.min(width, height);
+  const periods = Math.max(2, Math.round(short / (2 * Math.SQRT2 * weight)));
+  const period = short / periods;
+  const across = Math.round(width / period);
+  const down = Math.round(height / period);
+  return { across, down, dx: width / across, dy: height / down };
 }
 
-export function drawMotif(name, width, height, ink, turn, steps) {
+export function drawMotif(name, width, height, ink, turn, steps, drawGaps = false) {
   const size = Math.min(width, height);
   const cx = width / 2;
   const cy = height / 2;
-  const count = [3, 5, 8][steps - 2];
+  const { pitch, stroke, band, steps: count } = scales[steps - 2];
   const circle = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}"/>`;
   switch (name) {
-    case 'Arcs': {
-      const step = size / count;
+    case 'Arcs':
+    case 'Spread arcs': {
+      const length = name === 'Arcs' ? size : Math.hypot(width, height);
       const x = turn % 2 ? width : 0;
       const y = turn < 2 ? height : 0;
-      const rings = Array.from({ length: count }, (_, i) => circle(x, y, (i + 0.5) * step));
-      return `<g stroke="${ink}" fill="none" stroke-width="${step * 0.5}">${rings.join('')}</g>`;
+      // Keep the original quarter circles. Spread arcs start with a full
+      // band or gap at the origin and end with the other at the far corner.
+      const rings = name === 'Arcs' ? count : Math.max(1, Math.round(length / (2 * band)));
+      const weight = length / (2 * rings);
+      const firstCenter = name === 'Arcs' ? 1 : drawGaps ? 0.5 : 1.5;
+      const circles = Array.from({ length: rings }, (_, i) =>
+        circle(x, y, (2 * i + firstCenter) * weight),
+      );
+      return `<g stroke="${ink}" fill="none" stroke-width="${weight}">${circles.join('')}</g>`;
     }
     case 'Rings':
       return `<circle cx="${cx}" cy="${cy}" r="${(size * 4) / 13}" stroke="${ink}" stroke-width="${(size * 2) / 13}" fill="none"/>`;
@@ -99,7 +145,9 @@ export function drawMotif(name, width, height, ink, turn, steps) {
     }
     case 'Stripes': {
       const horizontal = turn % 2 === 0;
-      return stripeLayout(horizontal ? height : width, count)
+      const length = horizontal ? height : width;
+      const stripes = Math.max(1, Math.round((length / band - 1) / 2));
+      return stripeLayout(length, stripes, drawGaps)
         .map(({ start, width: thickness }) =>
           horizontal
             ? `<rect x="0" y="${start}" width="${width}" height="${thickness}"/>`
@@ -108,71 +156,79 @@ export function drawMotif(name, width, height, ink, turn, steps) {
         .join('');
     }
 
+    case 'Diagonals': {
+      const { across, down, dx, dy } = diagonalLayout(width, height, band);
+      // Put a color transition at every integer and half-integer of
+      // x/dx + y/dy. Reversing the colors shifts by exactly one band.
+      const strips = Array.from({ length: across + down }, (_, i) => {
+        const a = drawGaps ? i + 0.5 : i;
+        const b = a + 0.5;
+        return `M${a * dx} 0L0 ${a * dy}V${b * dy}L${b * dx} 0Z`;
+      });
+      const mirror = turn % 2 ? ` transform="translate(${width} 0) scale(-1 1)"` : '';
+      return `<path d="${strips.join('')}"${mirror}/>`;
+    }
     case 'Dots': {
-      const { unit, columns, rows, x, y } = squareGrid(width, height, count);
-      const radius = (unit * 2) / 13;
+      // Reserve an extra radius of paper outside the outermost dots.
+      const { columns, rows, x, y } = squareGrid(width, height, pitch, 4 * stroke);
+      const inset = Math.min(x, y) + 2 * stroke;
+      const dx = (width - 2 * inset) / (columns - 1);
+      const dy = (height - 2 * inset) / (rows - 1);
       return Array.from({ length: rows }, (_, row) =>
         Array.from({ length: columns }, (_, col) =>
-          circle(x + (col + 0.5) * unit, y + (row + 0.5) * unit, radius),
+          circle(inset + col * dx, inset + row * dy, stroke),
         ).join(''),
       ).join('');
     }
     case 'Checker': {
-      const checkerCount = [5, 8, 13][steps - 2];
-      const { unit, columns, rows, x, y } = squareGrid(width, height, checkerCount);
+      const side = 4 * stroke;
+      const { columns, rows, x, y } = squareGrid(width, height, side);
       return Array.from({ length: rows }, (_, row) =>
         Array.from({ length: columns }, (_, col) =>
           (col + row) % 2
-            ? `<rect x="${x + col * unit}" y="${y + row * unit}" width="${unit}" height="${unit}"/>`
+            ? `<rect x="${x + col * side}" y="${y + row * side}" width="${side}" height="${side}"/>`
             : '',
         ).join(''),
       ).join('');
     }
     case 'Grid': {
-      const { unit, columns, rows, x, y } = squareGrid(width, height, count);
-      const stroke = unit / 8;
-      const innerX = x + stroke / 2,
-        innerY = y + stroke / 2;
-      const gridW = columns * unit - stroke,
-        gridH = rows * unit - stroke;
-      const vertical = Array.from({ length: columns + 1 }, (_, i) => {
-        const px = i === columns ? innerX + gridW : Math.max(innerX, x + i * unit);
-        return `<path d="M${px} ${innerY}v${gridH}"/>`;
-      });
-      const horizontal = Array.from({ length: rows + 1 }, (_, i) => {
-        const py = i === rows ? innerY + gridH : Math.max(innerY, y + i * unit);
-        return `<path d="M${innerX} ${py}h${gridW}"/>`;
-      });
-      return `<g fill="none" stroke="${ink}" stroke-width="${stroke}">${vertical.join('')}${horizontal.join('')}</g>`;
+      const { columns, rows, x, y } = squareGrid(width, height, pitch, pitch + stroke);
+      const left = x + stroke / 2,
+        top = y + stroke / 2;
+      const w = columns * pitch,
+        h = rows * pitch;
+      let d = `M${left} ${top}h${w}v${h}h${-w}Z`;
+      for (let i = 1; i < columns; i++) d += `M${left + i * pitch} ${top}v${h}`;
+      for (let i = 1; i < rows; i++) d += `M${left} ${top + i * pitch}h${w}`;
+      return `<path d="${d}" fill="none" stroke="${ink}" stroke-width="${stroke}"/>`;
     }
     case 'Steps': {
-      // A stepped silhouette in a centered square, with equal risers and treads.
-      const n = count;
-      const unit = size / n;
-      const x = (width - size) / 2,
-        y = (height - size) / 2;
-      let d = `M${x} ${y + size}V${y + size - unit}`;
-      for (let i = 0; i < n; i++) {
-        d += `H${x + (i + 1) * unit}`;
-        if (i < n - 1) d += `V${y + size - (i + 2) * unit}`;
-      }
-      d += `V${y + size}Z`;
+      // Leave half a tread on each side of the square so the silhouette
+      // never shares an antialiased edge with the tile background.
+      const unit = size / (count + 1);
+      const left = cx - (count * unit) / 2;
+      const bottom = cy + (count * unit) / 2;
+      let d = `M${left} ${bottom}`;
+      for (let i = 1; i <= count; i++) d += `V${bottom - i * unit}H${left + i * unit}`;
+      d += `V${bottom}Z`;
       const transform = turn % 2 ? ` transform="rotate(180 ${cx} ${cy})"` : '';
       return `<path d="${d}"${transform}/>`;
     }
     case 'Waves': {
-      const { unit, columns, rows, x, y } = squareGrid(width, height, count);
-      const amplitude = unit * 0.7;
-      const stroke = unit / 8;
+      const { columns, rows, x, y } = squareGrid(width, height, pitch, pitch + stroke);
+      const amplitude = pitch * 0.7;
+      // A quadratic reaches half the control-point offset. Align the crests
+      // and troughs with the round end caps, without stretching a wavelength.
+      const rowPitch = (rows * pitch - amplitude) / (rows - 1);
       return Array.from({ length: rows }, (_, row) => {
-        const baseline = y + (row + 0.5) * unit;
-        let d = `M${x} ${baseline}`;
+        const baseline = y + stroke / 2 + amplitude / 2 + row * rowPitch;
+        let d = `M${x + stroke / 2} ${baseline}`;
         for (let col = 0; col < columns; col++) {
-          const left = x + col * unit;
-          d += ` Q${left + unit / 4} ${baseline - amplitude} ${left + unit / 2} ${baseline}`;
-          d += ` Q${left + (3 * unit) / 4} ${baseline + amplitude} ${left + unit} ${baseline}`;
+          const left = x + stroke / 2 + col * pitch;
+          d += ` Q${left + pitch / 4} ${baseline - amplitude} ${left + pitch / 2} ${baseline}`;
+          d += ` Q${left + (3 * pitch) / 4} ${baseline + amplitude} ${left + pitch} ${baseline}`;
         }
-        return `<path d="${d}" fill="none" stroke="${ink}" stroke-width="${stroke}" stroke-linecap="butt"/>`;
+        return `<path d="${d}" fill="none" stroke="${ink}" stroke-width="${stroke}" stroke-linecap="round"/>`;
       }).join('');
     }
   }
@@ -181,25 +237,28 @@ export function drawMotif(name, width, height, ink, turn, steps) {
 export function renderFlat(settings, colors) {
   const [width, height] = formats[settings.format];
   const { columns, span, flatSeed, gutter, ink, paper } = settings;
-  const rows = Math.max(2, Math.round((columns * height) / width));
-  const tiles = partition(columns, rows, span, flatSeed);
-  const margin = Math.min(width, height) * 0.052;
-  const cellW = (width - 2 * margin) / columns;
-  const cellH = (height - 2 * margin) / rows;
-  const gap = (Math.min(cellW, cellH) * gutter) / 100;
+  const grid = artboardGrid(width, height, columns);
+  const tiles = partition(columns, grid.rows, span, flatSeed);
+  const gap = (cell * gutter) / 100;
+  const scale = grid.pitch / cell;
   const random = randomStream(flatSeed ^ 0x9e3779b9);
   const art = tiles.map(({ x, y, w, h }) => {
     const motif = settings.motifs[Math.floor(random() * settings.motifs.length)];
     const accent = colors[Math.floor(random() * colors.length)];
     const light = random() * 100 < settings.coverage ? accent : paper;
     const reverse = random() < 0.4;
-    const [background, foreground] = reverse ? [ink, light] : [light, ink];
-    const tileW = w * cellW - gap;
-    const tileH = h * cellH - gap;
+    // Painting paper over ink at the clip boundary leaves a hairline when
+    // rasterized. For edge-to-edge bands paint the inverse geometry directly.
+    const drawGaps = reverse && ['Stripes', 'Diagonals', 'Spread arcs'].includes(motif);
+    const [background, foreground] = reverse && !drawGaps ? [ink, light] : [light, ink];
+    const tileW = w * cell - gap;
+    const tileH = h * cell - gap;
     const turn = Math.floor(random() * 4);
     const steps = 2 + Math.floor(random() * 3);
-    const mark = drawMotif(motif, tileW, tileH, foreground, turn, steps);
-    return `<svg x="${margin + x * cellW + gap / 2}" y="${margin + y * cellH + gap / 2}" width="${tileW}" height="${tileH}" overflow="hidden"><rect width="100%" height="100%" fill="${background}"/><g fill="${foreground}">${mark}</g></svg>`;
+    const mark = drawMotif(motif, tileW, tileH, foreground, turn, steps, drawGaps);
+    const left = grid.x + x * grid.pitch + (gap * scale) / 2;
+    const top = grid.y + y * grid.pitch + (gap * scale) / 2;
+    return `<svg x="${left}" y="${top}" width="${tileW * scale}" height="${tileH * scale}" viewBox="0 0 ${tileW} ${tileH}" overflow="hidden"><rect width="100%" height="100%" fill="${background}"/><g fill="${foreground}">${mark}</g></svg>`;
   });
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="Memphis flat composition, seed ${flatSeed}"><rect width="100%" height="100%" fill="${paper}"/>${art.join('')}</svg>`;
 }

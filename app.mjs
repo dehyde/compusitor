@@ -155,10 +155,19 @@ const iconPaths = {
   flat: '<rect x="3" y="3" width="18" height="18" rx="1"/><path d="M3 13h18M13 3v10m-6 0v8"/>',
   cube: '<path d="m12 2 9 5v10l-9 5-9-5V7Zm0 10 9-5m-9 5L3 7m9 5v10"/>',
   Rings: '<circle cx="12" cy="12" r="7" stroke-width="4"/>',
-  Stripes: '<path d="m3 13 10-10M4 20 20 4m-8 17 9-9" stroke-width="3"/>',
+  'Spread arcs':
+    '<path d="M2 13A20 20 0 0 1 13 2M2 22A20 20 0 0 1 22 2M8 22A14 14 0 0 1 22 8M14 22A8 8 0 0 1 22 14" stroke-width="2.8" stroke-linecap="butt"/>',
+  Stripes:
+    '<path d="M2 4h9M2 12h9M2 20h9M15 2v20M21 2v20" stroke-width="3" stroke-linecap="butt"/>',
+  Diagonals: '<path d="m3 13 10-10M4 20 20 4m-8 17 9-9" stroke-width="3"/>',
   Pills: '<rect x="2" y="7" width="20" height="10" rx="5" fill="currentColor" stroke="none"/>',
   Crosses: '<path d="m6 6 12 12M18 6 6 18" stroke-width="4"/>',
   Dots: '<g fill="currentColor" stroke="none"><circle cx="7" cy="7" r="2.5"/><circle cx="17" cy="7" r="2.5"/><circle cx="7" cy="17" r="2.5"/><circle cx="17" cy="17" r="2.5"/></g>',
+  Checker:
+    '<path fill="currentColor" stroke="none" d="M3 3h6v6H3zM15 3h6v6h-6zM9 9h6v6H9zM3 15h6v6H3zM15 15h6v6h-6z"/>',
+  Grid: '<path d="M3 3h18v18H3zM9 3v18M15 3v18M3 9h18M3 15h18" stroke-width="2"/>',
+  Steps: '<path d="M3 21v-6h6V9h6V3h6v18z" fill="currentColor" stroke="none"/>',
+  Waves: '<path d="M2 8q2.5-7 5 0t5 0t5 0t5 0M2 16q2.5-7 5 0t5 0t5 0t5 0" stroke-width="2.5"/>',
   undo: '<path d="M8 5 3 10l5 5M4 10h9c5 0 7 3 7 7"/>',
   redo: '<path d="m16 5 5 5-5 5m4-5h-9c-5 0-7 3-7 7"/>',
   download: '<path d="M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4"/>',

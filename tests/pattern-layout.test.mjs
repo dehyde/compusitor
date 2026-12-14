@@ -1,6 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { partition, stripeLayout, renderFlat, motifs, squareGrid, drawMotif } from '../flat.mjs';
+import {
+  partition,
+  stripeLayout,
+  renderFlat,
+  motifs,
+  squareGrid,
+  drawMotif,
+  artboardGrid,
+  diagonalLayout,
+} from '../flat.mjs';
+import { formats } from '../geometry.mjs';
 import { baseColors } from '../palette.mjs';
 
 test('stripe bands have equal widths and gaps and fit exactly at both edges', () => {
@@ -84,10 +94,12 @@ test('square motifs keep their dimensions in wide, tall and irregular tiles', ()
   ]) {
     for (const steps of [2, 3, 4]) {
       const count = [3, 5, 8][steps - 2];
-      const grid = squareGrid(width, height, count);
+      const pitch = [30, 20, 12][steps - 2];
+      const stroke = [5, 3, 2][steps - 2];
+      const grid = squareGrid(width, height, pitch, pitch + stroke);
       assert.ok(grid.x >= -1e-8 && grid.y >= -1e-8);
-      assert.ok(Math.abs(grid.x - (width - grid.columns * grid.unit) / 2) < 1e-8);
-      assert.ok(Math.abs(grid.y - (height - grid.rows * grid.unit) / 2) < 1e-8);
+      assert.ok(Math.abs(grid.x - (width - grid.columns * pitch - stroke) / 2) < 1e-8);
+      assert.ok(Math.abs(grid.y - (height - grid.rows * pitch - stroke) / 2) < 1e-8);
       const checker = drawMotif('Checker', width, height, '#000000', 0, steps);
       const squares = [...checker.matchAll(/width="([^"]+)" height="([^"]+)"/g)];
       assert.ok(squares.length);
@@ -96,21 +108,198 @@ test('square motifs keep their dimensions in wide, tall and irregular tiles', ()
       const paths = [...waves.matchAll(/<path d="([^"]+)"[^>]*stroke-width="([^"]+)"/g)];
       assert.equal(paths.length, grid.rows);
       for (const [, d, thickness] of paths) {
-        assert.ok(Math.abs(Number(thickness) - grid.unit / 8) < 1e-8);
+        assert.ok(Math.abs(Number(thickness) - stroke) < 1e-8);
         assert.equal((d.match(/ Q/g) || []).length, 2 * grid.columns);
         const [startX, startY, controlX, controlY] = [
           ...d.matchAll(/-?\d+(?:\.\d+)?(?:e[+-]?\d+)?/gi),
         ]
           .slice(0, 4)
           .map((v) => Number(v[0]));
-        assert.ok(Math.abs(controlX - startX - grid.unit / 4) < 1e-8);
-        assert.ok(Math.abs(startY - controlY - grid.unit * 0.7) < 1e-8);
+        assert.ok(Math.abs(controlX - startX - pitch / 4) < 1e-8);
+        assert.ok(Math.abs(startY - controlY - pitch * 0.7) < 1e-8);
       }
       const stepsShape = drawMotif('Steps', width, height, '#000000', 0, steps);
       const commands = [...stepsShape.matchAll(/([HV])(-?\d+(?:\.\d+)?(?:e[+-]?\d+)?)/gi)];
       const horizontal = commands.filter(([_, c]) => c === 'H').map(([, _, v]) => Number(v));
       for (let i = 1; i < horizontal.length; i++)
-        assert.ok(Math.abs(horizontal[i] - horizontal[i - 1] - grid.unit) < 1e-8);
+        assert.ok(
+          Math.abs(horizontal[i] - horizontal[i - 1] - Math.min(width, height) / (count + 1)) <
+            1e-8,
+        );
+    }
+  }
+});
+
+function close(value, expected) {
+  assert.ok(Math.abs(value - expected) < 1e-8, `${value} ≠ ${expected}`);
+}
+
+function* tiles() {
+  // All possible 1–5 cell spans and 0–30% gutter values, in tile viewBox units.
+  for (let w = 1; w <= 5; w++) {
+    for (let h = 1; h <= 5; h++) {
+      for (let gutter = 0; gutter <= 30; gutter++) {
+        for (let level = 2; level <= 4; level++) {
+          yield {
+            width: w * 120 - gutter * 1.2,
+            height: h * 120 - gutter * 1.2,
+            level,
+            pitch: [30, 20, 12][level - 2],
+            stroke: [5, 3, 2][level - 2],
+            weight: [21, 13, 8][level - 2],
+          };
+        }
+      }
+    }
+  }
+}
+
+test('square cells fit and center every format, with a uniform scale and the requested gutter', () => {
+  for (const [format, [width, height]] of Object.entries(formats)) {
+    for (let columns = 3; columns <= 14; columns++) {
+      const { rows, pitch, x, y } = artboardGrid(width, height, columns);
+      close(2 * x + columns * pitch, width);
+      close(2 * y + rows * pitch, height);
+      assert.ok(Math.min(x, y) > 0);
+      const svg = renderFlat(
+        {
+          format,
+          columns,
+          span: 5,
+          gutter: 17,
+          flatSeed: 60518,
+          ink: '#000',
+          paper: '#fff',
+          coverage: 0,
+          motifs: ['Grid'],
+        },
+        ['#fff'],
+      );
+      const boxes = [
+        ...svg.matchAll(
+          /<svg x="([^"]+)" y="([^"]+)" width="([^"]+)" height="([^"]+)" viewBox="0 0 ([^ ]+) ([^"]+)"/g,
+        ),
+      ];
+      const expected = partition(columns, rows, 5, 60518);
+      assert.equal(boxes.length, expected.length);
+      boxes.forEach((box, i) => {
+        const [left, top, w, h, vw, vh] = box.slice(1).map(Number);
+        const tile = expected[i];
+        close(w / vw, pitch / 120);
+        close(h / vh, pitch / 120);
+        close(left, x + (tile.x + 0.085) * pitch);
+        close(top, y + (tile.y + 0.085) * pitch);
+        close(w, (tile.w - 0.17) * pitch);
+        close(h, (tile.h - 0.17) * pitch);
+      });
+    }
+  }
+});
+
+test('dot edges, checks, grid outlines and wave envelopes have equal clearance on all four sides', () => {
+  for (const { width, height, level, pitch, stroke } of tiles()) {
+    for (const [unit, footprint] of [
+      [pitch, 4 * stroke],
+      [4 * stroke, 4 * stroke],
+      [pitch, pitch + stroke],
+    ]) {
+      const { x, y, rows, columns } = squareGrid(width, height, unit, footprint);
+      assert.ok(columns >= 2 && rows >= 2);
+      assert.ok(x >= -1e-8 && y >= -1e-8);
+      close(x, y);
+      close(2 * x + (columns - 1) * unit + footprint, width);
+      close(2 * y + (rows - 1) * unit + footprint, height);
+    }
+    const dots = drawMotif('Dots', width, height, '#000', 0, level);
+    const first = dots.match(/^<circle cx="([^"]+)" cy="([^"]+)" r="([^"]+)"/);
+    const last = dots.match(/<circle cx="([^"]+)" cy="([^"]+)" r="([^"]+)"\/>$/);
+    const [left, top, r] = first.slice(1).map(Number);
+    const [right, bottom] = last.slice(1).map(Number);
+    assert.equal(r, stroke);
+    assert.ok(left - r >= r - 1e-8);
+    close(left - r, top - r);
+    close(left - r, width - right - r);
+    close(left - r, height - bottom - r);
+    close((right - left) / pitch, Math.round((right - left) / pitch));
+    close((bottom - top) / pitch, Math.round((bottom - top) / pitch));
+
+    const waves = drawMotif('Waves', width, height, '#000', 0, level);
+    const paths = [...waves.matchAll(/<path d="M([^ ]+) ([^ ]+) ([^"]+)"/g)];
+    const baseline = Number(paths[0][2]);
+    const start = Number(paths[0][1]);
+    const end = Number(paths.at(-1)[3].split(' ').at(-2));
+    close(start - stroke / 2, baseline - pitch * 0.35 - stroke / 2);
+    close(start, width - end);
+    close(start, height - Number(paths.at(-1)[2]) - pitch * 0.35);
+    assert.doesNotMatch(waves, /NaN|undefined|Infinity/);
+  }
+});
+
+// Measure both colors, including the pieces between each corner and the
+// first/last boundary. The colored stripes alone can pass with half-size gaps.
+function checkIntervals(length, boundaries, expected) {
+  const cuts = boundaries.filter((x) => x > 1e-8 && x < length - 1e-8).sort((a, b) => a - b);
+  const edges = [0, ...cuts, length];
+  for (let i = 1; i < edges.length; i++) close(edges[i] - edges[i - 1], expected);
+}
+
+test('spreading arcs have full radial widths at the origin and opposite corner in either color', () => {
+  for (const { width, height, level } of tiles()) {
+    const radius = Math.hypot(width, height);
+    for (let turn = 0; turn < 4; turn++) {
+      for (const reversed of [false, true]) {
+        const svg = drawMotif('Spread arcs', width, height, '#000', turn, level, reversed);
+        const stroke = Number(svg.match(/stroke-width="([^"]+)"/)[1]);
+        const circles = [...svg.matchAll(/<circle cx="([^"]+)" cy="([^"]+)" r="([^"]+)"/g)];
+        const cuts = [];
+        for (const [, x, y, r] of circles) {
+          close(Number(x), turn % 2 ? width : 0);
+          close(Number(y), turn < 2 ? height : 0);
+          cuts.push(Number(r) - stroke / 2, Number(r) + stroke / 2);
+        }
+        checkIntervals(radius, cuts, stroke);
+      }
+    }
+  }
+});
+
+test('diagonal bands and gaps run full width to all four corners in both directions and colors', () => {
+  for (const { width, height, level, weight } of tiles()) {
+    const { across, down, dx, dy } = diagonalLayout(width, height, weight);
+    close(across * dx, width);
+    close(down * dy, height);
+    if (width === height) close(dx, dy);
+    const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
+    assert.ok(Math.abs(angle - 45) < 4);
+    for (let turn = 0; turn < 2; turn++) {
+      for (const reversed of [false, true]) {
+        const svg = drawMotif('Diagonals', width, height, '#000', turn, level, reversed);
+        assert.equal(svg.includes(`translate(${width} 0) scale(-1 1)`), turn === 1);
+        const strips = [...svg.matchAll(/M([^ ]+) 0L0 ([^V]+)V([^L]+)L([^ ]+) 0Z/g)];
+        assert.equal(strips.length, across + down);
+        const top = [],
+          left = [];
+        for (const strip of strips) {
+          const [x0, y0, y1, x1] = strip.slice(1).map(Number);
+          close(x0 / dx, y0 / dy);
+          close(x1 - x0, dx / 2);
+          close(y1 - y0, dy / 2);
+          top.push(x0, x1);
+          left.push(y0, y1);
+        }
+        checkIntervals(width, top, dx / 2);
+        checkIntervals(
+          width,
+          top.map((x) => x - (height * dx) / dy),
+          dx / 2,
+        );
+        checkIntervals(height, left, dy / 2);
+        checkIntervals(
+          height,
+          left.map((y) => y - (width * dy) / dx),
+          dy / 2,
+        );
+      }
     }
   }
 });

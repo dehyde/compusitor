@@ -954,6 +954,20 @@ input[type='color']::-webkit-color-swatch {
 #motifs {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  container-type: inline-size;
+}
+#motifs .texture-btn {
+  min-height: 36px;
+  white-space: nowrap;
+}
+#motifs svg {
+  flex: none;
+}
+@container (max-width: 288px) {
+  #motifs .texture-btn {
+    flex-direction: column;
+    gap: 3px;
+  }
 }
 #print[data-mode='flat'] {
   cursor: default;

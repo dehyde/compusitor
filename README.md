@@ -8,7 +8,7 @@ From the repository root, run `python3 -m http.server 3000` and visit [localhost
 
 ## Make a composition
 
-**Flat composition** fills a two-dimensional grid with rectangular tiles. Set the number of columns, maximum tile span, and gutter. Select any mix of arcs, rings, stripes, pills, crosses, dots, checkerboards, grids, steps, and waves. Stripes use equal bands fitted to each tile. Checkerboards, dots, grids and waves use square modules centered within the tile. The step silhouette uses equal risers and treads.
+**Flat composition** fills a two-dimensional grid with rectangular tiles. Set the number of columns, maximum tile span, and gutter. Mix arcs, spreading arcs, rings, stripes, diagonals, pills, crosses, dots, checkerboards, grids, steps, and waves. On mobile, choose motifs under **Structure**. Your saved selection stays intact when new motifs are added.
 
 **Box Matrix** arranges textured cubes on a three-dimensional lattice. Change the cube count, spacing, face textures, and artboard format. Drag the print horizontally or use the rotation slider to orbit the matrix. Each mode keeps its own seed and structure settings. Generate a variation or enter a seed to recall the layout. Both modes share the artboard format and palette. Undo and redo step through edits. The browser remembers the last composition on this device.
 
@@ -19,6 +19,17 @@ On mobile, the bottom toolbar opens structure and color sheets while the composi
 Light and dark can be pure black and white, the curve endpoints, a deterministic pair of sampled colors, or the darkest and brightest sampled colors by relative luminance. Random palette colors change with the composition seed. Existing saved custom ink and paper colors remain available as Saved custom colors.
 
 Export downloads the current artwork as a standalone SVG or a PNG at the dimensions displayed under the artboard.
+
+## How the patterns fit
+
+The flat artboard centers a grid of square cells. Each cell measures 120 drawing units. A tile spanning `w` by `h` cells has dimensions `120w − gutter` by `120h − gutter`. Their difference is always a multiple of 120. Any repeat that divides 120 therefore leaves the same remainder on both axes. Splitting that remainder equally gives all four edges the same padding.
+
+- Dots, grids and waves use repeat lengths of 30, 20 or 12 units with dot radii and stroke weights of 5, 3 or 2 units. The fit accounts for stroke thickness and reserves at least one radius beyond the outermost dots. Checker squares measure four stroke widths. Steps have equal risers and treads with half a tread of clearance inside their square.
+- Stripes, diagonals and spreading arcs start with target weights of 21, 13 or 8 units. The final weight adjusts to fit complete repeats. Straight stripes divide the tile into alternating full gaps and bands.
+- **Arcs** stop at the short side. **Spread arcs** use the full corner-to-corner distance. Each band and gap measures the diagonal divided by twice the number of rings. A complete band and a complete gap occupy opposite ends.
+- **Diagonals** fit a whole number of periods to each edge. Each stripe covers half a period. The color changes exactly at each corner, so the first and last bands each take a full stripe width along the edge. The stripes run at 45° in square tiles and can tilt slightly in rectangles.
+
+Run `node --test tests/*.test.mjs` to check the geometry and color controls.
 
 ## Sources
 
