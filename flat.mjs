@@ -59,12 +59,25 @@ export function stripeLayout(length, count) {
   return Array.from({ length: count }, (_, i) => ({ start: (2 * i + 1) * unit, width: unit }));
 }
 
-function drawMotif(name, width, height, ink, turn, steps, id) {
+// Fit whole square modules within a rectangle, keeping equal opposite margins.
+export function squareGrid(width, height, count) {
+  const unit = Math.min(width, height) / count;
+  const columns = Math.max(1, Math.floor(width / unit + 1e-9));
+  const rows = Math.max(1, Math.floor(height / unit + 1e-9));
+  return {
+    unit,
+    columns,
+    rows,
+    x: (width - columns * unit) / 2,
+    y: (height - rows * unit) / 2,
+  };
+}
+
+export function drawMotif(name, width, height, ink, turn, steps) {
   const size = Math.min(width, height);
   const cx = width / 2;
   const cy = height / 2;
   const count = [3, 5, 8][steps - 2];
-  const weight = size / 13;
   const circle = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}"/>`;
   switch (name) {
     case 'Arcs': {
@@ -94,63 +107,73 @@ function drawMotif(name, width, height, ink, turn, steps, id) {
         )
         .join('');
     }
+
     case 'Dots': {
-      const cols = Math.max(1, Math.round((count * width) / size));
-      const rows = Math.max(1, Math.round((count * height) / size));
-      const stepX = width / cols,
-        stepY = height / rows;
-      const radius = (Math.min(stepX, stepY) * 2) / 13;
+      const { unit, columns, rows, x, y } = squareGrid(width, height, count);
+      const radius = (unit * 2) / 13;
       return Array.from({ length: rows }, (_, row) =>
-        Array.from({ length: cols }, (_, col) =>
-          circle((col + 0.5) * stepX, (row + 0.5) * stepY, radius),
+        Array.from({ length: columns }, (_, col) =>
+          circle(x + (col + 0.5) * unit, y + (row + 0.5) * unit, radius),
         ).join(''),
       ).join('');
     }
     case 'Checker': {
-      const cols = Math.max(1, Math.round((count * width) / size));
-      const rows = Math.max(1, Math.round((count * height) / size));
-      return Array.from({ length: rows }, (_, y) =>
-        Array.from({ length: cols }, (_, x) =>
-          (x + y) % 2
-            ? `<rect x="${(x * width) / cols}" y="${(y * height) / rows}" width="${width / cols}" height="${height / rows}"/>`
+      const checkerCount = [5, 8, 13][steps - 2];
+      const { unit, columns, rows, x, y } = squareGrid(width, height, checkerCount);
+      return Array.from({ length: rows }, (_, row) =>
+        Array.from({ length: columns }, (_, col) =>
+          (col + row) % 2
+            ? `<rect x="${x + col * unit}" y="${y + row * unit}" width="${unit}" height="${unit}"/>`
             : '',
         ).join(''),
       ).join('');
     }
     case 'Grid': {
-      const linesX = stripeLayout(width, count),
-        linesY = stripeLayout(height, count);
-      return (
-        linesX
-          .map(
-            ({ start, width: thickness }) =>
-              `<rect x="${start}" width="${thickness}" height="${height}"/>`,
-          )
-          .join('') +
-        linesY
-          .map(
-            ({ start, width: thickness }) =>
-              `<rect y="${start}" width="${width}" height="${thickness}"/>`,
-          )
-          .join('')
-      );
+      const { unit, columns, rows, x, y } = squareGrid(width, height, count);
+      const stroke = unit / 8;
+      const innerX = x + stroke / 2,
+        innerY = y + stroke / 2;
+      const gridW = columns * unit - stroke,
+        gridH = rows * unit - stroke;
+      const vertical = Array.from({ length: columns + 1 }, (_, i) => {
+        const px = i === columns ? innerX + gridW : Math.max(innerX, x + i * unit);
+        return `<path d="M${px} ${innerY}v${gridH}"/>`;
+      });
+      const horizontal = Array.from({ length: rows + 1 }, (_, i) => {
+        const py = i === rows ? innerY + gridH : Math.max(innerY, y + i * unit);
+        return `<path d="M${innerX} ${py}h${gridW}"/>`;
+      });
+      return `<g fill="none" stroke="${ink}" stroke-width="${stroke}">${vertical.join('')}${horizontal.join('')}</g>`;
     }
     case 'Steps': {
-      const inset = weight,
-        n = 5;
-      let d = `M${inset} ${height - inset}`;
+      // A stepped silhouette in a centered square, with equal risers and treads.
+      const n = count;
+      const unit = size / n;
+      const x = (width - size) / 2,
+        y = (height - size) / 2;
+      let d = `M${x} ${y + size}V${y + size - unit}`;
       for (let i = 0; i < n; i++) {
-        d += ` H${inset + ((width - 2 * inset) * (i + 1)) / n} V${height - inset - ((height - 2 * inset) * (i + 1)) / n}`;
+        d += `H${x + (i + 1) * unit}`;
+        if (i < n - 1) d += `V${y + size - (i + 2) * unit}`;
       }
-      return `<path d="${d}" fill="none" stroke="${ink}" stroke-width="${weight}" stroke-linecap="square" stroke-linejoin="miter"/>`;
+      d += `V${y + size}Z`;
+      const transform = turn % 2 ? ` transform="rotate(180 ${cx} ${cy})"` : '';
+      return `<path d="${d}"${transform}/>`;
     }
     case 'Waves': {
-      const paths = stripeLayout(height, count).map(({ start, width: band }) => {
-        const y = start + band / 2,
-          amplitude = band * 0.35;
-        return `<path d="M0 ${y} C${width / 8} ${y - amplitude} ${width / 8} ${y + amplitude} ${width / 4} ${y} S${(3 * width) / 8} ${y - amplitude} ${width / 2} ${y} S${(5 * width) / 8} ${y + amplitude} ${(3 * width) / 4} ${y} S${(7 * width) / 8} ${y - amplitude} ${width} ${y}" fill="none" stroke="${ink}" stroke-width="${band * 0.45}"/>`;
-      });
-      return paths.join('');
+      const { unit, columns, rows, x, y } = squareGrid(width, height, count);
+      const amplitude = unit * 0.7;
+      const stroke = unit / 8;
+      return Array.from({ length: rows }, (_, row) => {
+        const baseline = y + (row + 0.5) * unit;
+        let d = `M${x} ${baseline}`;
+        for (let col = 0; col < columns; col++) {
+          const left = x + col * unit;
+          d += ` Q${left + unit / 4} ${baseline - amplitude} ${left + unit / 2} ${baseline}`;
+          d += ` Q${left + (3 * unit) / 4} ${baseline + amplitude} ${left + unit} ${baseline}`;
+        }
+        return `<path d="${d}" fill="none" stroke="${ink}" stroke-width="${stroke}" stroke-linecap="butt"/>`;
+      }).join('');
     }
   }
 }
@@ -165,7 +188,7 @@ export function renderFlat(settings, colors) {
   const cellH = (height - 2 * margin) / rows;
   const gap = (Math.min(cellW, cellH) * gutter) / 100;
   const random = randomStream(flatSeed ^ 0x9e3779b9);
-  const art = tiles.map(({ x, y, w, h }, id) => {
+  const art = tiles.map(({ x, y, w, h }) => {
     const motif = settings.motifs[Math.floor(random() * settings.motifs.length)];
     const accent = colors[Math.floor(random() * colors.length)];
     const light = random() * 100 < settings.coverage ? accent : paper;
@@ -175,7 +198,7 @@ export function renderFlat(settings, colors) {
     const tileH = h * cellH - gap;
     const turn = Math.floor(random() * 4);
     const steps = 2 + Math.floor(random() * 3);
-    const mark = drawMotif(motif, tileW, tileH, foreground, turn, steps, id);
+    const mark = drawMotif(motif, tileW, tileH, foreground, turn, steps);
     return `<svg x="${margin + x * cellW + gap / 2}" y="${margin + y * cellH + gap / 2}" width="${tileW}" height="${tileH}" overflow="hidden"><rect width="100%" height="100%" fill="${background}"/><g fill="${foreground}">${mark}</g></svg>`;
   });
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="Memphis flat composition, seed ${flatSeed}"><rect width="100%" height="100%" fill="${paper}"/>${art.join('')}</svg>`;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { partition, stripeLayout, renderFlat, motifs } from '../flat.mjs';
+import { partition, stripeLayout, renderFlat, motifs, squareGrid, drawMotif } from '../flat.mjs';
 import { baseColors } from '../palette.mjs';
 
 test('stripe bands have equal widths and gaps and fit exactly at both edges', () => {
@@ -73,4 +73,44 @@ test('light and dark options pick from the current palette reproducibly', () => 
     ink: settings.ink,
     paper: settings.paper,
   });
+});
+
+test('square motifs keep their dimensions in wide, tall and irregular tiles', () => {
+  for (const [width, height] of [
+    [320, 90],
+    [90, 320],
+    [200, 200],
+    [147.4, 291.3],
+  ]) {
+    for (const steps of [2, 3, 4]) {
+      const count = [3, 5, 8][steps - 2];
+      const grid = squareGrid(width, height, count);
+      assert.ok(grid.x >= -1e-8 && grid.y >= -1e-8);
+      assert.ok(Math.abs(grid.x - (width - grid.columns * grid.unit) / 2) < 1e-8);
+      assert.ok(Math.abs(grid.y - (height - grid.rows * grid.unit) / 2) < 1e-8);
+      const checker = drawMotif('Checker', width, height, '#000000', 0, steps);
+      const squares = [...checker.matchAll(/width="([^"]+)" height="([^"]+)"/g)];
+      assert.ok(squares.length);
+      for (const [, w, h] of squares) assert.equal(Number(w), Number(h));
+      const waves = drawMotif('Waves', width, height, '#000000', 0, steps);
+      const paths = [...waves.matchAll(/<path d="([^"]+)"[^>]*stroke-width="([^"]+)"/g)];
+      assert.equal(paths.length, grid.rows);
+      for (const [, d, thickness] of paths) {
+        assert.ok(Math.abs(Number(thickness) - grid.unit / 8) < 1e-8);
+        assert.equal((d.match(/ Q/g) || []).length, 2 * grid.columns);
+        const [startX, startY, controlX, controlY] = [
+          ...d.matchAll(/-?\d+(?:\.\d+)?(?:e[+-]?\d+)?/gi),
+        ]
+          .slice(0, 4)
+          .map((v) => Number(v[0]));
+        assert.ok(Math.abs(controlX - startX - grid.unit / 4) < 1e-8);
+        assert.ok(Math.abs(startY - controlY - grid.unit * 0.7) < 1e-8);
+      }
+      const stepsShape = drawMotif('Steps', width, height, '#000000', 0, steps);
+      const commands = [...stepsShape.matchAll(/([HV])(-?\d+(?:\.\d+)?(?:e[+-]?\d+)?)/gi)];
+      const horizontal = commands.filter(([_, c]) => c === 'H').map(([, _, v]) => Number(v));
+      for (let i = 1; i < horizontal.length; i++)
+        assert.ok(Math.abs(horizontal[i] - horizontal[i - 1] - grid.unit) < 1e-8);
+    }
+  }
 });

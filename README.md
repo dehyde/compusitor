@@ -8,7 +8,7 @@ From the repository root, run `python3 -m http.server 3000` and visit [localhost
 
 ## Make a composition
 
-**Flat composition** fills a two-dimensional grid with rectangular tiles. Set the number of columns, maximum tile span, and gutter. Select any mix of arcs, rings, stripes, pills, crosses, dots, checkerboards, grids, steps, and waves. Stripes and grids use Fibonacci counts with equal bands and spaces fitted to each tile.
+**Flat composition** fills a two-dimensional grid with rectangular tiles. Set the number of columns, maximum tile span, and gutter. Select any mix of arcs, rings, stripes, pills, crosses, dots, checkerboards, grids, steps, and waves. Stripes use equal bands fitted to each tile. Checkerboards, dots, grids and waves use square modules centered within the tile. The step silhouette uses equal risers and treads.
 
 **Box Matrix** arranges textured cubes on a three-dimensional lattice. Change the cube count, spacing, face textures, and artboard format. Drag the print horizontally or use the rotation slider to orbit the matrix. Each mode keeps its own seed and structure settings. Generate a variation or enter a seed to recall the layout. Both modes share the artboard format and palette. Undo and redo step through edits. The browser remembers the last composition on this device.
 
