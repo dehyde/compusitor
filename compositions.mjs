@@ -15,6 +15,7 @@ const fields = [
   'flatSeed',
   'format',
   'motifs',
+  'roundWaveStyle',
   'solidFrame',
   'frameIndex',
   'stops',
@@ -48,6 +49,9 @@ export function snapshot(state) {
 
 export function readSnapshot(data) {
   const s = snapshot(data);
+  // Gallery entries and editable SVGs saved before the shallower curves
+  // used semicircles. Keep them intact when opening or re-saving.
+  if (s.roundWaveStyle === undefined) s.roundWaveStyle = 'semicircles';
   const valid =
     inRange(s.flatSeed, 0, 4294967295) &&
     typeof s.format === 'string' &&
@@ -57,6 +61,7 @@ export function readSnapshot(data) {
     s.motifs.length <= motifs.length &&
     new Set(s.motifs).size === s.motifs.length &&
     s.motifs.every((name) => motifs.includes(name)) &&
+    ['bands', 'semicircles'].includes(s.roundWaveStyle) &&
     typeof s.solidFrame === 'boolean' &&
     inRange(s.frameIndex, 0, s.count) &&
     Object.entries(flatRanges).every(([key, [, min, max]]) => inRange(s[key], min, max)) &&

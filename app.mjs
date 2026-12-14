@@ -24,6 +24,7 @@ const defaults = {
   solidFrame: false,
   frameIndex: 0,
   motifs: [...motifs],
+  roundWaveStyle: 'bands',
   seed: 81427,
   cubes: 28,
   spacing: 0,
@@ -148,7 +149,8 @@ const iconPaths = {
     '<path fill="currentColor" stroke="none" d="M3 3h6v6H3zM15 3h6v6h-6zM9 9h6v6H9zM3 15h6v6H3zM15 15h6v6h-6z"/>',
   Grid: '<path d="M3 3h18v18H3zM9 3v18M15 3v18M3 9h18M3 15h18" stroke-width="2"/>',
   Waves: '<path d="M2 8q2.5-7 5 0t5 0t5 0t5 0M2 16q2.5-7 5 0t5 0t5 0t5 0" stroke-width="2.5"/>',
-  'Round waves': '<path d="M2 12a5 5 0 0 1 10 0a5 5 0 0 0 10 0" stroke-width="3"/>',
+  'Round waves':
+    '<path d="M2 5c5 0 5 3 10 3s5-3 10-3M2 10.5c5 0 5 3 10 3s5-3 10-3M2 16c5 0 5 3 10 3s5-3 10-3" stroke-width="2.75" stroke-linecap="butt"/>',
   '1:1 waves':
     '<path d="M2 3a9 9 0 0 1 9 9a1 1 0 0 0 1 1a1 1 0 0 0 1-1a9 9 0 0 1 9-9M2 7a5 5 0 0 1 5 5a5 5 0 0 0 10 0a5 5 0 0 1 5-5M2 11a1 1 0 0 1 1 1a9 9 0 0 0 18 0a1 1 0 0 1 1-1" stroke-width="2" stroke-linecap="butt"/>',
   undo: '<path d="M8 5 3 10l5 5M4 10h9c5 0 7 3 7 7"/>',
@@ -225,14 +227,17 @@ function setupChoices(key, choices, attribute, hint) {
     button.type = 'button';
     button.className = 'texture-btn';
     button.dataset[attribute] = name;
+    if (name === 'Round waves')
+      button.title = 'Shallow, overlapping waves with equal bands of both colors';
     if (name === '1:1 waves') button.title = 'The gap between waves equals the line width';
     button.innerHTML = (iconPaths[name] ? icon(name) : '') + name;
     button.addEventListener('click', () => {
       const next = state[key].includes(name)
         ? state[key].filter((value) => value !== name)
         : [...state[key], name];
-      if (next.length) change({ [key]: next });
-      else announce(hint);
+      if (!next.length) return announce(hint);
+      if (name === 'Round waves') change({ motifs: next, roundWaveStyle: 'bands' });
+      else change({ [key]: next });
     });
     group.append(button);
   }
@@ -245,9 +250,9 @@ $('modes').onclick = (event) => {
 };
 $('generate').onclick = () => {
   const key = seedKey();
-  change({
-    [key]: (state[key] + 1 + (crypto.getRandomValues(new Uint32Array(1))[0] % 4294967295)) >>> 0,
-  });
+  const seed =
+    (state[key] + 1 + (crypto.getRandomValues(new Uint32Array(1))[0] % 4294967295)) >>> 0;
+  change(state.mode === 'flat' ? { flatSeed: seed, roundWaveStyle: 'bands' } : { seed });
 };
 $('undo').onclick = () => history(undo, redo);
 $('redo').onclick = () => history(redo, undo);

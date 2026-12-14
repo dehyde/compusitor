@@ -22,6 +22,7 @@ const makeState = () => ({
   solidFrame: true,
   frameIndex: 3,
   motifs: ['Checker', 'Round waves', 'Spread arcs'],
+  roundWaveStyle: 'bands',
   ink: '#000000',
   paper: '#FFFFFF',
   space: 'rgb',
@@ -75,6 +76,7 @@ test('invalid imported settings are rejected before they reach the artwork or ga
   for (const bad of [
     { motifs: [] },
     { motifs: ['Steps'] },
+    { roundWaveStyle: 'unknown' },
     { motifs: ['Dots', 'Dots'] },
     { columns: 100000 },
     { format: 'constructor' },
@@ -101,4 +103,16 @@ test('a failed storage write leaves previously saved results intact', () => {
   };
   assert.throws(() => saveComposition(store, 'Print B', makeState()), /Storage full/);
   assert.deepEqual(savedCompositions(store), [first]);
+});
+
+test('old gallery and SVG settings reopen with semicircles while new prints use overlapping bands', () => {
+  const state = { ...makeState(), motifs: ['Round waves'] };
+  const before = snapshot(state);
+  delete before.roundWaveStyle;
+  const loaded = readSnapshot(before);
+  assert.equal(loaded.roundWaveStyle, 'semicircles');
+  assert.match(artwork(loaded), /stroke-linecap="round"/);
+  assert.doesNotMatch(artwork(state), /stroke-linecap="round"/);
+  assert.equal(artwork(readSnapshot(snapshot(loaded))), artwork(loaded));
+  assert.equal(artwork(readSnapshot(snapshot(state))), artwork(state));
 });

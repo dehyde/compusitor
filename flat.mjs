@@ -60,9 +60,9 @@ export function partition(columns, rows, maxSpan, seed) {
 // same amount off both dimensions, so W - H is still a whole number of cells.
 const cell = 120;
 const scales = [
-  { pitch: 30, stroke: 5, band: 21, rings: 3 },
-  { pitch: 20, stroke: 3, band: 13, rings: 5 },
-  { pitch: 12, stroke: 2, band: 8, rings: 8 },
+  { pitch: 30, stroke: 5, band: 21, rings: 3, waveRows: 10 },
+  { pitch: 20, stroke: 3, band: 13, rings: 5, waveRows: 13 },
+  { pitch: 12, stroke: 2, band: 8, rings: 8, waveRows: 16 },
 ];
 
 export function artboardGrid(width, height, columns, frame = 0) {
@@ -116,39 +116,50 @@ export function diagonalLayout(width, height, weight) {
   return { across, down, dx: width / across, dy: height / down };
 }
 
-// Offset a chain of tangent circles along its normals. At each join the
-// two radii sum to the distance between centers, so even the tightest
-// turns stay tangent. Consecutive tracks differ in radius by two strokes.
-function parallelWaveLayout(length, height, target) {
-  // Each half-wave spans one diameter. Limit the number of turns so
-  // the innermost radius is always at least half a stroke wide.
+function parallelWaveLayout(length, height, level, shallow) {
+  // Start and finish on horizontal tangents. The long side always fits
+  // at least one complete wave, including on the smallest square.
   const halves = Math.floor((2 * length) / height + 1e-9);
+  const { pitch, waveRows } = scales[level - 2];
+  if (shallow) {
+    // With 10 or more rows, H/9 exceeds the two-stroke row spacing.
+    // The steepest tangent is 2 atan(rise/run), below 28° even on squares.
+    const rise = height / 9;
+    const stroke = (height - rise) / (2 * waveRows + 1);
+    return { halves, rows: waveRows, stroke, rise };
+  }
+  // In 1:1 waves the rise equals the run, giving two quarter circles.
+  const target = pitch / 4;
   const available = height - length / halves;
   const rows = Math.max(3, Math.round((available / target - 1 + 2 / halves) / 2));
-  // Leave one stroke of margin all around. The two dimensions satisfy
-  // length = halves * diameter + 2t and height = diameter + (2*rows + 1)t.
   const stroke = available / (2 * rows + 1 - 2 / halves);
-  const radius = (length - 2 * stroke) / (2 * halves);
-  return { halves, rows, radius, stroke };
+  return { halves, rows, stroke, rise: (length - 2 * stroke) / halves };
 }
 
-function parallelWaves(width, height, ink, target) {
+function parallelWaves(width, height, ink, level, shallow) {
   const vertical = height > width;
   const length = Math.max(width, height);
   const short = Math.min(width, height);
   const mid = short / 2;
-  const { halves, rows, radius, stroke } = parallelWaveLayout(length, short, target);
+  const { halves, rows, stroke, rise } = parallelWaveLayout(length, short, level, shallow);
+  const run = (length - 2 * stroke) / halves;
+  // Two tangent arcs share the rise and run. Offset each arc radially,
+  // moving the join along its normal so the gap never pinches on a slope.
+  const radius = shallow ? (run * run + rise * rise) / (4 * rise) : run / 2;
+  const sin = run / (2 * radius);
+  const centerOffset = radius - rise / 2;
+  const cos = centerOffset / radius;
   const tracks = Array.from({ length: rows }, (_, row) => {
     const offset = (2 * row - rows + 1) * stroke;
-    let d = `M${stroke} ${mid - radius + offset}`;
+    let d = `M${stroke} ${mid - rise / 2 + offset}`;
     for (let i = 0; i < halves; i++) {
       const down = i % 2 === 0;
       const first = down ? radius - offset : radius + offset;
       const next = 2 * radius - first;
-      const x = stroke + 2 * radius * i;
-      const endY = down ? mid + next : mid - next;
-      d += `A${first} ${first} 0 0 ${down ? 1 : 0} ${x + first} ${mid}`;
-      d += `A${next} ${next} 0 0 ${down ? 0 : 1} ${x + 2 * radius} ${endY}`;
+      const x = stroke + run * i;
+      const endY = down ? mid - centerOffset + next : mid + centerOffset - next;
+      d += `A${first} ${first} 0 0 ${down ? 1 : 0} ${x + first * sin} ${mid + offset * cos}`;
+      d += `A${next} ${next} 0 0 ${down ? 0 : 1} ${x + run} ${endY}`;
     }
     return d;
   });
@@ -248,11 +259,12 @@ export function drawMotif(name, width, height, ink, turn, level, drawGaps = fals
       return `<path d="${d}" fill="none" stroke="${ink}" stroke-width="${stroke}"/>`;
     }
     case '1:1 waves':
-      return parallelWaves(width, height, ink, pitch / 4);
+    case 'Round waves':
+      return parallelWaves(width, height, ink, level, name === 'Round waves');
     case 'Waves':
-    case 'Round waves': {
+    case 'Semicircles': {
       const { columns, rows, x, y } = squareGrid(width, height, pitch, pitch + stroke);
-      const round = name === 'Round waves';
+      const round = name === 'Semicircles';
       // The two semicircles have a combined height of half a wavelength.
       // The original quadratic reaches half its control-point offset.
       const waveHeight = pitch * (round ? 0.5 : 0.7);
@@ -318,7 +330,17 @@ export function renderFlat(settings, colors) {
     const tileH = h * cell - gap;
     const turn = Math.floor(random() * 4);
     const level = 2 + Math.floor(random() * scales.length);
-    const mark = drawMotif(motif, tileW, tileH, foreground, turn, level, drawGaps);
+    // Preserve the original semicircles when reopening an older saved print.
+    const legacy = motif === 'Round waves' && settings.roundWaveStyle === 'semicircles';
+    const mark = drawMotif(
+      legacy ? 'Semicircles' : motif,
+      tileW,
+      tileH,
+      foreground,
+      turn,
+      level,
+      drawGaps,
+    );
     const left = grid.x + x * grid.pitch + half;
     const top = grid.y + y * grid.pitch + half;
     return `<svg x="${left}" y="${top}" width="${tileW * scale}" height="${tileH * scale}" viewBox="0 0 ${tileW} ${tileH}" overflow="hidden"><rect width="100%" height="100%" fill="${background}"/><g fill="${foreground}">${mark}</g></svg>`;

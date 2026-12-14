@@ -216,7 +216,7 @@ test('dot edges, checks, grid outlines and wave envelopes have equal clearance o
 
     for (const [name, peak] of [
       ['Waves', pitch * 0.35],
-      ['Round waves', pitch / 4],
+      ['Semicircles', pitch / 4],
     ]) {
       const waves = drawMotif(name, width, height, '#000', 0, level);
       const paths = [...waves.matchAll(/<path d="M([^ ]+) ([^ ]+) ([^"]+)"/g)];
@@ -308,9 +308,9 @@ test('the square motifs and original waves remain available alongside two new wa
   assert.ok(formats.Square);
 });
 
-test('round waves use alternating complete semicircles at every density', () => {
+test('legacy semicircles retain their original geometry at every density', () => {
   for (const { width, height, level, pitch } of tiles()) {
-    const svg = drawMotif('Round waves', width, height, '#000', 0, level);
+    const svg = drawMotif('Semicircles', width, height, '#000', 0, level);
     const first = svg.match(/d="M([^ ]+) ([^ ]+) ([^"]+)"/);
     const arcs = first[3].split(/ *A/).slice(1);
     assert.ok(arcs.length > 0 && arcs.length % 2 === 0);
@@ -325,6 +325,66 @@ test('round waves use alternating complete semicircles at every density', () => 
       close(endX - x, 2 * rx);
       close(endY, Number(first[2]));
       x = endX;
+    }
+  }
+});
+
+test('round waves overlap in phase, stay below 28° and keep both colors equally wide', () => {
+  for (const { width, height, level } of tiles()) {
+    const svg = drawMotif('Round waves', width, height, '#000', 0, level);
+    const length = Math.max(width, height);
+    const short = Math.min(width, height);
+    assert.equal(svg.includes(`translate(${width} 0) rotate(90)`), height > width);
+    const t = Number(svg.match(/stroke-width="([^"]+)"/)[1]);
+    const tracks = svg
+      .match(/d="([^"]+)"/)[1]
+      .split('M')
+      .slice(1);
+    assert.ok(tracks.length >= 2 && t > 0);
+    let previous;
+    for (const [row, track] of tracks.entries()) {
+      const [start, ...arcs] = track.split('A');
+      let [x, y] = start.split(' ').map(Number);
+      close(x, t);
+      close(y, (1.5 + 2 * row) * t);
+      assert.ok(arcs.length >= 4 && arcs.length % 2 === 0);
+      const circles = [];
+      for (let i = 0; i < arcs.length; i += 2) {
+        const [r, ry, rot, large, sweep, jointX, jointY] = arcs[i].split(' ').map(Number);
+        const [s, sy, rot2, large2, sweep2, endX, endY] = arcs[i + 1].split(' ').map(Number);
+        const sign = i % 4 ? -1 : 1;
+        close(ry, r);
+        close(sy, s);
+        assert.deepEqual(
+          [rot, large, sweep, rot2, large2, sweep2],
+          [0, 0, sign > 0 ? 1 : 0, 0, 0, sign > 0 ? 0 : 1],
+        );
+        assert.ok(Math.min(r, s) > t / 2);
+        // Reconstruct both centers from the horizontal tangents at the extrema.
+        // The join must be on both circles with the same tangent direction.
+        const firstY = y + sign * r,
+          secondY = endY - sign * s;
+        close(Math.hypot(jointX - x, jointY - firstY), r);
+        close(Math.hypot(endX - jointX, secondY - jointY), s);
+        close(Math.hypot(endX - x, secondY - firstY), r + s);
+        const angle = Math.atan2(endX - x, Math.abs(firstY - secondY));
+        assert.ok(angle > 0 && angle < (28 * Math.PI) / 180);
+        close(endX, t + ((i + 2) / arcs.length) * (length - 2 * t));
+        assert.ok(sign * (endY - y) > 2 * t);
+        circles.push({ firstY, secondY, r, s });
+        if (previous) {
+          const above = previous[i / 2];
+          close(firstY, above.firstY);
+          close(secondY, above.secondY);
+          close(Math.abs(r - above.r) - t, t);
+          close(Math.abs(s - above.s) - t, t);
+        }
+        if (row === tracks.length - 1 && i === 0) close(endY + t / 2, short - t);
+        x = endX;
+        y = endY;
+      }
+      close(length - x, t);
+      previous = circles;
     }
   }
 });
