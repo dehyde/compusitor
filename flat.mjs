@@ -1,6 +1,17 @@
 import { formats, randomStream } from './geometry.mjs';
 
-export const motifs = ['Arcs', 'Rings', 'Stripes', 'Pills', 'Crosses', 'Dots'];
+export const motifs = [
+  'Arcs',
+  'Rings',
+  'Stripes',
+  'Pills',
+  'Crosses',
+  'Dots',
+  'Checker',
+  'Grid',
+  'Steps',
+  'Waves',
+];
 
 // Like Memphis_patterns' randomFillGrid, each new rectangle can grow only
 // through empty grid cells. Shuffling the start cells avoids repeated retries.
@@ -42,40 +53,104 @@ export function partition(columns, rows, maxSpan, seed) {
   return tiles;
 }
 
+// A Fibonacci count divides the tile exactly, with complete marks at each edge.
+export function stripeLayout(length, count) {
+  const unit = length / (2 * count + 1);
+  return Array.from({ length: count }, (_, i) => ({ start: (2 * i + 1) * unit, width: unit }));
+}
+
 function drawMotif(name, width, height, ink, turn, steps, id) {
   const size = Math.min(width, height);
   const cx = width / 2;
   const cy = height / 2;
+  const count = [3, 5, 8][steps - 2];
+  const weight = size / 13;
   const circle = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}"/>`;
   switch (name) {
     case 'Arcs': {
-      const step = size / steps;
+      const step = size / count;
       const x = turn % 2 ? width : 0;
       const y = turn < 2 ? height : 0;
-      const rings = Array.from({ length: Math.ceil(Math.hypot(width, height) / step) }, (_, i) =>
-        circle(x, y, (i + 0.5) * step),
-      );
-      return `<g stroke="${ink}" fill="none" stroke-width="${step * 0.52}">${rings.join('')}</g>`;
+      const rings = Array.from({ length: count }, (_, i) => circle(x, y, (i + 0.5) * step));
+      return `<g stroke="${ink}" fill="none" stroke-width="${step * 0.5}">${rings.join('')}</g>`;
     }
     case 'Rings':
-      return `<circle cx="${cx}" cy="${cy}" r="${size * 0.325}" stroke="${ink}" stroke-width="${size * 0.18}" fill="none"/>`;
+      return `<circle cx="${cx}" cy="${cy}" r="${(size * 4) / 13}" stroke="${ink}" stroke-width="${(size * 2) / 13}" fill="none"/>`;
     case 'Pills': {
-      const inset = size * 0.085;
+      const inset = size / 13;
       return `<rect x="${inset}" y="${inset}" width="${width - 2 * inset}" height="${height - 2 * inset}" rx="${size / 2 - inset}"/>`;
     }
     case 'Crosses': {
-      const arm = size * 0.29;
-      return `<path d="M${cx - arm} ${cy - arm}l${2 * arm} ${2 * arm}m0 ${-2 * arm}l${-2 * arm} ${2 * arm}" fill="none" stroke="${ink}" stroke-width="${size * 0.18}"/>`;
+      const arm = (size * 3) / 13;
+      return `<path d="M${cx - arm} ${cy - arm}l${2 * arm} ${2 * arm}m0 ${-2 * arm}l${-2 * arm} ${2 * arm}" fill="none" stroke="${ink}" stroke-width="${(size * 2) / 13}"/>`;
     }
-    case 'Stripes':
+    case 'Stripes': {
+      const horizontal = turn % 2 === 0;
+      return stripeLayout(horizontal ? height : width, count)
+        .map(({ start, width: thickness }) =>
+          horizontal
+            ? `<rect x="0" y="${start}" width="${width}" height="${thickness}"/>`
+            : `<rect x="${start}" y="0" width="${thickness}" height="${height}"/>`,
+        )
+        .join('');
+    }
     case 'Dots': {
-      const stripes = name === 'Stripes';
-      const pitch = size / (steps + (stripes ? 0 : 2));
-      const mark = stripes
-        ? `<rect width="${pitch * 0.46}" height="${pitch}"/>`
-        : circle(pitch / 2, pitch / 2, pitch * 0.22);
-      const angle = stripes ? [45, -45, 0, 90][turn] : 0;
-      return `<defs><pattern id="pattern-${id}" width="${pitch}" height="${pitch}" patternUnits="userSpaceOnUse" patternTransform="rotate(${angle})" fill="${ink}">${mark}</pattern></defs><rect width="100%" height="100%" fill="url(#pattern-${id})"/>`;
+      const cols = Math.max(1, Math.round((count * width) / size));
+      const rows = Math.max(1, Math.round((count * height) / size));
+      const stepX = width / cols,
+        stepY = height / rows;
+      const radius = (Math.min(stepX, stepY) * 2) / 13;
+      return Array.from({ length: rows }, (_, row) =>
+        Array.from({ length: cols }, (_, col) =>
+          circle((col + 0.5) * stepX, (row + 0.5) * stepY, radius),
+        ).join(''),
+      ).join('');
+    }
+    case 'Checker': {
+      const cols = Math.max(1, Math.round((count * width) / size));
+      const rows = Math.max(1, Math.round((count * height) / size));
+      return Array.from({ length: rows }, (_, y) =>
+        Array.from({ length: cols }, (_, x) =>
+          (x + y) % 2
+            ? `<rect x="${(x * width) / cols}" y="${(y * height) / rows}" width="${width / cols}" height="${height / rows}"/>`
+            : '',
+        ).join(''),
+      ).join('');
+    }
+    case 'Grid': {
+      const linesX = stripeLayout(width, count),
+        linesY = stripeLayout(height, count);
+      return (
+        linesX
+          .map(
+            ({ start, width: thickness }) =>
+              `<rect x="${start}" width="${thickness}" height="${height}"/>`,
+          )
+          .join('') +
+        linesY
+          .map(
+            ({ start, width: thickness }) =>
+              `<rect y="${start}" width="${width}" height="${thickness}"/>`,
+          )
+          .join('')
+      );
+    }
+    case 'Steps': {
+      const inset = weight,
+        n = 5;
+      let d = `M${inset} ${height - inset}`;
+      for (let i = 0; i < n; i++) {
+        d += ` H${inset + ((width - 2 * inset) * (i + 1)) / n} V${height - inset - ((height - 2 * inset) * (i + 1)) / n}`;
+      }
+      return `<path d="${d}" fill="none" stroke="${ink}" stroke-width="${weight}" stroke-linecap="square" stroke-linejoin="miter"/>`;
+    }
+    case 'Waves': {
+      const paths = stripeLayout(height, count).map(({ start, width: band }) => {
+        const y = start + band / 2,
+          amplitude = band * 0.35;
+        return `<path d="M0 ${y} C${width / 8} ${y - amplitude} ${width / 8} ${y + amplitude} ${width / 4} ${y} S${(3 * width) / 8} ${y - amplitude} ${width / 2} ${y} S${(5 * width) / 8} ${y + amplitude} ${(3 * width) / 4} ${y} S${(7 * width) / 8} ${y - amplitude} ${width} ${y}" fill="none" stroke="${ink}" stroke-width="${band * 0.45}"/>`;
+      });
+      return paths.join('');
     }
   }
 }

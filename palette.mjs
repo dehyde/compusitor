@@ -104,3 +104,25 @@ export function dragPoint(grab, dx, dy) {
         : null,
   };
 }
+
+// Relative luminance compares perceived lightness in linear sRGB.
+export function baseColors(settings, colors) {
+  if (settings.colorMode === 'custom') return { ink: settings.ink, paper: settings.paper };
+  if (settings.colorMode === 'pure') return { ink: '#000000', paper: '#FFFFFF' };
+  if (settings.colorMode === 'endpoints') return { ink: colors[0], paper: colors.at(-1) };
+  if (settings.colorMode === 'random') {
+    // The selected pair changes with the composition seed, never with a redraw.
+    const seed = settings.mode === 'flat' ? settings.flatSeed : settings.seed;
+    const first = (Math.imul(seed ^ (seed >>> 16), 2654435761) >>> 0) % colors.length;
+    const second = (first + 1 + ((seed >>> 3) % (colors.length - 1))) % colors.length;
+    return { ink: colors[first], paper: colors[second] };
+  }
+  const lightness = (color) => {
+    const [r, g, b] = fromHex(color).map((c) =>
+      c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4,
+    );
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const sorted = [...colors].sort((a, b) => lightness(a) - lightness(b));
+  return { ink: sorted[0], paper: sorted.at(-1) };
+}

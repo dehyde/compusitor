@@ -1,12 +1,13 @@
 import { textures, formats, renderPrint } from './geometry.mjs';
 import { renderFlat, motifs } from './flat.mjs';
-import { palettes, sampleColors } from './palette.mjs';
+import { palettes, sampleColors, baseColors } from './palette.mjs';
 import { createCurveEditor } from './curve-editor.mjs';
 
 const $ = (id) => document.getElementById(id);
 const storageKey = 'box-matrix-playground-v1';
 const defaults = {
   mode: 'flat',
+  colorMode: 'pure',
   flatSeed: 60518,
   columns: 6,
   span: 3,
@@ -43,6 +44,8 @@ const colorValid = (c) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c);
 function restore() {
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey));
+    // Keep the user's previously chosen paper and ink when migrating saved work.
+    if (saved && !Object.hasOwn(saved, 'colorMode')) saved.colorMode = 'custom';
     // Older saves contain the cube settings, with no flat editor fields yet.
     const s = { ...structuredClone(defaults), ...saved };
     if (
@@ -78,7 +81,10 @@ function restore() {
       ![s.paper, s.ink].every(colorValid)
     )
       return structuredClone(defaults);
-    if (typeof s.allowOutside !== 'boolean') s.allowOutside = true;
+    if (!['pure', 'endpoints', 'random', 'luminance', 'custom'].includes(s.colorMode))
+      s.colorMode = 'pure';
+    // Inner curve handles remain free to move beyond the display gamut.
+    s.allowOutside = true;
     if (!Array.isArray(s.freeHandles) || s.freeHandles.length !== 4) {
       s.freeHandles = [null, null, null, null];
     }
@@ -215,7 +221,7 @@ function setupRanges(parent, keys) {
 }
 setupRanges('grid-controls', ['columns', 'span', 'gutter']);
 setupRanges('geometry-controls', ['cubes', 'spacing', 'angle']);
-setupRanges('palette-ranges', ['count', 'shift', 'coverage']);
+setupRanges('palette-ranges', ['count', 'shift']);
 function setupChoices(key, choices, attribute, hint) {
   const group = $(key);
   for (const name of choices) {
@@ -223,7 +229,7 @@ function setupChoices(key, choices, attribute, hint) {
     button.type = 'button';
     button.className = 'texture-btn';
     button.dataset[attribute] = name;
-    button.innerHTML = icon(name) + name;
+    button.innerHTML = (iconPaths[name] ? icon(name) : '') + name;
     button.addEventListener('click', () => {
       const next = state[key].includes(name)
         ? state[key].filter((value) => value !== name)
@@ -289,12 +295,44 @@ print.onpointerup = endDrag;
 print.onpointercancel = endDrag;
 
 const dialog = $('palette-dialog');
+const mobileLayout = matchMedia('(max-width: 720px), (max-height: 500px) and (pointer: coarse)');
+function closeStructure() {
+  document.body.classList.remove('structure-open');
+  $('mobile-structure').setAttribute('aria-expanded', 'false');
+}
+function closeColors() {
+  if (dialog.open) dialog.close();
+}
+$('mobile-generate').onclick = () => $('generate').click();
+$('mobile-structure').onclick = () => {
+  if (document.body.classList.contains('structure-open')) {
+    closeStructure();
+    return;
+  }
+  closeColors();
+  document.body.classList.add('structure-open');
+  $('mobile-structure').setAttribute('aria-expanded', 'true');
+};
+$('close-structure').onclick = closeStructure;
+$('mobile-colors').onclick = () => {
+  if (dialog.open) {
+    closeColors();
+    return;
+  }
+  $('edit-palette').click();
+};
 $('edit-palette').onclick = () => {
-  dialog.showModal();
+  closeStructure();
+  if (mobileLayout.matches) {
+    document.body.classList.add('colors-open');
+    $('mobile-colors').setAttribute('aria-expanded', 'true');
+    dialog.show();
+  } else dialog.showModal();
   drawPalette();
 };
-$('done').onclick = $('close-palette').onclick = () => dialog.close();
+$('done').onclick = $('close-palette').onclick = closeColors;
 dialog.addEventListener('click', (event) => {
+  if (mobileLayout.matches) return;
   const r = dialog.getBoundingClientRect();
   if (
     event.target === dialog &&
@@ -305,15 +343,16 @@ dialog.addEventListener('click', (event) => {
   )
     dialog.close();
 });
-dialog.addEventListener('close', commit);
-$('preset').innerHTML =
-  palettes.map((p, i) => '<option value="' + i + '">' + p.name + '</option>').join('') +
-  '<option disabled value="custom">Custom curve</option>';
-$('preset').onchange = () =>
-  change({
-    stops: [...palettes[Number($('preset').value)].stops],
-    freeHandles: [null, null, null, null],
-  });
+dialog.addEventListener('close', () => {
+  document.body.classList.remove('colors-open');
+  $('mobile-colors').setAttribute('aria-expanded', 'false');
+  commit();
+});
+mobileLayout.addEventListener('change', () => {
+  closeColors();
+  closeStructure();
+});
+$('color-mode').onchange = () => change({ colorMode: $('color-mode').value });
 $('spaces').innerHTML = ['rgb', 'hsl', 'lab']
   .map(
     (s) =>
@@ -322,43 +361,6 @@ $('spaces').innerHTML = ['rgb', 'hsl', 'lab']
   .join('');
 $('spaces').onclick = (e) => {
   if (e.target.dataset.space) change({ space: e.target.dataset.space });
-};
-const names = ['Start', 'Handle 1', 'Handle 2', 'End'];
-$('handles').innerHTML = names
-  .map((n, i) => '<label>' + n + '<input type="color" id="color-' + i + '"></label>')
-  .join('');
-function setupColor(id, update) {
-  const input = $(id);
-  input.oninput = () => {
-    begin();
-    update(input.value.toUpperCase());
-    draw();
-  };
-  input.onchange = () => {
-    begin();
-    update(input.value.toUpperCase());
-    commit();
-    draw();
-  };
-  input.onblur = commit;
-}
-names.forEach((_, i) =>
-  setupColor('color-' + i, (c) => {
-    state.stops[i] = c;
-    state.freeHandles[i] = null;
-  }),
-);
-for (const key of ['paper', 'ink'])
-  setupColor(key, (c) => {
-    state[key] = c;
-  });
-
-$('allow-outside').onchange = () => {
-  const allowOutside = $('allow-outside').checked;
-  change({
-    allowOutside,
-    freeHandles: allowOutside ? state.freeHandles : [null, null, null, null],
-  });
 };
 const renderCurveView = createCurveEditor({
   getSettings: () => state,
@@ -378,14 +380,12 @@ const renderCurveView = createCurveEditor({
 });
 
 function drawPalette() {
-  const idx = state.freeHandles.some((handle) => handle?.space === state.space)
-    ? -1
-    : palettes.findIndex((p) => p.stops.every((c, i) => c === state.stops[i]));
-  const name = idx < 0 ? 'Custom curve' : palettes[idx].name;
-  $('palette-name').textContent = name;
+  $('palette-name').textContent = 'Color curve';
   $('space-label').textContent =
     (state.space === 'lab' ? 'Lab' : state.space.toUpperCase()) + ' · ' + state.count + ' samples';
-  const colors = [state.ink, ...sampleColors(state), state.paper];
+  const samples = sampleColors(state);
+  const { ink, paper } = baseColors(state, samples);
+  const colors = [ink, ...samples, paper];
   const strip = colors
     .map((c) => '<span style="background:' + c + '" title="' + c + '"></span>')
     .join('');
@@ -396,24 +396,19 @@ function drawPalette() {
   $('dialog-swatches').setAttribute(
     'aria-label',
     'Print palette. Ink ' +
-      state.ink +
+      ink +
       ', curve samples ' +
       colors.slice(1, -1).join(', ') +
       ', paper ' +
-      state.paper,
+      paper,
   );
-  $('preset').value = idx < 0 ? 'custom' : idx;
   for (const btn of $('spaces').children)
     btn.setAttribute('aria-pressed', String(btn.dataset.space === state.space));
-  $('allow-outside').checked = state.allowOutside;
-  names.forEach((_, i) => {
-    $('color-' + i).value = state.stops[i];
-  });
-  $('paper').value = state.paper;
-  $('ink').value = state.ink;
+  $('color-mode').value = state.colorMode;
 }
 function draw() {
   for (const [key, [, min, max, suffix]] of Object.entries(ranges)) {
+    if (!$(key)) continue;
     const input = $(key);
     input.value = state[key];
     input.style.setProperty('--progress', ((state[key] - min) / (max - min)) * 100 + '%');
@@ -447,7 +442,8 @@ function draw() {
   print.style.setProperty('--ratio', w / h);
   print.dataset.mode = state.mode;
   const render = flat ? renderFlat : renderPrint;
-  print.innerHTML = render(state, sampleColors(state));
+  const colors = sampleColors(state);
+  print.innerHTML = render({ ...state, ...baseColors(state, colors) }, colors);
   print.title = flat ? '' : 'Drag horizontally to rotate';
   $('dimensions').textContent = w + ' × ' + h + ' px';
   drawPalette();

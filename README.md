@@ -8,15 +8,15 @@ From the repository root, run `python3 -m http.server 3000` and visit [localhost
 
 ## Make a composition
 
-**Flat composition** fills a two-dimensional grid with rectangular tiles. Set the number of columns, maximum tile span, and gutter. Select any mix of arcs, rings, stripes, pills, crosses, and halftone dots.
+**Flat composition** fills a two-dimensional grid with rectangular tiles. Set the number of columns, maximum tile span, and gutter. Select any mix of arcs, rings, stripes, pills, crosses, dots, checkerboards, grids, steps, and waves. Stripes and grids use Fibonacci counts with equal bands and spaces fitted to each tile.
 
 **Box Matrix** arranges textured cubes on a three-dimensional lattice. Change the cube count, spacing, face textures, and artboard format. Drag the print horizontally or use the rotation slider to orbit the matrix. Each mode keeps its own seed and structure settings. Generate a variation or enter a seed to recall the layout. Both modes share the artboard format and palette. Undo and redo step through edits. The browser remembers the last composition on this device.
 
-**Edit color curve** opens the Color Coordinates mini tool. Pick a preset, drag the endpoints or Bézier handles in the diagram (or focus a point and use the arrow keys), and sample the curve in RGB, HSL, or CIE Lab. Drag the plot background or focus it and use the arrow keys to orbit the color space. Pinch or use the zoom buttons to inspect a point. Reset view (Home) restores the camera.
+On mobile, the bottom toolbar opens structure and color sheets while the composition remains visible. The desktop layout keeps the controls beside the artboard.
 
-The two inner handles can extend outside the color space. The curve retains their 3D positions and clips samples to displayable sRGB for the print. Endpoints stay on or inside the boundary. Hold Shift during an endpoint drag to stay on its depth plane. Turning off **Allow handles outside the color space** brings extended handles back to their displayed colors. Undo restores the original curve.
+**Color Coordinates** provides a rotatable color space. Drag its endpoints and Bézier handles, including outside the space, to shape the palette. Use the RGB, HSL, or Lab buttons to choose the drawing space. Pinch or use the zoom buttons to inspect the curve. The sample count and weight control determine the colors used by both generators.
 
-Sample shift moves the accent colors toward either endpoint. Accent coverage sets how many tiles or cube faces use a sample. Set coverage to zero for a two-ink study, then use the paper and ink pickers to set its colors.
+Light and dark can be pure black and white, the curve endpoints, a deterministic pair of sampled colors, or the darkest and brightest sampled colors by relative luminance. Random palette colors change with the composition seed. Existing saved custom ink and paper colors remain available as Saved custom colors.
 
 Export downloads the current artwork as a standalone SVG or a PNG at the dimensions displayed under the artboard.
 

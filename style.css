@@ -959,3 +959,190 @@ input[type='color']::-webkit-color-swatch {
   cursor: default;
   touch-action: auto;
 }
+
+.mobile-toolbar,
+.mobile-close {
+  display: none;
+}
+
+.color-mode select {
+  max-width: 65%;
+  padding: 7px 8px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: #fff;
+  font-size: 13px;
+}
+
+@media (max-width: 720px), (max-height: 500px) and (pointer: coarse) {
+  body {
+    overflow: hidden;
+    height: 100dvh;
+    --toolbar-height: calc(64px + env(safe-area-inset-bottom, 0px));
+    --sheet-height: min(48dvh, 440px);
+  }
+  .mast-inner {
+    height: 52px;
+  }
+  .intro {
+    margin: 6px 0;
+  }
+  .intro h1,
+  .intro > #generate {
+    display: none;
+  }
+  .mode-switch {
+    margin: 0;
+  }
+  .mode-switch button {
+    min-height: 32px;
+  }
+  .workspace {
+    display: block;
+    padding: 0;
+  }
+  .artboard {
+    width: 100%;
+  }
+  .bar {
+    height: 36px;
+    flex: none;
+  }
+  .art-foot {
+    min-height: 34px;
+    padding-block: 5px;
+    flex: none;
+  }
+  .stage {
+    height: calc(100dvh - 177px - var(--toolbar-height));
+  }
+  body.structure-open .artboard > .bar,
+  body.structure-open .artboard > .art-foot,
+  body.colors-open .artboard > .bar,
+  body.colors-open .artboard > .art-foot {
+    display: none;
+  }
+  body.structure-open .stage,
+  body.colors-open .stage {
+    height: calc(100dvh - 105px - var(--toolbar-height) - var(--sheet-height));
+  }
+  #print {
+    width: min(calc(100cqw - 16px), calc((100cqh - 16px) * var(--ratio)));
+  }
+  .controls {
+    display: block;
+  }
+  .palette-card {
+    display: none;
+  }
+  #structure-panel {
+    display: none;
+  }
+  body.structure-open #structure-panel {
+    display: block;
+    position: fixed;
+    z-index: 12;
+    left: 0;
+    right: 0;
+    bottom: var(--toolbar-height);
+    height: var(--sheet-height);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-radius: 18px 18px 0 0;
+    padding: 14px 20px 24px;
+    box-shadow: 0 -6px 24px #24291c20;
+  }
+  .mobile-close {
+    display: inline-flex;
+  }
+  .desktop-sliders {
+    display: none;
+  }
+  .mobile-toolbar {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    position: fixed;
+    z-index: 15;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: var(--toolbar-height);
+    padding: 4px 8px env(safe-area-inset-bottom, 0px);
+    background: #fcfcf8;
+    border-top: 1px solid var(--rule);
+  }
+  .mobile-toolbar button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    font-size: 12px;
+    font-weight: 750;
+    border-radius: 8px;
+  }
+  .mobile-toolbar button[aria-expanded='true'] {
+    background: #e8eedc;
+  }
+  .mobile-toolbar svg {
+    width: 20px;
+    height: 20px;
+  }
+  #palette-dialog[open] {
+    position: fixed;
+    inset: auto 0 var(--toolbar-height);
+    width: 100%;
+    height: var(--sheet-height);
+    max-height: var(--sheet-height);
+    margin: 0;
+    border-radius: 18px 18px 0 0;
+    box-shadow: 0 -6px 24px #24291c20;
+    z-index: 12;
+  }
+  .dialog-head {
+    padding: 6px 18px;
+  }
+  .dialog-head h2 {
+    font-size: 21px;
+  }
+  .palette-preview {
+    padding: 7px 20px;
+    gap: 5px;
+  }
+  .palette-preview .swatches {
+    height: 23px;
+  }
+  .dialog-body {
+    padding: 10px 20px 24px;
+  }
+  .plot-hint {
+    display: none;
+  }
+  .curve-panel .plot-wrap {
+    width: min(100%, 260px);
+    margin: auto;
+  }
+}
+
+@media (max-height: 500px) and (min-width: 721px) and (pointer: coarse) {
+  body {
+    --sheet-height: calc(100dvh - 52px - var(--toolbar-height));
+  }
+  body.structure-open .artboard,
+  body.colors-open .artboard {
+    width: 50%;
+  }
+  body.structure-open .stage,
+  body.colors-open .stage {
+    height: calc(100dvh - 105px - var(--toolbar-height));
+  }
+  body.structure-open #structure-panel,
+  #palette-dialog[open] {
+    left: auto;
+    right: 0;
+    width: 48%;
+    height: var(--sheet-height);
+    max-height: var(--sheet-height);
+    border-radius: 16px 0 0 0;
+  }
+}

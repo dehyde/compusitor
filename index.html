@@ -105,10 +105,16 @@
           </div>
         </section>
         <aside class="controls" aria-label="Composition controls">
-          <section class="card">
+          <section class="card" id="structure-panel">
             <div class="card-head">
               <h2>Structure</h2>
-              <i data-icon="sliders"></i>
+              <button
+                class="icon-btn mobile-close"
+                id="close-structure"
+                aria-label="Close structure controls"
+                data-icon="close"
+              ></button>
+              <i class="desktop-sliders" data-icon="sliders"></i>
             </div>
             <div id="flat-controls">
               <div class="ranges" id="grid-controls"></div>
@@ -151,6 +157,20 @@
         </aside>
       </div>
     </main>
+    <nav class="mobile-toolbar" aria-label="Composition tools">
+      <button id="mobile-generate" type="button"><i data-icon="shuffle"></i>Generate</button>
+      <button
+        id="mobile-structure"
+        type="button"
+        aria-controls="structure-panel"
+        aria-expanded="false"
+      >
+        <i data-icon="sliders"></i>Structure
+      </button>
+      <button id="mobile-colors" type="button" aria-controls="palette-dialog" aria-expanded="false">
+        <i data-icon="curve"></i>Colors
+      </button>
+    </nav>
     <dialog id="palette-dialog" aria-labelledby="palette-heading">
       <div class="dialog-head">
         <h2 id="palette-heading">Color Coordinates</h2>
@@ -163,10 +183,7 @@
         ></button>
       </div>
       <div class="palette-preview">
-        <div class="control-row">
-          <span>Print palette</span>
-          <select id="preset" aria-label="Palette preset"></select>
-        </div>
+        <div class="control-row"><span>Print palette</span></div>
         <div id="dialog-swatches" class="swatches" role="img" aria-label="Print palette"></div>
       </div>
       <div class="dialog-body">
@@ -194,23 +211,21 @@
         <p class="plot-hint" id="plot-hint">
           Drag the background to rotate, or drag a point to edit the curve. Pinch to zoom.
         </p>
-        <label class="free-option"
-          ><input type="checkbox" id="allow-outside" checked />Allow handles outside the color
-          space</label
-        >
         <p class="gamut-note" id="gamut-note" hidden>
           Part of the curve falls outside sRGB. The print uses the nearest displayable channel
           values.
         </p>
         <div class="ranges" id="palette-ranges"></div>
-        <div class="neutrals">
-          <label>Paper <input type="color" id="paper" /></label
-          ><label>Ink <input type="color" id="ink" /></label>
-        </div>
-        <details class="handles">
-          <summary>Edit curve point colors</summary>
-          <div id="handles"></div>
-        </details>
+        <label class="control-row color-mode"
+          >Light &amp; dark
+          <select id="color-mode">
+            <option value="pure">Pure black &amp; white</option>
+            <option value="endpoints">Palette endpoints</option>
+            <option value="random">Random palette colors</option>
+            <option value="luminance">Brightest &amp; darkest</option>
+            <option value="custom" hidden>Saved custom colors</option>
+          </select>
+        </label>
         <button class="primary done" id="done">Done</button>
       </div>
     </dialog>
