@@ -13,6 +13,7 @@ export const motifs = [
   'Grid',
   'Waves',
   'Round waves',
+  'Cropped waves',
   '1:1 waves',
 ];
 
@@ -59,11 +60,18 @@ export function partition(columns, rows, maxSpan, seed) {
 // Every cell has the same physical size in both directions. A gutter takes the
 // same amount off both dimensions, so W - H is still a whole number of cells.
 const cell = 120;
+// Targets follow the same Fibonacci sequences as the original three weights.
+// Pitches and check sizes divide the cell so both axes keep equal margins.
 const scales = [
-  { pitch: 30, stroke: 5, band: 21, rings: 3, waveRows: 10 },
-  { pitch: 20, stroke: 3, band: 13, rings: 5, waveRows: 13 },
-  { pitch: 12, stroke: 2, band: 8, rings: 8, waveRows: 16 },
+  { pitch: 40, stroke: 8, band: 34, rings: 2, waveRows: 5, check: 30, mark: 3.25 },
+  { pitch: 30, stroke: 5, band: 21, rings: 3, waveRows: 10, check: 20, mark: 2.5 },
+  { pitch: 20, stroke: 3, band: 13, rings: 5, waveRows: 13, check: 12, mark: 2 },
+  { pitch: 12, stroke: 2, band: 8, rings: 8, waveRows: 16, check: 8, mark: 1.25 },
+  { pitch: 10, stroke: 1, band: 5, rings: 13, waveRows: 21, check: 6, mark: 0.75 },
 ];
+export const weightLevels = scales.map((_, i) => i + 1);
+export const strokeWidth = (level) => scales[level - 1].stroke;
+export const originalWeights = [2, 3, 4];
 
 export function artboardGrid(width, height, columns, frame = 0) {
   const rows = Math.max(2, Math.round((columns * height) / width));
@@ -116,30 +124,48 @@ export function diagonalLayout(width, height, weight) {
   return { across, down, dx: width / across, dy: height / down };
 }
 
-function waveLayout(length, height, level, shallow) {
-  // Start and finish on horizontal tangents. The long side always fits
-  // at least one complete wave, including on the smallest square.
-  const halves = Math.floor((2 * length) / height + 1e-9);
-  const { pitch, waveRows } = scales[level - 2];
-  if (shallow) {
-    // With 10 or more rows, H/9 exceeds the two-stroke row spacing.
-    // The steepest tangent is 2 atan(rise/run), below 28° even on squares.
-    const rise = height / 9;
+function waveLayout(length, height, level, name) {
+  const { pitch, waveRows } = scales[level - 1];
+  // The heaviest band needs a longer bend to keep overlapping rows below
+  // 28 degrees. Let one complete crest-to-trough span a square at this weight.
+  const heavy = name !== '1:1 waves' && level === 1;
+  const halves = Math.floor(((heavy ? 1 : 2) * length) / height + 1e-9);
+  if (name === 'Cropped waves') {
+    // Cut midway through a bend on each side. At those cuts an exact
+    // number of whole bands spans the short side. Extra rows above and
+    // below cover the full rectangle as the crests cross its other edges.
+    const stroke = height / (2 * waveRows + 1);
+    const rise = Math.max(height / 9, 2.5 * stroke);
+    const run = length / halves;
+    const extra = Math.ceil(rise / (4 * stroke));
+    return {
+      halves: halves + 1,
+      rows: waveRows + 1 + 2 * extra,
+      stroke,
+      rise,
+      run,
+      x: -run / 2,
+      y: -rise / 2 - 2 * extra * stroke,
+    };
+  }
+  if (name !== '1:1 waves') {
+    const rise = height / (heavy ? 5 : 9);
     const stroke = (height - rise) / (2 * waveRows + 1);
-    return { halves, rows: waveRows, stroke, rise };
+    return { halves, rows: waveRows, stroke, rise, run: (length - 2 * stroke) / halves };
   }
   // In 1:1 waves the rise equals the run, giving two quarter circles.
   const target = pitch / 4;
   const available = height - length / halves;
   const rows = Math.max(3, Math.round((available / target - 1 + 2 / halves) / 2));
   const stroke = available / (2 * rows + 1 - 2 / halves);
-  return { halves, rows, stroke, rise: (length - 2 * stroke) / halves };
+  const run = (length - 2 * stroke) / halves;
+  return { halves, rows, stroke, rise: run, run };
 }
 
 // A radial offset tightens each peak while flattening its valley. Instead,
 // translate identical contours by one band width across the short axis.
 // Both colors then have the same profile, including on the slopes.
-function symmetricBands({ halves, rows, stroke, rise }, run, radius) {
+function symmetricBands({ halves, rows, stroke, rise, run, x = stroke, y }, radius) {
   let top = '',
     bottom = '';
   for (let i = 0; i < halves; i++) {
@@ -154,7 +180,7 @@ function symmetricBands({ halves, rows, stroke, rise }, run, radius) {
   const shape = `${top}v${stroke}${bottom}Z`;
   return Array.from(
     { length: rows },
-    (_, row) => `M${stroke} ${(2 * row + 1) * stroke}${shape}`,
+    (_, row) => `M${x} ${y === undefined ? (2 * row + 1) * stroke : y + 2 * row * stroke}${shape}`,
   ).join('');
 }
 
@@ -164,13 +190,12 @@ function waveBands(width, height, ink, level, name) {
   const short = Math.min(width, height);
   const mid = short / 2;
   const shallow = name !== '1:1 waves';
-  const layout = waveLayout(length, short, level, shallow);
-  const { halves, rows, stroke, rise } = layout;
-  const run = (length - 2 * stroke) / halves;
+  const layout = waveLayout(length, short, level, name);
+  const { halves, rows, stroke, rise, run } = layout;
   const radius = shallow ? (run * run + rise * rise) / (4 * rise) : run / 2;
   const rotate = vertical ? ` transform="translate(${width} 0) rotate(90)"` : '';
-  if (name === 'Round waves') {
-    return `<path d="${symmetricBands(layout, run, radius)}" fill="${ink}"${rotate}/>`;
+  if (name === 'Round waves' || name === 'Cropped waves') {
+    return `<path d="${symmetricBands(layout, radius)}" fill="${ink}"${rotate}/>`;
   }
   // Two tangent arcs share the rise and run. Offset each arc radially,
   // moving the join along its normal so the gap never pinches on a slope.
@@ -198,7 +223,11 @@ export function drawMotif(name, width, height, ink, turn, level, drawGaps = fals
   const size = Math.min(width, height);
   const cx = width / 2;
   const cy = height / 2;
-  const { pitch, stroke, band, rings: count } = scales[level - 2];
+  const { pitch, stroke, band, rings: count, check: side, mark } = scales[level - 1];
+  const thickness = (size * mark) / 13;
+  const halfChange = ((size * 2) / 13 - thickness) / 2;
+  // Keep two full grid cells or wave rows at the widest gutter.
+  const repeat = size < 2 * pitch + stroke ? 30 : pitch;
   const circle = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}"/>`;
   switch (name) {
     case 'Arcs':
@@ -216,15 +245,18 @@ export function drawMotif(name, width, height, ink, turn, level, drawGaps = fals
       );
       return `<g stroke="${ink}" fill="none" stroke-width="${weight}">${circles.join('')}</g>`;
     }
-    case 'Rings':
-      return `<circle cx="${cx}" cy="${cy}" r="${(size * 4) / 13}" stroke="${ink}" stroke-width="${(size * 2) / 13}" fill="none"/>`;
+    case 'Rings': {
+      // Hold the outer diameter fixed as the ink gets heavier.
+      const radius = (size * 4) / 13 + halfChange;
+      return `<circle cx="${cx}" cy="${cy}" r="${radius}" stroke="${ink}" stroke-width="${thickness}" fill="none"/>`;
+    }
     case 'Pills': {
       const inset = size / 13;
       return `<rect x="${inset}" y="${inset}" width="${width - 2 * inset}" height="${height - 2 * inset}" rx="${size / 2 - inset}"/>`;
     }
     case 'Crosses': {
-      const arm = (size * 3) / 13;
-      return `<path d="M${cx - arm} ${cy - arm}l${2 * arm} ${2 * arm}m0 ${-2 * arm}l${-2 * arm} ${2 * arm}" fill="none" stroke="${ink}" stroke-width="${(size * 2) / 13}"/>`;
+      const arm = (size * 3) / 13 + halfChange / Math.SQRT2;
+      return `<path d="M${cx - arm} ${cy - arm}l${2 * arm} ${2 * arm}m0 ${-2 * arm}l${-2 * arm} ${2 * arm}" fill="none" stroke="${ink}" stroke-width="${thickness}"/>`;
     }
     case 'Stripes': {
       const horizontal = turn % 2 === 0;
@@ -264,7 +296,6 @@ export function drawMotif(name, width, height, ink, turn, level, drawGaps = fals
       ).join('');
     }
     case 'Checker': {
-      const side = 4 * stroke;
       const { columns, rows, x, y } = squareGrid(width, height, side);
       return Array.from({ length: rows }, (_, row) =>
         Array.from({ length: columns }, (_, col) =>
@@ -275,41 +306,42 @@ export function drawMotif(name, width, height, ink, turn, level, drawGaps = fals
       ).join('');
     }
     case 'Grid': {
-      const { columns, rows, x, y } = squareGrid(width, height, pitch, pitch + stroke);
+      const { columns, rows, x, y } = squareGrid(width, height, repeat, repeat + stroke);
       const left = x + stroke / 2,
         top = y + stroke / 2;
-      const w = columns * pitch,
-        h = rows * pitch;
+      const w = columns * repeat,
+        h = rows * repeat;
       let d = `M${left} ${top}h${w}v${h}h${-w}Z`;
-      for (let i = 1; i < columns; i++) d += `M${left + i * pitch} ${top}v${h}`;
-      for (let i = 1; i < rows; i++) d += `M${left} ${top + i * pitch}h${w}`;
+      for (let i = 1; i < columns; i++) d += `M${left + i * repeat} ${top}v${h}`;
+      for (let i = 1; i < rows; i++) d += `M${left} ${top + i * repeat}h${w}`;
       return `<path d="${d}" fill="none" stroke="${ink}" stroke-width="${stroke}"/>`;
     }
     case '1:1 waves':
+    case 'Cropped waves':
     case 'Concentric waves':
     case 'Round waves':
       return waveBands(width, height, ink, level, name);
     case 'Waves':
     case 'Semicircles': {
-      const { columns, rows, x, y } = squareGrid(width, height, pitch, pitch + stroke);
+      const { columns, rows, x, y } = squareGrid(width, height, repeat, repeat + stroke);
       const round = name === 'Semicircles';
       // The two semicircles have a combined height of half a wavelength.
       // The original quadratic reaches half its control-point offset.
-      const waveHeight = pitch * (round ? 0.5 : 0.7);
-      const rowPitch = (rows * pitch - waveHeight) / (rows - 1);
+      const waveHeight = repeat * (round ? 0.5 : 0.7);
+      const rowPitch = (rows * repeat - waveHeight) / (rows - 1);
       return Array.from({ length: rows }, (_, row) => {
         const baseline = y + stroke / 2 + waveHeight / 2 + row * rowPitch;
         let d = `M${x + stroke / 2} ${baseline}`;
         for (let col = 0; col < columns; col++) {
-          const left = x + stroke / 2 + col * pitch;
+          const left = x + stroke / 2 + col * repeat;
           if (round) {
-            const r = pitch / 4;
-            d += ` A${r} ${r} 0 0 1 ${left + pitch / 2} ${baseline}`;
-            d += ` A${r} ${r} 0 0 0 ${left + pitch} ${baseline}`;
+            const r = repeat / 4;
+            d += ` A${r} ${r} 0 0 1 ${left + repeat / 2} ${baseline}`;
+            d += ` A${r} ${r} 0 0 0 ${left + repeat} ${baseline}`;
             continue;
           }
-          d += ` Q${left + pitch / 4} ${baseline - waveHeight} ${left + pitch / 2} ${baseline}`;
-          d += ` Q${left + (3 * pitch) / 4} ${baseline + waveHeight} ${left + pitch} ${baseline}`;
+          d += ` Q${left + repeat / 4} ${baseline - waveHeight} ${left + repeat / 2} ${baseline}`;
+          d += ` Q${left + (3 * repeat) / 4} ${baseline + waveHeight} ${left + repeat} ${baseline}`;
         }
         return `<path d="${d}" fill="none" stroke="${ink}" stroke-width="${stroke}" stroke-linecap="round"/>`;
       }).join('');
@@ -348,6 +380,7 @@ export function renderFlat(settings, colors) {
       : settings.roundWaveStyle === 'concentric'
         ? 'Concentric waves'
         : 'Round waves';
+  const weights = settings.weights ?? originalWeights;
   const random = randomStream(flatSeed ^ 0x9e3779b9);
   const art = tiles.map(({ x, y, w, h }) => {
     const motif = settings.motifs[Math.floor(random() * settings.motifs.length)];
@@ -364,14 +397,15 @@ export function renderFlat(settings, colors) {
     const tileW = w * cell - gap;
     const tileH = h * cell - gap;
     const turn = Math.floor(random() * 4);
-    const level = 2 + Math.floor(random() * scales.length);
+    const level = weights[Math.floor(random() * weights.length)];
+    const fixedMark = !settings.weights && (motif === 'Rings' || motif === 'Crosses');
     const mark = drawMotif(
       motif === 'Round waves' ? waveName : motif,
       tileW,
       tileH,
       foreground,
       turn,
-      level,
+      fixedMark ? 3 : level,
       drawGaps,
     );
     const left = grid.x + x * grid.pitch + half;

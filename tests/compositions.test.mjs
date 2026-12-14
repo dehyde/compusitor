@@ -21,7 +21,8 @@ const makeState = () => ({
   gutter: 13,
   solidFrame: true,
   frameIndex: 3,
-  motifs: ['Checker', 'Round waves', 'Spread arcs'],
+  motifs: ['Checker', 'Round waves', 'Spread arcs', 'Cropped waves'],
+  weights: [1, 3, 5],
   roundWaveStyle: 'symmetric',
   ink: '#000000',
   paper: '#FFFFFF',
@@ -75,6 +76,12 @@ test('invalid imported settings are rejected before they reach the artwork or ga
   const first = saveComposition(store, 'Original', state);
   for (const bad of [
     { motifs: [] },
+    { weights: [] },
+    { weights: [5, 5] },
+    { weights: [0] },
+    { weights: [6] },
+    { weights: [1.5] },
+    { weights: 'bold' },
     { motifs: ['Steps'] },
     { roundWaveStyle: 'unknown' },
     { motifs: ['Dots', 'Dots'] },
@@ -119,4 +126,32 @@ test('gallery and SVG settings retain each generation of Round waves', () => {
   assert.equal(artwork(readSnapshot(snapshot(previous))), artwork(previous));
   assert.equal(artwork(readSnapshot(snapshot(loaded))), artwork(loaded));
   assert.equal(artwork(readSnapshot(snapshot(state))), artwork(state));
+});
+
+test('selected weights change only the ink in each seeded tile and survive a gallery save', () => {
+  const settings = { ...makeState(), motifs: ['Cropped waves'], span: 1, weights: [1, 5] };
+  const mixed = artwork(settings);
+  const store = memory();
+  saveComposition(store, 'Two weights', settings);
+  assert.equal(artwork(savedCompositions(store)[0].settings), mixed);
+  const onlyFine = artwork({ ...settings, weights: [5] });
+  const onlyHeavy = artwork({ ...settings, weights: [1] });
+  const stripPaths = (svg) => svg.replace(/<path [^>]+>/g, '');
+  assert.equal(stripPaths(mixed), stripPaths(onlyHeavy));
+  assert.equal(stripPaths(mixed), stripPaths(onlyFine));
+  const widths = (svg) =>
+    new Set([...svg.matchAll(/<path d="[^"]*?v([.0-9]+)a/g)].map((m) => m[1]));
+  assert.equal(widths(onlyFine).size, 1);
+  assert.equal(widths(onlyHeavy).size, 1);
+  assert.equal(widths(mixed).size, 2);
+  assert.deepEqual(widths(mixed), new Set([...widths(onlyFine), ...widths(onlyHeavy)]));
+});
+
+test('prints without weight settings preserve the original ring thickness', () => {
+  const state = { ...makeState(), span: 1, motifs: ['Rings'] };
+  delete state.weights;
+  const before = readSnapshot(state);
+  assert.equal(before.weights, null);
+  assert.equal(artwork(before), artwork({ ...before, weights: [3] }));
+  assert.equal(artwork(readSnapshot(snapshot(before))), artwork(before));
 });

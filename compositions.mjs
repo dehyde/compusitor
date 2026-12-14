@@ -1,5 +1,5 @@
 import { formats } from './geometry.mjs';
-import { motifs } from './flat.mjs';
+import { motifs, weightLevels } from './flat.mjs';
 
 export const flatRanges = {
   columns: ['Grid columns', 3, 14, ''],
@@ -15,6 +15,7 @@ const fields = [
   'flatSeed',
   'format',
   'motifs',
+  'weights',
   'roundWaveStyle',
   'solidFrame',
   'frameIndex',
@@ -52,6 +53,8 @@ export function readSnapshot(data) {
   // Preserve each previous wave construction in gallery entries and SVGs.
   if (s.roundWaveStyle === undefined) s.roundWaveStyle = 'semicircles';
   if (s.roundWaveStyle === 'bands') s.roundWaveStyle = 'concentric';
+  // Unversioned weights preserve the three original levels and fixed marks.
+  if (s.weights === undefined) s.weights = null;
   const valid =
     inRange(s.flatSeed, 0, 4294967295) &&
     typeof s.format === 'string' &&
@@ -61,6 +64,13 @@ export function readSnapshot(data) {
     s.motifs.length <= motifs.length &&
     new Set(s.motifs).size === s.motifs.length &&
     s.motifs.every((name) => motifs.includes(name)) &&
+    (s.weights === null ||
+      (Array.isArray(s.weights) &&
+        s.weights.length > 0 &&
+        s.weights.length <= weightLevels.length &&
+        s.weights.every(
+          (level, i) => weightLevels.includes(level) && (!i || level > s.weights[i - 1]),
+        ))) &&
     ['symmetric', 'concentric', 'semicircles'].includes(s.roundWaveStyle) &&
     typeof s.solidFrame === 'boolean' &&
     inRange(s.frameIndex, 0, s.count) &&

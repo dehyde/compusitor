@@ -9,6 +9,7 @@ import {
   drawMotif,
   artboardGrid,
   diagonalLayout,
+  weightLevels,
 } from '../flat.mjs';
 import { formats } from '../geometry.mjs';
 import { baseColors } from '../palette.mjs';
@@ -125,19 +126,20 @@ function close(value, expected) {
   assert.ok(Math.abs(value - expected) < 1e-8, `${value} ≠ ${expected}`);
 }
 
-function* tiles() {
+function* tiles(levels = weightLevels) {
   // All possible 1–5 cell spans and 0–30% gutter values, in tile viewBox units.
   for (let w = 1; w <= 5; w++) {
     for (let h = 1; h <= 5; h++) {
       for (let gutter = 0; gutter <= 30; gutter++) {
-        for (let level = 2; level <= 4; level++) {
+        for (const level of levels) {
           yield {
             width: w * 120 - gutter * 1.2,
             height: h * 120 - gutter * 1.2,
             level,
-            pitch: [30, 20, 12][level - 2],
-            stroke: [5, 3, 2][level - 2],
-            weight: [21, 13, 8][level - 2],
+            pitch: [40, 30, 20, 12, 10][level - 1],
+            stroke: [8, 5, 3, 2, 1][level - 1],
+            weight: [34, 21, 13, 8, 5][level - 1],
+            side: [30, 20, 12, 8, 6][level - 1],
           };
         }
       }
@@ -188,11 +190,12 @@ test('square cells fit and center every format, with a uniform scale and the req
 });
 
 test('dot edges, checks, grid outlines and wave envelopes have equal clearance on all four sides', () => {
-  for (const { width, height, level, pitch, stroke } of tiles()) {
+  for (const { width, height, level, pitch, stroke, side } of tiles()) {
+    const repeat = level === 1 && Math.min(width, height) < 88 ? 30 : pitch;
     for (const [unit, footprint] of [
       [pitch, 4 * stroke],
-      [4 * stroke, 4 * stroke],
-      [pitch, pitch + stroke],
+      [side, side],
+      [repeat, repeat + stroke],
     ]) {
       const { x, y, rows, columns } = squareGrid(width, height, unit, footprint);
       assert.ok(columns >= 2 && rows >= 2);
@@ -215,8 +218,8 @@ test('dot edges, checks, grid outlines and wave envelopes have equal clearance o
     close((bottom - top) / pitch, Math.round((bottom - top) / pitch));
 
     for (const [name, peak] of [
-      ['Waves', pitch * 0.35],
-      ['Semicircles', pitch / 4],
+      ['Waves', repeat * 0.35],
+      ['Semicircles', repeat / 4],
     ]) {
       const waves = drawMotif(name, width, height, '#000', 0, level);
       const paths = [...waves.matchAll(/<path d="M([^ ]+) ([^ ]+) ([^"]+)"/g)];
@@ -300,16 +303,16 @@ test('diagonal bands and gaps run full width to all four corners in both directi
   }
 });
 
-test('the square motifs and original waves remain available alongside two new wave options', () => {
+test('square motifs and four independently selectable wave styles remain available', () => {
   assert.ok(!motifs.includes('Steps'));
-  for (const motif of ['Checker', 'Grid', 'Waves', 'Round waves', '1:1 waves']) {
+  for (const motif of ['Checker', 'Grid', 'Waves', 'Round waves', 'Cropped waves', '1:1 waves']) {
     assert.ok(motifs.includes(motif));
   }
   assert.ok(formats.Square);
 });
 
 test('legacy semicircles retain their original geometry at every density', () => {
-  for (const { width, height, level, pitch } of tiles()) {
+  for (const { width, height, level, pitch } of tiles([2, 3, 4])) {
     const svg = drawMotif('Semicircles', width, height, '#000', 0, level);
     const first = svg.match(/d="M([^ ]+) ([^ ]+) ([^"]+)"/);
     const arcs = first[3].split(/ *A/).slice(1);
@@ -354,10 +357,10 @@ test('Round waves mirror every peak and valley and alternate equal bands across 
     const [thickness, ...back] = lower.split('a');
     close(Number(thickness), inset);
     const forward = upper.split('a').slice(1);
-    assert.ok(forward.length >= 4 && forward.length % 2 === 0);
+    assert.ok(forward.length >= (level === 1 ? 2 : 4) && forward.length % 2 === 0);
     assert.equal(forward.length, back.length);
     const dx = (length - 2 * inset) / forward.length;
-    const dy = short / 18;
+    const dy = short / (level === 1 ? 10 : 18);
     assert.ok(2 * dy > 2 * inset);
     close(short - (2 * bands.length * inset + 2 * dy), inset);
     // Identical radii and opposite sweeps make the two turns mirror images.
@@ -382,7 +385,7 @@ test('Round waves mirror every peak and valley and alternate equal bands across 
 });
 
 test('previously saved concentric waves retain radial spacing and shallow bends', () => {
-  for (const { width, height, level } of tiles()) {
+  for (const { width, height, level } of tiles([2, 3, 4])) {
     const svg = drawMotif('Concentric waves', width, height, '#000', 0, level);
     const length = Math.max(width, height);
     const short = Math.min(width, height);
@@ -485,5 +488,61 @@ test('1:1 waves leave a stroke of space between concentric turns and at every ed
       close(length - x, stroke);
       previous = radii;
     }
+  }
+});
+
+test('Cropped waves extend beyond every edge, with symmetric bends and whole bands at both ends', () => {
+  for (const { width, height, level } of tiles()) {
+    const svg = drawMotif('Cropped waves', width, height, '#000', 0, level);
+    const length = Math.max(width, height);
+    const short = Math.min(width, height);
+    assert.equal(svg.includes(`translate(${width} 0) rotate(90)`), height > width);
+    const bands = svg
+      .match(/d="([^"]+)"/)[1]
+      .split('M')
+      .slice(1);
+    const first = bands[0];
+    const [start, ...arcs] = first.split('v')[0].split('a');
+    const [x, y] = start.split(' ').map(Number);
+    const t = Number(first.split('v')[1].split('a')[0]);
+    const [r, , , , , dx, dy] = arcs[0].split(' ').map(Number);
+    assert.ok(t > 0 && x < 0 && y + 2 * dy < 0);
+    close(x, -dx);
+    close(x + arcs.length * dx, length + dx);
+    close((y + dy) / t, Math.round((y + dy) / t));
+    close(short / t, Math.round(short / t));
+    assert.ok(y + (2 * bands.length - 1) * t > short);
+    assert.ok(dy > t);
+    close(Math.hypot(dx, r - dy), r);
+    assert.ok(Math.atan2(dx, r - dy) < (28 * Math.PI) / 180);
+    for (const arc of arcs) {
+      const [rx, ry, , , , run, rise] = arc.split(' ').map(Number);
+      close(rx, r);
+      close(ry, r);
+      close(run, dx);
+      close(Math.abs(rise), dy);
+    }
+    for (const [row, band] of bands.entries()) {
+      const [left, top] = band.split('a')[0].split(' ').map(Number);
+      close(left, x);
+      close(top, y + 2 * row * t);
+      assert.equal(band.slice(band.indexOf('a')), first.slice(first.indexOf('a')));
+    }
+  }
+});
+
+test('five weights tune marks without moving the outer bounds of rings and crosses', () => {
+  assert.deepEqual(weightLevels, [1, 2, 3, 4, 5]);
+  let previous = Infinity;
+  for (const level of weightLevels) {
+    const ring = drawMotif('Rings', 120, 240, '#000', 0, level);
+    const r = Number(ring.match(/ r="([^"]+)"/)[1]);
+    const t = Number(ring.match(/stroke-width="([^"]+)"/)[1]);
+    assert.ok(t > 0 && t < previous && t < 2 * r);
+    close(r + t / 2, (120 * 5) / 13);
+    const cross = drawMotif('Crosses', 120, 240, '#000', 0, level);
+    const x = Number(cross.match(/d="M([^ ]+) /)[1]);
+    close(x - t / (2 * Math.SQRT2), 60 - (120 * (3 + 1 / Math.SQRT2)) / 13);
+    previous = t;
   }
 });

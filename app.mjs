@@ -1,5 +1,12 @@
 import { textures, formats, renderPrint } from './geometry.mjs';
-import { renderFlat, motifs, frameSwatches } from './flat.mjs';
+import {
+  renderFlat,
+  motifs,
+  frameSwatches,
+  weightLevels,
+  originalWeights,
+  strokeWidth,
+} from './flat.mjs';
 import { palettes, sampleColors, baseColors } from './palette.mjs';
 import {
   flatRanges,
@@ -24,6 +31,7 @@ const defaults = {
   solidFrame: false,
   frameIndex: 0,
   motifs: [...motifs],
+  weights: [...weightLevels],
   roundWaveStyle: 'symmetric',
   seed: 81427,
   cubes: 28,
@@ -154,6 +162,8 @@ const iconPaths = {
   Waves: '<path d="M2 8q2.5-7 5 0t5 0t5 0t5 0M2 16q2.5-7 5 0t5 0t5 0t5 0" stroke-width="2.5"/>',
   'Round waves':
     '<path d="M2 5c5 0 5 3 10 3s5-3 10-3M2 10.5c5 0 5 3 10 3s5-3 10-3M2 16c5 0 5 3 10 3s5-3 10-3" stroke-width="2.75" stroke-linecap="butt"/>',
+  'Cropped waves':
+    '<path d="M2 2h20v20H2z" stroke-width="1.5"/><path d="M2 7q5-4 10 0t10 0M2 12q5-4 10 0t10 0M2 17q5-4 10 0t10 0" stroke-width="2.5" stroke-linecap="butt"/>',
   '1:1 waves':
     '<path d="M2 3a9 9 0 0 1 9 9a1 1 0 0 0 1 1a1 1 0 0 0 1-1a9 9 0 0 1 9-9M2 7a5 5 0 0 1 5 5a5 5 0 0 0 10 0a5 5 0 0 1 5-5M2 11a1 1 0 0 1 1 1a9 9 0 0 0 18 0a1 1 0 0 1 1-1" stroke-width="2" stroke-linecap="butt"/>',
   undo: '<path d="M8 5 3 10l5 5M4 10h9c5 0 7 3 7 7"/>',
@@ -232,6 +242,7 @@ function setupChoices(key, choices, attribute, hint) {
     button.dataset[attribute] = name;
     if (name === 'Round waves')
       button.title = 'Shallow, overlapping waves with equal bands of both colors';
+    if (name === 'Cropped waves') button.title = 'Round waves that extend past all four tile edges';
     if (name === '1:1 waves') button.title = 'The gap between waves equals the line width';
     button.innerHTML = (iconPaths[name] ? icon(name) : '') + name;
     button.addEventListener('click', () => {
@@ -245,6 +256,24 @@ function setupChoices(key, choices, attribute, hint) {
     group.append(button);
   }
 }
+const weightLabels = ['Heavy', 'Bold', 'Regular', 'Light', 'Fine'];
+for (const level of [...weightLevels].reverse()) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'texture-btn';
+  button.dataset.weight = level;
+  button.textContent = weightLabels[level - 1];
+  button.style.setProperty('--weight', strokeWidth(level) + 'px');
+  button.onclick = () => {
+    const current = state.weights ?? originalWeights;
+    const next = weightLevels.filter((n) =>
+      n === level ? !current.includes(n) : current.includes(n),
+    );
+    if (!next.length) return announce('Keep at least one stroke weight selected.');
+    change({ weights: next });
+  };
+  $('weights').append(button);
+}
 setupChoices('motifs', motifs, 'motif', 'Keep at least one tile motif selected.');
 setupChoices('textures', textures, 'texture', 'Keep at least one face texture selected.');
 $('modes').onclick = (event) => {
@@ -256,7 +285,13 @@ $('generate').onclick = () => {
   const seed =
     (state[key] + 1 + (crypto.getRandomValues(new Uint32Array(1))[0] % 4294967295)) >>> 0;
   change(
-    state.mode === 'flat' ? { flatSeed: seed, roundWaveStyle: defaults.roundWaveStyle } : { seed },
+    state.mode === 'flat'
+      ? {
+          flatSeed: seed,
+          roundWaveStyle: defaults.roundWaveStyle,
+          weights: state.weights ?? defaults.weights,
+        }
+      : { seed },
   );
 };
 $('undo').onclick = () => history(undo, redo);
@@ -493,6 +528,11 @@ function draw() {
   }
   for (const btn of $('modes').children)
     btn.setAttribute('aria-pressed', String(state.mode === btn.dataset.mode));
+  for (const btn of $('weights').children)
+    btn.setAttribute(
+      'aria-pressed',
+      String((state.weights ?? originalWeights).includes(Number(btn.dataset.weight))),
+    );
   for (const btn of $('motifs').children)
     btn.setAttribute('aria-pressed', String(state.motifs.includes(btn.dataset.motif)));
   for (const btn of $('textures').children)
