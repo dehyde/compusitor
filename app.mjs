@@ -24,7 +24,7 @@ const defaults = {
   solidFrame: false,
   frameIndex: 0,
   motifs: [...motifs],
-  roundWaveStyle: 'bands',
+  roundWaveStyle: 'symmetric',
   seed: 81427,
   cubes: 28,
   spacing: 0,
@@ -54,6 +54,9 @@ function restore() {
     if (saved && !Object.hasOwn(saved, 'colorMode')) saved.colorMode = 'custom';
     // Older saves contain the cube settings, with no flat editor fields yet.
     const s = { ...structuredClone(defaults), ...saved };
+    // Apply the symmetry fix to an existing draft. Explicitly saved prints
+    // open through readSnapshot and retain their original concentric arcs.
+    if (s.roundWaveStyle === 'bands') s.roundWaveStyle = defaults.roundWaveStyle;
     // Retiring Steps must not reset the seed, palette or other controls.
     if (Array.isArray(s.motifs) && s.motifs.includes('Steps')) {
       s.motifs = s.motifs.filter((name) => name !== 'Steps');
@@ -236,7 +239,7 @@ function setupChoices(key, choices, attribute, hint) {
         ? state[key].filter((value) => value !== name)
         : [...state[key], name];
       if (!next.length) return announce(hint);
-      if (name === 'Round waves') change({ motifs: next, roundWaveStyle: 'bands' });
+      if (name === 'Round waves') change({ motifs: next, roundWaveStyle: defaults.roundWaveStyle });
       else change({ [key]: next });
     });
     group.append(button);
@@ -252,7 +255,9 @@ $('generate').onclick = () => {
   const key = seedKey();
   const seed =
     (state[key] + 1 + (crypto.getRandomValues(new Uint32Array(1))[0] % 4294967295)) >>> 0;
-  change(state.mode === 'flat' ? { flatSeed: seed, roundWaveStyle: 'bands' } : { seed });
+  change(
+    state.mode === 'flat' ? { flatSeed: seed, roundWaveStyle: defaults.roundWaveStyle } : { seed },
+  );
 };
 $('undo').onclick = () => history(undo, redo);
 $('redo').onclick = () => history(redo, undo);

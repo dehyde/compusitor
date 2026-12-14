@@ -116,7 +116,7 @@ export function diagonalLayout(width, height, weight) {
   return { across, down, dx: width / across, dy: height / down };
 }
 
-function parallelWaveLayout(length, height, level, shallow) {
+function waveLayout(length, height, level, shallow) {
   // Start and finish on horizontal tangents. The long side always fits
   // at least one complete wave, including on the smallest square.
   const halves = Math.floor((2 * length) / height + 1e-9);
@@ -136,16 +136,44 @@ function parallelWaveLayout(length, height, level, shallow) {
   return { halves, rows, stroke, rise: (length - 2 * stroke) / halves };
 }
 
-function parallelWaves(width, height, ink, level, shallow) {
+// A radial offset tightens each peak while flattening its valley. Instead,
+// translate identical contours by one band width across the short axis.
+// Both colors then have the same profile, including on the slopes.
+function symmetricBands({ halves, rows, stroke, rise }, run, radius) {
+  let top = '',
+    bottom = '';
+  for (let i = 0; i < halves; i++) {
+    const sweep = 1 - (i % 2);
+    const dy = sweep ? rise / 2 : -rise / 2;
+    // Each half-wave is two equal circular arcs meeting at the midpoint.
+    const pair = (x, y) =>
+      `a${radius} ${radius} 0 0 ${sweep} ${x} ${y}a${radius} ${radius} 0 0 ${1 - sweep} ${x} ${y}`;
+    top += pair(run / 2, dy);
+    bottom = pair(-run / 2, -dy) + bottom;
+  }
+  const shape = `${top}v${stroke}${bottom}Z`;
+  return Array.from(
+    { length: rows },
+    (_, row) => `M${stroke} ${(2 * row + 1) * stroke}${shape}`,
+  ).join('');
+}
+
+function waveBands(width, height, ink, level, name) {
   const vertical = height > width;
   const length = Math.max(width, height);
   const short = Math.min(width, height);
   const mid = short / 2;
-  const { halves, rows, stroke, rise } = parallelWaveLayout(length, short, level, shallow);
+  const shallow = name !== '1:1 waves';
+  const layout = waveLayout(length, short, level, shallow);
+  const { halves, rows, stroke, rise } = layout;
   const run = (length - 2 * stroke) / halves;
+  const radius = shallow ? (run * run + rise * rise) / (4 * rise) : run / 2;
+  const rotate = vertical ? ` transform="translate(${width} 0) rotate(90)"` : '';
+  if (name === 'Round waves') {
+    return `<path d="${symmetricBands(layout, run, radius)}" fill="${ink}"${rotate}/>`;
+  }
   // Two tangent arcs share the rise and run. Offset each arc radially,
   // moving the join along its normal so the gap never pinches on a slope.
-  const radius = shallow ? (run * run + rise * rise) / (4 * rise) : run / 2;
   const sin = run / (2 * radius);
   const centerOffset = radius - rise / 2;
   const cos = centerOffset / radius;
@@ -163,7 +191,6 @@ function parallelWaves(width, height, ink, level, shallow) {
     }
     return d;
   });
-  const rotate = vertical ? ` transform="translate(${width} 0) rotate(90)"` : '';
   return `<path d="${tracks.join('')}" fill="none" stroke="${ink}" stroke-width="${stroke}"${rotate}/>`;
 }
 
@@ -259,8 +286,9 @@ export function drawMotif(name, width, height, ink, turn, level, drawGaps = fals
       return `<path d="${d}" fill="none" stroke="${ink}" stroke-width="${stroke}"/>`;
     }
     case '1:1 waves':
+    case 'Concentric waves':
     case 'Round waves':
-      return parallelWaves(width, height, ink, level, name === 'Round waves');
+      return waveBands(width, height, ink, level, name);
     case 'Waves':
     case 'Semicircles': {
       const { columns, rows, x, y } = squareGrid(width, height, pitch, pitch + stroke);
@@ -313,6 +341,13 @@ export function renderFlat(settings, colors) {
   const frame = framed
     ? `<rect x="${grid.x - half}" y="${grid.y - half}" width="${columns * grid.pitch + 2 * half}" height="${grid.rows * grid.pitch + 2 * half}" fill="${frameColor}"/>`
     : '';
+  // Explicit saves keep their original waves and seeded motif order.
+  const waveName =
+    settings.roundWaveStyle === 'semicircles'
+      ? 'Semicircles'
+      : settings.roundWaveStyle === 'concentric'
+        ? 'Concentric waves'
+        : 'Round waves';
   const random = randomStream(flatSeed ^ 0x9e3779b9);
   const art = tiles.map(({ x, y, w, h }) => {
     const motif = settings.motifs[Math.floor(random() * settings.motifs.length)];
@@ -330,10 +365,8 @@ export function renderFlat(settings, colors) {
     const tileH = h * cell - gap;
     const turn = Math.floor(random() * 4);
     const level = 2 + Math.floor(random() * scales.length);
-    // Preserve the original semicircles when reopening an older saved print.
-    const legacy = motif === 'Round waves' && settings.roundWaveStyle === 'semicircles';
     const mark = drawMotif(
-      legacy ? 'Semicircles' : motif,
+      motif === 'Round waves' ? waveName : motif,
       tileW,
       tileH,
       foreground,

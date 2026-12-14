@@ -329,9 +329,61 @@ test('legacy semicircles retain their original geometry at every density', () =>
   }
 });
 
-test('round waves overlap in phase, stay below 28° and keep both colors equally wide', () => {
+test('Round waves mirror every peak and valley and alternate equal bands across the tile', () => {
   for (const { width, height, level } of tiles()) {
     const svg = drawMotif('Round waves', width, height, '#000', 0, level);
+    const length = Math.max(width, height);
+    const short = Math.min(width, height);
+    assert.equal(svg.includes(`translate(${width} 0) rotate(90)`), height > width);
+    const bands = svg
+      .match(/d="([^"]+)"/)[1]
+      .split('M')
+      .slice(1);
+    assert.ok(bands.length > 1);
+    const inset = Number(bands[0].split(' ')[0]);
+    assert.ok(inset > 0);
+    const first = bands[0].slice(bands[0].indexOf('a'));
+    // Each filled contour is a translation by exactly two band widths.
+    for (const [i, band] of bands.entries()) {
+      const [x, y] = band.split('a')[0].split(' ').map(Number);
+      close(x, inset);
+      close(y, (2 * i + 1) * inset);
+      assert.equal(band.slice(band.indexOf('a')), first);
+    }
+    const [upper, lower] = first.slice(0, -1).split('v');
+    const [thickness, ...back] = lower.split('a');
+    close(Number(thickness), inset);
+    const forward = upper.split('a').slice(1);
+    assert.ok(forward.length >= 4 && forward.length % 2 === 0);
+    assert.equal(forward.length, back.length);
+    const dx = (length - 2 * inset) / forward.length;
+    const dy = short / 18;
+    assert.ok(2 * dy > 2 * inset);
+    close(short - (2 * bands.length * inset + 2 * dy), inset);
+    // Identical radii and opposite sweeps make the two turns mirror images.
+    // Reversing the bottom contour must produce the same curve at every x.
+    const radius = Number(forward[0].split(' ')[0]);
+    close(Math.hypot(dx, radius - dy), radius);
+    assert.ok(Math.atan2(dx, radius - dy) < (28 * Math.PI) / 180);
+    for (const [i, arc] of forward.entries()) {
+      const sweep = i % 4 === 0 || i % 4 === 3 ? 1 : 0;
+      const sign = i % 4 < 2 ? 1 : -1;
+      const expected = [radius, radius, 0, 0, sweep, dx, sign * dy];
+      const reverse = [radius, radius, 0, 0, 1 - sweep, -dx, -sign * dy];
+      const top = arc.split(' ').map(Number);
+      const bottom = back
+        .at(-1 - i)
+        .split(' ')
+        .map(Number);
+      expected.forEach((value, j) => close(top[j], value));
+      reverse.forEach((value, j) => close(bottom[j], value));
+    }
+  }
+});
+
+test('previously saved concentric waves retain radial spacing and shallow bends', () => {
+  for (const { width, height, level } of tiles()) {
+    const svg = drawMotif('Concentric waves', width, height, '#000', 0, level);
     const length = Math.max(width, height);
     const short = Math.min(width, height);
     assert.equal(svg.includes(`translate(${width} 0) rotate(90)`), height > width);

@@ -22,7 +22,7 @@ const makeState = () => ({
   solidFrame: true,
   frameIndex: 3,
   motifs: ['Checker', 'Round waves', 'Spread arcs'],
-  roundWaveStyle: 'bands',
+  roundWaveStyle: 'symmetric',
   ink: '#000000',
   paper: '#FFFFFF',
   space: 'rgb',
@@ -105,14 +105,18 @@ test('a failed storage write leaves previously saved results intact', () => {
   assert.deepEqual(savedCompositions(store), [first]);
 });
 
-test('old gallery and SVG settings reopen with semicircles while new prints use overlapping bands', () => {
+test('gallery and SVG settings retain each generation of Round waves', () => {
   const state = { ...makeState(), motifs: ['Round waves'] };
   const before = snapshot(state);
   delete before.roundWaveStyle;
   const loaded = readSnapshot(before);
   assert.equal(loaded.roundWaveStyle, 'semicircles');
   assert.match(artwork(loaded), /stroke-linecap="round"/);
-  assert.doesNotMatch(artwork(state), /stroke-linecap="round"/);
+  const previous = readSnapshot({ ...state, roundWaveStyle: 'bands' });
+  assert.equal(previous.roundWaveStyle, 'concentric');
+  assert.match(artwork(previous), /stroke-width=/);
+  assert.doesNotMatch(artwork(state), /stroke-width=/);
+  assert.equal(artwork(readSnapshot(snapshot(previous))), artwork(previous));
   assert.equal(artwork(readSnapshot(snapshot(loaded))), artwork(loaded));
   assert.equal(artwork(readSnapshot(snapshot(state))), artwork(state));
 });
