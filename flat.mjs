@@ -11,8 +11,9 @@ export const motifs = [
   'Dots',
   'Checker',
   'Grid',
-  'Steps',
   'Waves',
+  'Round waves',
+  '1:1 waves',
 ];
 
 // Like Memphis_patterns' randomFillGrid, each new rectangle can grow only
@@ -59,9 +60,9 @@ export function partition(columns, rows, maxSpan, seed) {
 // same amount off both dimensions, so W - H is still a whole number of cells.
 const cell = 120;
 const scales = [
-  { pitch: 30, stroke: 5, band: 21, steps: 3 },
-  { pitch: 20, stroke: 3, band: 13, steps: 5 },
-  { pitch: 12, stroke: 2, band: 8, steps: 8 },
+  { pitch: 30, stroke: 5, band: 21, rings: 3 },
+  { pitch: 20, stroke: 3, band: 13, rings: 5 },
+  { pitch: 12, stroke: 2, band: 8, rings: 8 },
 ];
 
 export function artboardGrid(width, height, columns) {
@@ -111,11 +112,51 @@ export function diagonalLayout(width, height, weight) {
   return { across, down, dx: width / across, dy: height / down };
 }
 
-export function drawMotif(name, width, height, ink, turn, steps, drawGaps = false) {
+// Offset a chain of tangent circles along its normals. At each join the
+// two radii sum to the distance between centers, so even the tightest
+// turns stay tangent. Consecutive tracks differ in radius by two strokes.
+function parallelWaveLayout(length, height, target) {
+  // Each half-wave spans one diameter. Limit the number of turns so
+  // the innermost radius is always at least half a stroke wide.
+  const halves = Math.floor((2 * length) / height + 1e-9);
+  const available = height - length / halves;
+  const rows = Math.max(3, Math.round((available / target - 1 + 2 / halves) / 2));
+  // Leave one stroke of margin all around. The two dimensions satisfy
+  // length = halves * diameter + 2t and height = diameter + (2*rows + 1)t.
+  const stroke = available / (2 * rows + 1 - 2 / halves);
+  const radius = (length - 2 * stroke) / (2 * halves);
+  return { halves, rows, radius, stroke };
+}
+
+function parallelWaves(width, height, ink, target) {
+  const vertical = height > width;
+  const length = Math.max(width, height);
+  const short = Math.min(width, height);
+  const mid = short / 2;
+  const { halves, rows, radius, stroke } = parallelWaveLayout(length, short, target);
+  const tracks = Array.from({ length: rows }, (_, row) => {
+    const offset = (2 * row - rows + 1) * stroke;
+    let d = `M${stroke} ${mid - radius + offset}`;
+    for (let i = 0; i < halves; i++) {
+      const down = i % 2 === 0;
+      const first = down ? radius - offset : radius + offset;
+      const next = 2 * radius - first;
+      const x = stroke + 2 * radius * i;
+      const endY = down ? mid + next : mid - next;
+      d += `A${first} ${first} 0 0 ${down ? 1 : 0} ${x + first} ${mid}`;
+      d += `A${next} ${next} 0 0 ${down ? 0 : 1} ${x + 2 * radius} ${endY}`;
+    }
+    return d;
+  });
+  const rotate = vertical ? ` transform="translate(${width} 0) rotate(90)"` : '';
+  return `<path d="${tracks.join('')}" fill="none" stroke="${ink}" stroke-width="${stroke}"${rotate}/>`;
+}
+
+export function drawMotif(name, width, height, ink, turn, level, drawGaps = false) {
   const size = Math.min(width, height);
   const cx = width / 2;
   const cy = height / 2;
-  const { pitch, stroke, band, steps: count } = scales[steps - 2];
+  const { pitch, stroke, band, rings: count } = scales[level - 2];
   const circle = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}"/>`;
   switch (name) {
     case 'Arcs':
@@ -202,31 +243,29 @@ export function drawMotif(name, width, height, ink, turn, steps, drawGaps = fals
       for (let i = 1; i < rows; i++) d += `M${left} ${top + i * pitch}h${w}`;
       return `<path d="${d}" fill="none" stroke="${ink}" stroke-width="${stroke}"/>`;
     }
-    case 'Steps': {
-      // Leave half a tread on each side of the square so the silhouette
-      // never shares an antialiased edge with the tile background.
-      const unit = size / (count + 1);
-      const left = cx - (count * unit) / 2;
-      const bottom = cy + (count * unit) / 2;
-      let d = `M${left} ${bottom}`;
-      for (let i = 1; i <= count; i++) d += `V${bottom - i * unit}H${left + i * unit}`;
-      d += `V${bottom}Z`;
-      const transform = turn % 2 ? ` transform="rotate(180 ${cx} ${cy})"` : '';
-      return `<path d="${d}"${transform}/>`;
-    }
-    case 'Waves': {
+    case '1:1 waves':
+      return parallelWaves(width, height, ink, pitch / 4);
+    case 'Waves':
+    case 'Round waves': {
       const { columns, rows, x, y } = squareGrid(width, height, pitch, pitch + stroke);
-      const amplitude = pitch * 0.7;
-      // A quadratic reaches half the control-point offset. Align the crests
-      // and troughs with the round end caps, without stretching a wavelength.
-      const rowPitch = (rows * pitch - amplitude) / (rows - 1);
+      const round = name === 'Round waves';
+      // The two semicircles have a combined height of half a wavelength.
+      // The original quadratic reaches half its control-point offset.
+      const waveHeight = pitch * (round ? 0.5 : 0.7);
+      const rowPitch = (rows * pitch - waveHeight) / (rows - 1);
       return Array.from({ length: rows }, (_, row) => {
-        const baseline = y + stroke / 2 + amplitude / 2 + row * rowPitch;
+        const baseline = y + stroke / 2 + waveHeight / 2 + row * rowPitch;
         let d = `M${x + stroke / 2} ${baseline}`;
         for (let col = 0; col < columns; col++) {
           const left = x + stroke / 2 + col * pitch;
-          d += ` Q${left + pitch / 4} ${baseline - amplitude} ${left + pitch / 2} ${baseline}`;
-          d += ` Q${left + (3 * pitch) / 4} ${baseline + amplitude} ${left + pitch} ${baseline}`;
+          if (round) {
+            const r = pitch / 4;
+            d += ` A${r} ${r} 0 0 1 ${left + pitch / 2} ${baseline}`;
+            d += ` A${r} ${r} 0 0 0 ${left + pitch} ${baseline}`;
+            continue;
+          }
+          d += ` Q${left + pitch / 4} ${baseline - waveHeight} ${left + pitch / 2} ${baseline}`;
+          d += ` Q${left + (3 * pitch) / 4} ${baseline + waveHeight} ${left + pitch} ${baseline}`;
         }
         return `<path d="${d}" fill="none" stroke="${ink}" stroke-width="${stroke}" stroke-linecap="round"/>`;
       }).join('');
@@ -254,8 +293,8 @@ export function renderFlat(settings, colors) {
     const tileW = w * cell - gap;
     const tileH = h * cell - gap;
     const turn = Math.floor(random() * 4);
-    const steps = 2 + Math.floor(random() * 3);
-    const mark = drawMotif(motif, tileW, tileH, foreground, turn, steps, drawGaps);
+    const level = 2 + Math.floor(random() * scales.length);
+    const mark = drawMotif(motif, tileW, tileH, foreground, turn, level, drawGaps);
     const left = grid.x + x * grid.pitch + (gap * scale) / 2;
     const top = grid.y + y * grid.pitch + (gap * scale) / 2;
     return `<svg x="${left}" y="${top}" width="${tileW * scale}" height="${tileH * scale}" viewBox="0 0 ${tileW} ${tileH}" overflow="hidden"><rect width="100%" height="100%" fill="${background}"/><g fill="${foreground}">${mark}</g></svg>`;

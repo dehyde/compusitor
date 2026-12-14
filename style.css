@@ -953,20 +953,29 @@ input[type='color']::-webkit-color-swatch {
 }
 #motifs {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(12, minmax(0, 1fr));
   container-type: inline-size;
 }
 #motifs .texture-btn {
-  min-height: 36px;
+  grid-column: span 4;
+  flex-direction: column;
+  gap: 3px;
+  min-height: 46px;
+  padding: 5px 1px;
   white-space: nowrap;
+}
+#motifs
+  :is([data-motif='Crosses'], [data-motif='Dots'], [data-motif='Checker'], [data-motif='Grid']) {
+  grid-column: span 3;
 }
 #motifs svg {
   flex: none;
+  width: 18px;
+  height: 18px;
 }
-@container (max-width: 288px) {
+@container (max-width: 255px) {
   #motifs .texture-btn {
-    flex-direction: column;
-    gap: 3px;
+    font-size: 11px;
   }
 }
 #print[data-mode='flat'] {

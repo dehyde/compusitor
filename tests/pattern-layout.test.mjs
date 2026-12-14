@@ -92,19 +92,18 @@ test('square motifs keep their dimensions in wide, tall and irregular tiles', ()
     [200, 200],
     [147.4, 291.3],
   ]) {
-    for (const steps of [2, 3, 4]) {
-      const count = [3, 5, 8][steps - 2];
-      const pitch = [30, 20, 12][steps - 2];
-      const stroke = [5, 3, 2][steps - 2];
+    for (const level of [2, 3, 4]) {
+      const pitch = [30, 20, 12][level - 2];
+      const stroke = [5, 3, 2][level - 2];
       const grid = squareGrid(width, height, pitch, pitch + stroke);
       assert.ok(grid.x >= -1e-8 && grid.y >= -1e-8);
       assert.ok(Math.abs(grid.x - (width - grid.columns * pitch - stroke) / 2) < 1e-8);
       assert.ok(Math.abs(grid.y - (height - grid.rows * pitch - stroke) / 2) < 1e-8);
-      const checker = drawMotif('Checker', width, height, '#000000', 0, steps);
+      const checker = drawMotif('Checker', width, height, '#000000', 0, level);
       const squares = [...checker.matchAll(/width="([^"]+)" height="([^"]+)"/g)];
       assert.ok(squares.length);
       for (const [, w, h] of squares) assert.equal(Number(w), Number(h));
-      const waves = drawMotif('Waves', width, height, '#000000', 0, steps);
+      const waves = drawMotif('Waves', width, height, '#000000', 0, level);
       const paths = [...waves.matchAll(/<path d="([^"]+)"[^>]*stroke-width="([^"]+)"/g)];
       assert.equal(paths.length, grid.rows);
       for (const [, d, thickness] of paths) {
@@ -118,14 +117,6 @@ test('square motifs keep their dimensions in wide, tall and irregular tiles', ()
         assert.ok(Math.abs(controlX - startX - pitch / 4) < 1e-8);
         assert.ok(Math.abs(startY - controlY - pitch * 0.7) < 1e-8);
       }
-      const stepsShape = drawMotif('Steps', width, height, '#000000', 0, steps);
-      const commands = [...stepsShape.matchAll(/([HV])(-?\d+(?:\.\d+)?(?:e[+-]?\d+)?)/gi)];
-      const horizontal = commands.filter(([_, c]) => c === 'H').map(([, _, v]) => Number(v));
-      for (let i = 1; i < horizontal.length; i++)
-        assert.ok(
-          Math.abs(horizontal[i] - horizontal[i - 1] - Math.min(width, height) / (count + 1)) <
-            1e-8,
-        );
     }
   }
 });
@@ -223,15 +214,20 @@ test('dot edges, checks, grid outlines and wave envelopes have equal clearance o
     close((right - left) / pitch, Math.round((right - left) / pitch));
     close((bottom - top) / pitch, Math.round((bottom - top) / pitch));
 
-    const waves = drawMotif('Waves', width, height, '#000', 0, level);
-    const paths = [...waves.matchAll(/<path d="M([^ ]+) ([^ ]+) ([^"]+)"/g)];
-    const baseline = Number(paths[0][2]);
-    const start = Number(paths[0][1]);
-    const end = Number(paths.at(-1)[3].split(' ').at(-2));
-    close(start - stroke / 2, baseline - pitch * 0.35 - stroke / 2);
-    close(start, width - end);
-    close(start, height - Number(paths.at(-1)[2]) - pitch * 0.35);
-    assert.doesNotMatch(waves, /NaN|undefined|Infinity/);
+    for (const [name, peak] of [
+      ['Waves', pitch * 0.35],
+      ['Round waves', pitch / 4],
+    ]) {
+      const waves = drawMotif(name, width, height, '#000', 0, level);
+      const paths = [...waves.matchAll(/<path d="M([^ ]+) ([^ ]+) ([^"]+)"/g)];
+      const baseline = Number(paths[0][2]);
+      const start = Number(paths[0][1]);
+      const end = Number(paths.at(-1)[3].split(' ').at(-2));
+      close(start - stroke / 2, baseline - peak - stroke / 2);
+      close(start, width - end);
+      close(start, height - Number(paths.at(-1)[2]) - peak);
+      assert.doesNotMatch(waves, /NaN|undefined|Infinity/);
+    }
   }
 });
 
@@ -300,6 +296,82 @@ test('diagonal bands and gaps run full width to all four corners in both directi
           dy / 2,
         );
       }
+    }
+  }
+});
+
+test('the square motifs and original waves remain available alongside two new wave options', () => {
+  assert.ok(!motifs.includes('Steps'));
+  for (const motif of ['Checker', 'Grid', 'Waves', 'Round waves', '1:1 waves']) {
+    assert.ok(motifs.includes(motif));
+  }
+  assert.ok(formats.Square);
+});
+
+test('round waves use alternating complete semicircles at every density', () => {
+  for (const { width, height, level, pitch } of tiles()) {
+    const svg = drawMotif('Round waves', width, height, '#000', 0, level);
+    const first = svg.match(/d="M([^ ]+) ([^ ]+) ([^"]+)"/);
+    const arcs = first[3].split(/ *A/).slice(1);
+    assert.ok(arcs.length > 0 && arcs.length % 2 === 0);
+    let x = Number(first[1]);
+    for (const [i, arc] of arcs.entries()) {
+      const [rx, ry, rotation, large, sweep, endX, endY] = arc.split(' ').map(Number);
+      close(rx, pitch / 4);
+      close(ry, rx);
+      close(rotation, 0);
+      close(large, 0);
+      close(sweep, 1 - (i % 2));
+      close(endX - x, 2 * rx);
+      close(endY, Number(first[2]));
+      x = endX;
+    }
+  }
+});
+
+test('1:1 waves leave a stroke of space between concentric turns and at every edge', () => {
+  for (const { width, height, level } of tiles()) {
+    const svg = drawMotif('1:1 waves', width, height, '#000', 0, level);
+    const length = Math.max(width, height),
+      mid = Math.min(width, height) / 2;
+    assert.equal(svg.includes(`translate(${width} 0) rotate(90)`), height > width);
+    const stroke = Number(svg.match(/stroke-width="([^"]+)"/)[1]);
+    const tracks = svg
+      .match(/d="([^"]+)"/)[1]
+      .split('M')
+      .slice(1);
+    assert.ok(tracks.length >= 3 && stroke > 0);
+    let previous;
+    for (const [row, track] of tracks.entries()) {
+      const [start, ...arcs] = track.split('A');
+      let [x, y] = start.split(' ').map(Number);
+      close(x, stroke);
+      close(y, (1.5 + 2 * row) * stroke);
+      const radii = [];
+      assert.ok(arcs.length >= 4 && arcs.length % 2 === 0);
+      for (const [i, arc] of arcs.entries()) {
+        const [r, ry, rotation, large, sweep, endX, endY] = arc.split(' ').map(Number);
+        close(r, ry);
+        assert.ok(r >= stroke / 2 - 1e-8);
+        close(rotation, 0);
+        close(large, 0);
+        close(sweep, i % 4 === 0 || i % 4 === 3 ? 1 : 0);
+        // A quarter circle joins the midline to a horizontal tangent.
+        close(endX - x, r);
+        close(endY - y, i % 4 < 2 ? r : -r);
+        close(i % 2 === 0 ? endY : y, mid);
+        if (i % 2 === 1) {
+          close(endX, stroke + ((i + 1) / arcs.length) * (length - 2 * stroke));
+        }
+        // The centers match across tracks. Subtract the two half-strokes
+        // from the radial distance to measure the clear gap along the bend.
+        if (previous) close(Math.abs(previous[i] - r) - stroke, stroke);
+        radii.push(r);
+        x = endX;
+        y = endY;
+      }
+      close(length - x, stroke);
+      previous = radii;
     }
   }
 });
