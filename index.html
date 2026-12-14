@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#f8f8f4" />
+    <meta
+      name="description"
+      content="Generate isometric cube compositions and shape their palette with Color Coordinates."
+    />
+    <title>Box Matrix Patterns · Composition playground</title>
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./style.css" />
+    <script type="module" src="./app.mjs"></script>
+  </head>
+  <body>
+    <header class="mast">
+      <div class="wrap mast-inner">
+        <div class="brand">
+          <img src="./favicon.svg" width="37" height="37" alt="" />Box Matrix Patterns
+        </div>
+        <div class="mast-actions">
+          <button
+            type="button"
+            class="icon-btn"
+            id="undo"
+            title="Undo"
+            aria-label="Undo"
+            disabled
+            data-icon="undo"
+          ></button>
+          <button
+            type="button"
+            class="icon-btn"
+            id="redo"
+            title="Redo"
+            aria-label="Redo"
+            disabled
+            data-icon="redo"
+          ></button>
+          <span class="divider" aria-hidden="true"></span>
+          <div class="export-wrap">
+            <button
+              id="export"
+              class="plain-btn"
+              aria-expanded="false"
+              aria-controls="export-options"
+            >
+              <i data-icon="download"></i>Export<i class="small" data-icon="down"></i>
+            </button>
+            <div id="export-options" class="export-options" hidden>
+              <button data-export="svg">Download SVG <small>Vector</small></button>
+              <button data-export="png">Download PNG <small>Image</small></button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </header>
+    <main class="wrap">
+      <div class="intro">
+        <div>
+          <h1>Composition playground</h1>
+          <p>Arrange a matrix of cubes, pattern their faces, and tune the colors.</p>
+        </div>
+        <button class="primary" id="generate"><i data-icon="shuffle"></i>Generate variation</button>
+      </div>
+      <div class="workspace">
+        <section class="artboard" aria-labelledby="artboard-title">
+          <div class="bar">
+            <h2 id="artboard-title"><i data-icon="frame"></i>Artboard</h2>
+            <div class="format">
+              <i data-icon="ratio"></i
+              ><select id="format" aria-label="Artboard format">
+                <option>Landscape</option>
+                <option>Square</option>
+                <option>Portrait</option></select
+              ><i class="small" data-icon="down"></i>
+            </div>
+          </div>
+          <div class="stage" id="stage"><div id="print" aria-live="off"></div></div>
+          <div class="art-foot">
+            <div class="seed">
+              <label for="seed">Seed</label
+              ><input
+                id="seed"
+                type="text"
+                inputmode="numeric"
+                pattern="[0-9]{1,10}"
+                maxlength="10"
+                aria-label="Composition seed"
+                title="Enter a seed to revisit a layout"
+              />
+            </div>
+            <span class="dimensions" id="dimensions"></span>
+          </div>
+        </section>
+        <aside class="controls" aria-label="Composition controls">
+          <section class="card">
+            <div class="card-head">
+              <h2>Structure</h2>
+              <i data-icon="sliders"></i>
+            </div>
+            <div class="ranges" id="geometry-controls"></div>
+            <fieldset class="faces">
+              <legend>Face textures</legend>
+              <div class="texture-list" id="textures"></div>
+            </fieldset>
+          </section>
+          <section class="card palette-card">
+            <div class="card-head">
+              <h2>Color Coordinates</h2>
+              <i class="curve-icon" data-icon="curve"></i>
+            </div>
+            <div class="palette-overview">
+              <div id="mini-plot" aria-hidden="true"></div>
+              <div>
+                <div class="palette-info">
+                  <span id="palette-name"></span><span id="space-label" class="mono"></span>
+                </div>
+                <div
+                  id="swatches"
+                  class="swatches"
+                  role="img"
+                  aria-label="Current print palette"
+                ></div>
+              </div>
+            </div>
+            <button class="edit-btn" id="edit-palette">
+              <i data-icon="curve"></i>Edit color curve<i class="last" data-icon="arrow"></i>
+            </button>
+          </section>
+        </aside>
+      </div>
+    </main>
+    <dialog id="palette-dialog" aria-labelledby="palette-heading">
+      <div class="dialog-head">
+        <h2 id="palette-heading">Color Coordinates</h2>
+        <button
+          id="close-palette"
+          class="icon-btn"
+          aria-label="Close palette editor"
+          data-icon="close"
+          autofocus
+        ></button>
+      </div>
+      <div class="dialog-body">
+        <label class="control-row">Palette<select id="preset"></select></label>
+        <div class="curve-panel">
+          <div class="plot-wrap" id="plot-wrap">
+            <div id="plot"></div>
+            <div id="plot-handles"></div>
+          </div>
+          <div class="space-choices" aria-label="Color space" role="group" id="spaces"></div>
+        </div>
+        <p class="plot-hint">Drag a point to bend the curve, or edit its color below.</p>
+        <fieldset class="handles">
+          <legend>Curve control colors</legend>
+          <div id="handles"></div>
+        </fieldset>
+        <div class="ranges" id="palette-ranges"></div>
+        <div class="neutrals">
+          <label>Paper <input type="color" id="paper" /></label
+          ><label>Ink <input type="color" id="ink" /></label>
+        </div>
+        <div
+          id="dialog-swatches"
+          class="swatches"
+          role="img"
+          aria-label="Resulting print palette"
+        ></div>
+        <button class="primary done" id="done">Done</button>
+      </div>
+    </dialog>
+    <div role="status" id="notice" class="notice"></div>
+  </body>
+</html>
