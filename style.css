@@ -572,35 +572,77 @@ dialog::backdrop {
   background: #f5f6ef;
   border: 1px solid var(--rule);
   border-radius: 7px;
-  display: flex;
-  position: relative;
-  align-items: center;
-  justify-content: center;
-  min-height: 144px;
+  overflow: hidden;
 }
-.curve-panel #plot {
-  width: 230px;
+.plot-toolbar,
+.view-tools,
+.space-choices {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.plot-toolbar {
+  justify-content: space-between;
+  padding: 5px 7px;
+  border-bottom: 1px solid var(--rule);
+}
+.plot-toolbar button {
+  min-height: 30px;
+  min-width: 29px;
+  padding: 3px 6px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  font: 12px var(--mono);
+}
+.view-tools button:last-child {
+  font:
+    650 12px Nunito,
+    sans-serif;
+}
+.space-choices button[aria-pressed='true'],
+.plot-toolbar button:hover:enabled {
+  background: white;
+  border-color: var(--rule);
+}
+.plot-wrap {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.plot-wrap:active {
+  cursor: grabbing;
+}
+.plot-wrap:focus-visible {
+  outline: 2px solid #7663b6;
+  outline-offset: -3px;
+}
+/* Keep the gesture target stable while its SVG projection is redrawn. */
+#plot {
+  pointer-events: none;
 }
 .curve-panel svg {
   display: block;
   width: 100%;
 }
-.space-choices {
-  position: absolute;
-  top: 7px;
-  left: 7px;
-  display: grid;
-  gap: 3px;
+.free-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
 }
-.space-choices button {
-  font: 10px var(--mono);
-  border: 1px solid transparent;
-  border-radius: 4px;
-  padding: 3px;
+.free-option input {
+  margin: 0;
+  accent-color: #434b39;
 }
-.space-choices button[aria-pressed='true'] {
-  background: white;
-  border-color: var(--rule);
+.gamut-note {
+  font-size: 12px;
+  color: var(--sub);
+  margin-top: -8px;
 }
 .handles > div {
   display: flex;
@@ -816,13 +858,6 @@ input[type='color']::-webkit-color-swatch {
   width: 132%;
   max-width: none;
   height: 68px;
-}
-.plot-wrap {
-  position: relative;
-  width: min(100%, 272px);
-}
-.curve-panel #plot {
-  width: 100%;
 }
 .plot-point {
   position: absolute;

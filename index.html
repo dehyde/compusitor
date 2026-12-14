@@ -17,7 +17,8 @@
     <header class="mast">
       <div class="wrap mast-inner">
         <div class="brand">
-          <img id="studio-mark" src="./memphis.svg" width="37" height="37" alt="" /><span id="studio-name"
+          <img id="studio-mark" src="./memphis.svg" width="37" height="37" alt="" /><span
+            id="studio-name"
             >Memphis Patterns</span
           >
         </div>
@@ -164,13 +165,37 @@
       <div class="dialog-body">
         <label class="control-row">Palette<select id="preset"></select></label>
         <div class="curve-panel">
-          <div class="plot-wrap" id="plot-wrap">
+          <div class="plot-toolbar">
+            <div class="space-choices" aria-label="Drawing space" role="group" id="spaces"></div>
+            <div class="view-tools" role="group" aria-label="Camera controls">
+              <button type="button" id="zoom-out" title="Zoom out" aria-label="Zoom out">−</button>
+              <button type="button" id="zoom-in" title="Zoom in" aria-label="Zoom in">+</button>
+              <button type="button" id="reset-view">Reset view</button>
+            </div>
+          </div>
+          <div
+            class="plot-wrap"
+            id="plot-wrap"
+            role="group"
+            tabindex="0"
+            aria-label="Color space. Arrow keys rotate the view. Home resets it."
+            aria-describedby="plot-hint"
+          >
             <div id="plot"></div>
             <div id="plot-handles"></div>
           </div>
-          <div class="space-choices" aria-label="Color space" role="group" id="spaces"></div>
         </div>
-        <p class="plot-hint">Drag a point to bend the curve, or edit its color below.</p>
+        <p class="plot-hint" id="plot-hint">
+          Drag the background to rotate, or drag a point to edit the curve. Pinch to zoom.
+        </p>
+        <label class="free-option"
+          ><input type="checkbox" id="allow-outside" checked />Allow handles outside the color
+          space</label
+        >
+        <p class="gamut-note" id="gamut-note" hidden>
+          Part of the curve falls outside sRGB. The print uses the nearest displayable channel
+          values.
+        </p>
         <fieldset class="handles">
           <legend>Curve control colors</legend>
           <div id="handles"></div>

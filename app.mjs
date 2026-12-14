@@ -1,6 +1,7 @@
 import { textures, formats, renderPrint } from './geometry.mjs';
 import { renderFlat, motifs } from './flat.mjs';
-import { palettes, sampleColors, curvePlot, handleLocations, moveHandle } from './palette.mjs';
+import { palettes, sampleColors } from './palette.mjs';
+import { createCurveEditor } from './curve-editor.mjs';
 
 const $ = (id) => document.getElementById(id);
 const storageKey = 'box-matrix-playground-v1';
@@ -18,6 +19,8 @@ const defaults = {
   textures: [...textures],
   format: 'Landscape',
   stops: [...palettes[0].stops],
+  allowOutside: true,
+  freeHandles: [null, null, null, null],
   space: 'rgb',
   count: 5,
   shift: 0,
@@ -32,7 +35,7 @@ const ranges = {
   cubes: ['Cube count', 1, 64, ''],
   spacing: ['Spacing', 0, 90, '%'],
   angle: ['Rotation', 0, 359, '°'],
-  count: ['Curve samples', 2, 9, ''],
+  count: ['Curve samples', 2, 12, ''],
   shift: ['Sample shift', -100, 100, '%'],
   coverage: ['Accent coverage', 0, 100, '%'],
 };
@@ -75,6 +78,20 @@ function restore() {
       ![s.paper, s.ink].every(colorValid)
     )
       return structuredClone(defaults);
+    if (typeof s.allowOutside !== 'boolean') s.allowOutside = true;
+    if (!Array.isArray(s.freeHandles) || s.freeHandles.length !== 4) {
+      s.freeHandles = [null, null, null, null];
+    }
+    s.freeHandles = s.freeHandles.map((handle, i) =>
+      s.allowOutside &&
+      (i === 1 || i === 2) &&
+      ['rgb', 'hsl', 'lab'].includes(handle?.space) &&
+      Array.isArray(handle.position) &&
+      handle.position.length === 3 &&
+      handle.position.every(Number.isFinite)
+        ? handle
+        : null,
+    );
     for (const [key, [, min, max]] of Object.entries(ranges)) {
       if (!Number.isInteger(s[key]) || s[key] < min || s[key] > max)
         return structuredClone(defaults);
@@ -292,7 +309,11 @@ dialog.addEventListener('close', commit);
 $('preset').innerHTML =
   palettes.map((p, i) => '<option value="' + i + '">' + p.name + '</option>').join('') +
   '<option disabled value="custom">Custom curve</option>';
-$('preset').onchange = () => change({ stops: [...palettes[Number($('preset').value)].stops] });
+$('preset').onchange = () =>
+  change({
+    stops: [...palettes[Number($('preset').value)].stops],
+    freeHandles: [null, null, null, null],
+  });
 $('spaces').innerHTML = ['rgb', 'hsl', 'lab']
   .map(
     (s) =>
@@ -324,6 +345,7 @@ function setupColor(id, update) {
 names.forEach((_, i) =>
   setupColor('color-' + i, (c) => {
     state.stops[i] = c;
+    state.freeHandles[i] = null;
   }),
 );
 for (const key of ['paper', 'ink'])
@@ -331,62 +353,34 @@ for (const key of ['paper', 'ink'])
     state[key] = c;
   });
 
-const plotWrap = $('plot-wrap');
-$('plot-handles').innerHTML = names
-  .map(
-    (name, i) =>
-      '<button type="button" class="plot-point" data-point="' +
-      i +
-      '" aria-label="' +
-      name +
-      ' curve point. Move with arrow keys." title="' +
-      name +
-      ' · drag or use arrow keys"></button>',
-  )
-  .join('');
-let plotDrag = null;
-plotWrap.addEventListener('pointerdown', (e) => {
-  const point = e.target.closest('[data-point]');
-  if (!point || !e.isPrimary || e.button !== 0) return;
-  const index = Number(point.dataset.point);
-  point.focus();
-  plotDrag = { id: e.pointerId, index, color: state.stops[index], x: e.clientX, y: e.clientY };
-  plotWrap.setPointerCapture(e.pointerId);
-});
-plotWrap.addEventListener('pointermove', (e) => {
-  if (!plotDrag || e.pointerId !== plotDrag.id) return;
-  const ratio = 310 / plotWrap.getBoundingClientRect().width;
-  begin();
-  state.stops[plotDrag.index] = moveHandle(
-    plotDrag.color,
-    state.space,
-    (e.clientX - plotDrag.x) * ratio,
-    (e.clientY - plotDrag.y) * ratio,
-  );
-  draw();
-});
-plotWrap.addEventListener('lostpointercapture', () => {
-  if (plotDrag) {
-    plotDrag = null;
-    commit();
-  }
-});
-plotWrap.addEventListener('keydown', (e) => {
-  const point = e.target.closest('[data-point]');
-  const direction = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }[
-    e.key
-  ];
-  if (!point || !direction) return;
-  e.preventDefault();
-  const i = Number(point.dataset.point),
-    step = e.shiftKey ? 8 : 2;
-  const stops = [...state.stops];
-  stops[i] = moveHandle(stops[i], state.space, direction[0] * step, direction[1] * step);
-  change({ stops });
+$('allow-outside').onchange = () => {
+  const allowOutside = $('allow-outside').checked;
+  change({
+    allowOutside,
+    freeHandles: allowOutside ? state.freeHandles : [null, null, null, null],
+  });
+};
+const renderCurveView = createCurveEditor({
+  getSettings: () => state,
+  edit({ index, color, handle }) {
+    begin();
+    state.stops[index] = color;
+    state.freeHandles[index] = handle;
+    draw();
+  },
+  commit,
+  cancel() {
+    if (!pending) return;
+    state = pending;
+    pending = null;
+    draw();
+  },
 });
 
 function drawPalette() {
-  const idx = palettes.findIndex((p) => p.stops.every((c, i) => c === state.stops[i]));
+  const idx = state.freeHandles.some((handle) => handle?.space === state.space)
+    ? -1
+    : palettes.findIndex((p) => p.stops.every((c, i) => c === state.stops[i]));
   const name = idx < 0 ? 'Custom curve' : palettes[idx].name;
   $('palette-name').textContent = name;
   $('space-label').textContent =
@@ -396,20 +390,13 @@ function drawPalette() {
     .map((c) => '<span style="background:' + c + '" title="' + c + '"></span>')
     .join('');
   $('swatches').innerHTML = strip;
-  const plot = curvePlot(state);
-  $('mini-plot').innerHTML = plot;
+  renderCurveView();
   if (!dialog.open) return;
   $('dialog-swatches').innerHTML = strip;
   $('preset').value = idx < 0 ? 'custom' : idx;
   for (const btn of $('spaces').children)
     btn.setAttribute('aria-pressed', String(btn.dataset.space === state.space));
-  $('plot').innerHTML = plot;
-  handleLocations(state).forEach(([x, y], i) => {
-    const btn = $('plot-handles').children[i];
-    btn.style.left = (x / 310) * 100 + '%';
-    btn.style.top = (y / 174) * 100 + '%';
-    btn.style.setProperty('--point', state.stops[i]);
-  });
+  $('allow-outside').checked = state.allowOutside;
   names.forEach((_, i) => {
     $('color-' + i).value = state.stops[i];
   });
