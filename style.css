@@ -860,3 +860,41 @@ input[type='color']::-webkit-color-swatch {
   color: var(--sub);
   margin-top: -8px;
 }
+
+.mode-switch {
+  display: inline-flex;
+  gap: 3px;
+  padding: 3px;
+  margin-top: 12px;
+  border: 1px solid var(--rule);
+  border-radius: 9px;
+  background: #edeee7;
+}
+.mode-switch button {
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 720;
+  color: var(--sub);
+}
+.mode-switch button[aria-pressed='true'] {
+  color: var(--ink);
+  background: white;
+  box-shadow: 0 1px 4px #20271d26;
+}
+.mode-switch svg {
+  width: 17px;
+  height: 17px;
+}
+#motifs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+#print[data-mode='flat'] {
+  cursor: default;
+  touch-action: auto;
+}

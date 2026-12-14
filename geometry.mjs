@@ -1,7 +1,7 @@
 export const textures = ['Arcs', 'Dot', 'Solid'];
 export const formats = { Landscape: [1600, 1200], Square: [1400, 1400], Portrait: [1200, 1600] };
 
-function randomStream(seed) {
+export function randomStream(seed) {
   let value = seed >>> 0;
   return () => {
     value = (value + 0x6d2b79f5) >>> 0;

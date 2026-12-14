@@ -6,10 +6,10 @@
     <meta name="theme-color" content="#f8f8f4" />
     <meta
       name="description"
-      content="Generate isometric cube compositions and shape their palette with Color Coordinates."
+      content="Create flat Memphis prints and isometric cube compositions with a Color Coordinates palette."
     />
-    <title>Box Matrix Patterns · Composition playground</title>
-    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <title>Memphis Patterns · Composition playground</title>
+    <link id="site-icon" rel="icon" href="./memphis.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="./style.css" />
     <script type="module" src="./app.mjs"></script>
   </head>
@@ -17,7 +17,9 @@
     <header class="mast">
       <div class="wrap mast-inner">
         <div class="brand">
-          <img src="./favicon.svg" width="37" height="37" alt="" />Box Matrix Patterns
+          <img id="studio-mark" src="./memphis.svg" width="37" height="37" alt="" /><span id="studio-name"
+            >Memphis Patterns</span
+          >
         </div>
         <div class="mast-actions">
           <button
@@ -60,7 +62,14 @@
       <div class="intro">
         <div>
           <h1>Composition playground</h1>
-          <p>Arrange a matrix of cubes, pattern their faces, and tune the colors.</p>
+          <div class="mode-switch" role="group" aria-label="Composition mode" id="modes">
+            <button type="button" data-mode="flat" aria-pressed="true">
+              <i data-icon="flat"></i>Flat composition
+            </button>
+            <button type="button" data-mode="cube" aria-pressed="false">
+              <i data-icon="cube"></i>Box Matrix
+            </button>
+          </div>
         </div>
         <button class="primary" id="generate"><i data-icon="shuffle"></i>Generate variation</button>
       </div>
@@ -100,11 +109,20 @@
               <h2>Structure</h2>
               <i data-icon="sliders"></i>
             </div>
-            <div class="ranges" id="geometry-controls"></div>
-            <fieldset class="faces">
-              <legend>Face textures</legend>
-              <div class="texture-list" id="textures"></div>
-            </fieldset>
+            <div id="flat-controls">
+              <div class="ranges" id="grid-controls"></div>
+              <fieldset class="faces">
+                <legend>Tile motifs</legend>
+                <div class="texture-list" id="motifs"></div>
+              </fieldset>
+            </div>
+            <div id="cube-controls" hidden>
+              <div class="ranges" id="geometry-controls"></div>
+              <fieldset class="faces">
+                <legend>Face textures</legend>
+                <div class="texture-list" id="textures"></div>
+              </fieldset>
+            </div>
           </section>
           <section class="card palette-card">
             <div class="card-head">

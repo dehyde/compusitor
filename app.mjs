@@ -1,9 +1,16 @@
 import { textures, formats, renderPrint } from './geometry.mjs';
+import { renderFlat, motifs } from './flat.mjs';
 import { palettes, sampleColors, curvePlot, handleLocations, moveHandle } from './palette.mjs';
 
 const $ = (id) => document.getElementById(id);
 const storageKey = 'box-matrix-playground-v1';
 const defaults = {
+  mode: 'flat',
+  flatSeed: 60518,
+  columns: 6,
+  span: 3,
+  gutter: 4,
+  motifs: [...motifs],
   seed: 81427,
   cubes: 28,
   spacing: 0,
@@ -19,6 +26,9 @@ const defaults = {
   ink: '#232521',
 };
 const ranges = {
+  columns: ['Grid columns', 3, 14, ''],
+  span: ['Maximum tile span', 1, 5, ''],
+  gutter: ['Gutter', 0, 30, '%'],
   cubes: ['Cube count', 1, 64, ''],
   spacing: ['Spacing', 0, 90, '%'],
   angle: ['Rotation', 0, 359, '°'],
@@ -29,7 +39,20 @@ const ranges = {
 const colorValid = (c) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c);
 function restore() {
   try {
-    const s = JSON.parse(localStorage.getItem(storageKey));
+    const saved = JSON.parse(localStorage.getItem(storageKey));
+    // Older saves contain the cube settings, with no flat editor fields yet.
+    const s = { ...structuredClone(defaults), ...saved };
+    if (
+      !['flat', 'cube'].includes(s.mode) ||
+      !Number.isInteger(s.flatSeed) ||
+      s.flatSeed < 0 ||
+      s.flatSeed > 4294967295 ||
+      !Array.isArray(s.motifs) ||
+      !s.motifs.length ||
+      !s.motifs.every((name) => motifs.includes(name))
+    ) {
+      return structuredClone(defaults);
+    }
     if (
       !s ||
       !Number.isInteger(s.seed) ||
@@ -62,6 +85,9 @@ function restore() {
   }
 }
 let state = restore();
+const requestedMode = new URLSearchParams(location.search).get('mode');
+if (['flat', 'cube'].includes(requestedMode)) state.mode = requestedMode;
+const seedKey = () => (state.mode === 'flat' ? 'flatSeed' : 'seed');
 let pending = null;
 const undo = [],
   redo = [];
@@ -103,6 +129,13 @@ function updateHistory() {
 }
 
 const iconPaths = {
+  flat: '<rect x="3" y="3" width="18" height="18" rx="1"/><path d="M3 13h18M13 3v10m-6 0v8"/>',
+  cube: '<path d="m12 2 9 5v10l-9 5-9-5V7Zm0 10 9-5m-9 5L3 7m9 5v10"/>',
+  Rings: '<circle cx="12" cy="12" r="7" stroke-width="4"/>',
+  Stripes: '<path d="m3 13 10-10M4 20 20 4m-8 17 9-9" stroke-width="3"/>',
+  Pills: '<rect x="2" y="7" width="20" height="10" rx="5" fill="currentColor" stroke="none"/>',
+  Crosses: '<path d="m6 6 12 12M18 6 6 18" stroke-width="4"/>',
+  Dots: '<g fill="currentColor" stroke="none"><circle cx="7" cy="7" r="2.5"/><circle cx="17" cy="7" r="2.5"/><circle cx="7" cy="17" r="2.5"/><circle cx="17" cy="17" r="2.5"/></g>',
   undo: '<path d="M8 5 3 10l5 5M4 10h9c5 0 7 3 7 7"/>',
   redo: '<path d="m16 5 5 5-5 5m4-5h-9c-5 0-7 3-7 7"/>',
   download: '<path d="M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4"/>',
@@ -163,34 +196,46 @@ function setupRanges(parent, keys) {
     $(key).addEventListener('blur', commit);
   }
 }
+setupRanges('grid-controls', ['columns', 'span', 'gutter']);
 setupRanges('geometry-controls', ['cubes', 'spacing', 'angle']);
 setupRanges('palette-ranges', ['count', 'shift', 'coverage']);
-$('textures').innerHTML = textures
-  .map(
-    (name) =>
-      '<button class="texture-btn" data-texture="' + name + '">' + icon(name) + name + '</button>',
-  )
-  .join('');
-$('textures').addEventListener('click', (e) => {
-  const name = e.target.closest('[data-texture]')?.dataset.texture;
-  if (!name) return;
-  const next = state.textures.includes(name)
-    ? state.textures.filter((x) => x !== name)
-    : [...state.textures, name];
-  if (next.length) change({ textures: next });
-  else announce('Keep at least one face texture selected.');
-});
-$('generate').onclick = () =>
+function setupChoices(key, choices, attribute, hint) {
+  const group = $(key);
+  for (const name of choices) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'texture-btn';
+    button.dataset[attribute] = name;
+    button.innerHTML = icon(name) + name;
+    button.addEventListener('click', () => {
+      const next = state[key].includes(name)
+        ? state[key].filter((value) => value !== name)
+        : [...state[key], name];
+      if (next.length) change({ [key]: next });
+      else announce(hint);
+    });
+    group.append(button);
+  }
+}
+setupChoices('motifs', motifs, 'motif', 'Keep at least one tile motif selected.');
+setupChoices('textures', textures, 'texture', 'Keep at least one face texture selected.');
+$('modes').onclick = (event) => {
+  const mode = event.target.closest('[data-mode]')?.dataset.mode;
+  if (mode && mode !== state.mode) change({ mode });
+};
+$('generate').onclick = () => {
+  const key = seedKey();
   change({
-    seed: (state.seed + 1 + (crypto.getRandomValues(new Uint32Array(1))[0] % 4294967295)) >>> 0,
+    [key]: (state[key] + 1 + (crypto.getRandomValues(new Uint32Array(1))[0] % 4294967295)) >>> 0,
   });
+};
 $('undo').onclick = () => history(undo, redo);
 $('redo').onclick = () => history(redo, undo);
 $('seed').onchange = () => {
   const raw = $('seed').value.trim();
-  if (/^\d{1,10}$/.test(raw) && Number(raw) <= 4294967295) change({ seed: Number(raw) });
+  if (/^\d{1,10}$/.test(raw) && Number(raw) <= 4294967295) change({ [seedKey()]: Number(raw) });
   else {
-    $('seed').value = state.seed;
+    $('seed').value = state[seedKey()];
     announce('Enter a seed from 0 to 4294967295.');
   }
 };
@@ -202,7 +247,7 @@ $('format').onchange = () => change({ format: $('format').value });
 let drag;
 const print = $('print');
 print.onpointerdown = (e) => {
-  if (e.button !== 0 || !e.isPrimary) return;
+  if (state.mode !== 'cube' || e.button !== 0 || !e.isPrimary) return;
   drag = { id: e.pointerId, x: e.clientX, angle: state.angle };
   print.setPointerCapture(e.pointerId);
 };
@@ -378,14 +423,36 @@ function draw() {
     input.style.setProperty('--progress', ((state[key] - min) / (max - min)) * 100 + '%');
     $(key + '-value').textContent = state[key] + suffix;
   }
+  const flat = state.mode === 'flat';
+  $('flat-controls').hidden = !flat;
+  $('cube-controls').hidden = flat;
+  const name = flat ? 'Memphis Patterns' : 'Box Matrix Patterns';
+  const mark = flat ? './memphis.svg' : './favicon.svg';
+  if ($('studio-mark').getAttribute('src') !== mark) {
+    $('studio-mark').src = mark;
+    $('site-icon').href = mark;
+  }
+  $('studio-name').textContent = name;
+  document.title = name + ' · Composition playground';
+  const url = new URL(location.href);
+  if (url.searchParams.has('mode') && url.searchParams.get('mode') !== state.mode) {
+    url.searchParams.set('mode', state.mode);
+    window.history.replaceState(null, '', url);
+  }
+  for (const btn of $('modes').children)
+    btn.setAttribute('aria-pressed', String(state.mode === btn.dataset.mode));
+  for (const btn of $('motifs').children)
+    btn.setAttribute('aria-pressed', String(state.motifs.includes(btn.dataset.motif)));
   for (const btn of $('textures').children)
     btn.setAttribute('aria-pressed', String(state.textures.includes(btn.dataset.texture)));
-  $('seed').value = state.seed;
+  $('seed').value = state[seedKey()];
   $('format').value = state.format;
   const [w, h] = formats[state.format];
   print.style.setProperty('--ratio', w / h);
-  print.innerHTML = renderPrint(state, sampleColors(state));
-  print.title = 'Drag horizontally to rotate';
+  print.dataset.mode = state.mode;
+  const render = flat ? renderFlat : renderPrint;
+  print.innerHTML = render(state, sampleColors(state));
+  print.title = flat ? '' : 'Drag horizontally to rotate';
   $('dimensions').textContent = w + ' × ' + h + ' px';
   drawPalette();
   updateHistory();
@@ -455,7 +522,7 @@ exportOptions.onclick = async (e) => {
   if (!ext) return;
   setExport(false);
   $('export').focus();
-  const name = 'box-matrix-' + state.seed + '.' + ext;
+  const name = (state.mode === 'flat' ? 'memphis-' : 'box-matrix-') + state[seedKey()] + '.' + ext;
   const blob = new Blob([print.innerHTML], { type: 'image/svg+xml;charset=utf-8' });
   try {
     download(ext === 'svg' ? blob : await png(blob, ...formats[state.format]), name);
