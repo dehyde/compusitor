@@ -578,6 +578,7 @@ dialog::backdrop {
   overscroll-behavior: contain;
   padding: 16px 20px;
   display: grid;
+  grid-auto-rows: max-content;
   gap: 14px;
 }
 .control-row,
