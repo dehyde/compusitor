@@ -370,7 +370,9 @@ export function frameSwatches({ ink, paper }, colors, surface) {
   return swatches;
 }
 
-export function renderFlat(settings, colors) {
+// The optional editor map uses the same geometry as the print, without
+// adding interactive markup to masks, previews, or exported artwork.
+export function renderFlat(settings, colors, tileMap) {
   const size = artboardSize(settings);
   const { w: width, h: height } = size;
   const { columns, span, flatSeed, gutter, ink, paper } = settings;
@@ -406,45 +408,71 @@ export function renderFlat(settings, colors) {
   const weights = settings.weights ?? originalWeights;
   const random = randomStream(flatSeed ^ 0x9e3779b9);
   const retained = [];
+  const palette = [ink, ...colors];
+  const paint = (slot) => (slot === -1 ? paper : palette[Math.min(slot, colors.length)]);
+  function drawTile({ x, y, w, h }, bounds, defaults, turn, drawGaps = false) {
+    // Eighth-cell units distinguish even the smallest scattered fragments.
+    const id = [flatSeed, columns, grid.rows, x * 8, y * 8, w * 8, h * 8].join(':');
+    const edit = settings.tileEdits?.[id];
+    const tile = { ...defaults, ...edit };
+    const { motif, solid, level } = tile;
+    const background = paint(tile.background);
+    const foreground = paint(tile.foreground);
+    const { left, top, width, height } = bounds;
+    if (tileMap) tileMap.push({ id, ...bounds, ...tile, edited: !!edit });
+    if (solid)
+      return `<rect x="${left}" y="${top}" width="${width}" height="${height}" fill="${background}"/>`;
+    // Fragments can also hold a whole motif, scaled to their square.
+    const tileW = w < 1 ? cell : w * cell - gap;
+    const tileH = h < 1 ? cell : h * cell - gap;
+    const mark = drawMotif(
+      motif === 'Round waves' ? waveName : motif,
+      tileW,
+      tileH,
+      foreground,
+      turn,
+      level,
+      drawGaps,
+    );
+    return `<svg x="${left}" y="${top}" width="${width}" height="${height}" viewBox="0 0 ${tileW} ${tileH}" overflow="hidden"><rect width="100%" height="100%" fill="${background}"/><g fill="${foreground}">${mark}</g></svg>`;
+  }
+
   const art = tiles.map((tile) => {
+    // Consume the same six draws even for a solid or fully customized tile.
     const motif = settings.motifs[Math.floor(random() * settings.motifs.length)];
-    const accent = colors[Math.floor(random() * colors.length)];
+    const sample = Math.floor(random() * colors.length);
+    const accent = colors[sample];
     const tint = random() * 100 < settings.coverage;
     const light =
-      tint && accent && !((floating || settings.product) && accent === ink) ? accent : paper;
-    // Frame color only paints the space around tiles. It cannot change a
-    // tile's palette, orientation, or which side of its pattern is ink.
+      tint && accent && !((floating || settings.product) && accent === ink) ? sample + 1 : -1;
     const reverse = random() < 0.4;
-    // Painting paper over ink at the clip boundary leaves a hairline when
-    // rasterized. For edge-to-edge bands paint the inverse geometry directly.
+    // Keep the original phase and swatches when only the motif changes.
     const drawGaps = reverse && ['Stripes', 'Diagonals', 'Spread arcs'].includes(motif);
-    const [background, foreground] = reverse && !drawGaps ? [ink, light] : [light, ink];
+    const [background, foreground] = reverse && !drawGaps ? [0, light] : [light, 0];
     const turn = Math.floor(random() * 4);
     const level = weights[Math.floor(random() * weights.length)];
     const fixedMark = !settings.weights && (motif === 'Rings' || motif === 'Crosses');
-    const drawPiece = ({ x, y, w, h }) => {
-      const tileW = w * cell - gap;
-      const tileH = h * cell - gap;
-      const mark = drawMotif(
-        motif === 'Round waves' ? waveName : motif,
-        tileW,
-        tileH,
-        foreground,
+    const defaults = { motif, level: fixedMark ? 3 : level, foreground, background, solid: false };
+    const drawPiece = (piece) =>
+      drawTile(
+        piece,
+        {
+          left: grid.x + piece.x * grid.pitch + half,
+          top: grid.y + piece.y * grid.pitch + half,
+          width: (piece.w * cell - gap) * scale,
+          height: (piece.h * cell - gap) * scale,
+        },
+        defaults,
         turn,
-        fixedMark ? 3 : level,
         drawGaps,
       );
-      const left = grid.x + x * grid.pitch + half;
-      const top = grid.y + y * grid.pitch + half;
-      return `<svg x="${left}" y="${top}" width="${tileW * scale}" height="${tileH * scale}" viewBox="0 0 ${tileW} ${tileH}" overflow="hidden"><rect width="100%" height="100%" fill="${background}"/><g fill="${foreground}">${mark}</g></svg>`;
-    };
     if (!outline) return drawPiece(tile);
     const pieces = survivingTiles(tile, columns, outline.cells);
     retained.push(...pieces);
     return pieces.map(drawPiece).join('');
   });
   const composition = floating
-    ? floatingArt(settings, grid, retained, outline, art, frameColor, colors)
+    ? floatingArt(settings, grid, retained, outline, art, frameColor, colors, drawTile)
     : frame + art.join('');
   // The art stays in trim coordinates. Only the backing extends into bleed.
   // Place it outside the disc clip but inside the product knockout mask.
@@ -486,7 +514,7 @@ export function renderFlat(settings, colors) {
 
 // Clip only the clean disc. A tiled outline is built from complete motifs,
 // and its frame follows the retained tiles rather than their bounding box.
-function floatingArt(settings, grid, tiles, outline, art, frameColor, accents) {
+function floatingArt(settings, grid, tiles, outline, art, frameColor, accents, drawTile) {
   const { left, top, side, pitch } = grid;
   const gap = (pitch * settings.gutter) / 100;
   const half = gap / 2;
@@ -516,18 +544,22 @@ function floatingArt(settings, grid, tiles, outline, art, frameColor, accents) {
   const chips = outline.chips
     .map(({ x, y, w }) => {
       const random = randomStream(settings.flatSeed ^ Math.imul(1 + 8 * x + 1024 * y, 0x5bd1e995));
-      const accent = accents[Math.floor(random() * accents.length)];
-      const color =
-        random() * 100 < settings.coverage && accent && accent !== settings.paper
-          ? accent
-          : settings.ink;
+      const sample = Math.floor(random() * accents.length);
+      const accent = accents[sample];
+      const background =
+        random() * 100 < settings.coverage && accent && accent !== settings.paper ? sample + 1 : 0;
       // Each fragment owns a half-cell slot. Even the smallest fragments
       // leave room for a full gutter on a shared boundary.
       const size = (pitch - 2 * gap) * w;
       const left = grid.x + (x + w / 2) * pitch - size / 2;
       const top = grid.y + (y + w / 2) * pitch - size / 2;
       surround(left, top, size, size);
-      return rect(left, top, size, size, color);
+      return drawTile(
+        { x, y, w, h: w },
+        { left, top, width: size, height: size },
+        { solid: true, background, foreground: background ? 0 : -1, motif: 'Dots', level: 3 },
+        0,
+      );
     })
     .join('');
   return frames.join('') + content + chips;

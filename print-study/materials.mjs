@@ -20,6 +20,7 @@ export function example(index = 0) {
   return {
     ...shapeDefaults,
     flatSeed: 60529,
+    tileEdits: {},
     format: 'Square',
     columns: 6,
     span: 3,

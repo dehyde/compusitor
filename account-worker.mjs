@@ -1,8 +1,8 @@
 import { fourthwallRequest } from './fourthwall-worker.mjs';
 import { readSnapshot } from './compositions.mjs';
 
-// One account entry can include all 13 surfaces of a calendar.
-const projectLimit = 96 * 1024;
+// Allow per-tile styling on dense grids and multi-surface projects.
+const projectLimit = 512 * 1024;
 const route = '/api/compositions';
 const validId = /^\d{13}-[a-f0-9-]{36}$/;
 const json = (body, status = 200) =>

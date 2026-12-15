@@ -34,6 +34,7 @@ const fields = [
   'placement',
   'edgeStyle',
   'motifs',
+  'tileEdits',
   'weights',
   'roundWaveStyle',
   'fillMode',
@@ -70,6 +71,7 @@ export function snapshot(state) {
   if (values.paletteSeed === undefined) values.paletteSeed = null;
   if (values.customSize === undefined) values.customSize = false;
   if (values.product === undefined) values.product = null;
+  if (values.tileEdits === undefined) values.tileEdits = {};
   if (values.pins === undefined) values.pins = defaultPins;
   // Legacy gallery entries and editable SVGs used a single frame checkbox.
   if (values.fillMode === undefined) {
@@ -204,6 +206,31 @@ export function selectProduct(state, product) {
   return { ...selected, otherAreas };
 }
 
+// An edit can refer only to palette slots and supported single choices.
+// Keep a temporarily missing sample index when the color count is reduced.
+function validTileEdits(edits) {
+  if (!edits || typeof edits !== 'object' || Array.isArray(edits)) return false;
+  const entries = Object.entries(edits);
+  return (
+    entries.length <= maxColumns * maxColumns * maxAspectRatio &&
+    entries.every(
+      ([key, edit]) =>
+        /^\d{1,10}(?::\d{1,4}){6}$/.test(key) &&
+        edit &&
+        typeof edit === 'object' &&
+        !Array.isArray(edit) &&
+        Object.entries(edit).every(([field, value]) => {
+          if (field === 'solid') return typeof value === 'boolean';
+          if (field === 'motif') return motifs.includes(value);
+          if (field === 'level') return weightLevels.includes(value);
+          if (field === 'foreground' || field === 'background')
+            return inRange(value, -1, flatRanges.count[2]);
+          return false;
+        }),
+    )
+  );
+}
+
 function readArea(data) {
   const s = snapshot(data);
   // Preserve each previous wave construction in gallery entries and SVGs.
@@ -237,6 +264,7 @@ function readArea(data) {
     typeof s.format === 'string' &&
     Object.hasOwn(formats, s.format) &&
     validArtboard(s) &&
+    validTileEdits(s.tileEdits) &&
     Array.isArray(s.motifs) &&
     s.motifs.length > 0 &&
     s.motifs.length <= motifs.length &&

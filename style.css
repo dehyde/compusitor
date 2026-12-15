@@ -891,30 +891,30 @@ input[type='color']::-webkit-color-swatch {
   width: 17px;
   height: 17px;
 }
-#weights {
+:is(#weights, #tile-weights) {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 4px;
 }
-#weights .texture-btn {
+:is(#weights, #tile-weights) .texture-btn {
   flex-direction: column;
   font-size: 11px;
   padding: 5px 0;
   min-height: 44px;
   gap: 4px;
 }
-#weights .texture-btn::before {
+:is(#weights, #tile-weights) .texture-btn::before {
   content: '';
   height: 10px;
   width: min(30px, 70%);
   background: linear-gradient(currentColor, currentColor) center / 100% var(--weight) no-repeat;
 }
-#motifs {
+:is(#motifs, #tile-motifs) {
   display: grid;
   grid-template-columns: repeat(24, minmax(0, 1fr));
   container-type: inline-size;
 }
-#motifs .texture-btn {
+:is(#motifs, #tile-motifs) .texture-btn {
   grid-column: span 8;
   display: grid;
   grid-template-rows: 18px 1fr;
@@ -924,38 +924,38 @@ input[type='color']::-webkit-color-swatch {
   padding: 5px 1px;
   white-space: nowrap;
 }
-#motifs
+:is(#motifs, #tile-motifs)
   :is([data-motif='Crosses'], [data-motif='Dots'], [data-motif='Checker'], [data-motif='Grid']) {
   grid-column: span 6;
 }
-#motifs [data-motif='Waves'] {
+:is(#motifs, #tile-motifs) [data-motif='Waves'] {
   grid-column: span 4;
 }
-#motifs [data-motif='Round waves'] {
+:is(#motifs, #tile-motifs) [data-motif='Round waves'] {
   grid-column: span 7;
 }
-#motifs [data-motif='1:1 waves'] {
+:is(#motifs, #tile-motifs) [data-motif='1:1 waves'] {
   grid-column: span 5;
 }
 @container (max-width:310px) {
-  #motifs :is([data-motif$='waves'], [data-motif='Waves']) {
+  :is(#motifs, #tile-motifs) :is([data-motif$='waves'], [data-motif='Waves']) {
     font-size: 11px;
   }
 }
 @container (max-width:270px) {
-  #motifs :is([data-motif$='waves'], [data-motif='Waves']) {
+  :is(#motifs, #tile-motifs) :is([data-motif$='waves'], [data-motif='Waves']) {
     grid-column: span 6;
     white-space: normal;
     line-height: 1.12;
   }
 }
-#motifs svg {
+:is(#motifs, #tile-motifs) svg {
   flex: none;
   width: 18px;
   height: 18px;
 }
 @container (max-width: 255px) {
-  #motifs .texture-btn {
+  :is(#motifs, #tile-motifs) .texture-btn {
     font-size: 11px;
   }
 }
@@ -1064,7 +1064,7 @@ input[type='color']::-webkit-color-swatch {
   flex-wrap: wrap;
   margin: 2px 0;
 }
-#frame-colors button {
+:is(#frame-colors, #tile-background, #tile-foreground) button {
   flex: 1 0 14px;
   height: 32px;
   padding: 0;
@@ -1072,7 +1072,7 @@ input[type='color']::-webkit-color-swatch {
   background: var(--chip);
   box-shadow: inset 0 0 0 1px #1a251a25;
 }
-#frame-colors button[aria-pressed='true'] {
+:is(#frame-colors, #tile-background, #tile-foreground) button[aria-pressed='true'] {
   box-shadow:
     inset 0 0 0 2px #293126,
     inset 0 0 0 4px white;
@@ -2207,7 +2207,7 @@ input[type='color']::-webkit-color-swatch {
   #frame-colors:not([hidden]) {
     margin-bottom: 0;
   }
-  #frame-colors button {
+  :is(#frame-colors, #tile-background, #tile-foreground) button {
     height: 25px;
     flex-basis: 14px;
   }
@@ -4436,4 +4436,125 @@ input[type='color']::-webkit-color-swatch {
 }
 #transfer .transfer-buttons .plain-btn {
   color: var(--ink);
+}
+
+/* Only the artwork SVG is printed. These hit regions stay in the editor. */
+#tile-map {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+#tile-map [data-tile] {
+  pointer-events: fill;
+  fill: transparent;
+  cursor: pointer;
+  vector-effect: non-scaling-stroke;
+}
+#print.movable #tile-map [data-tile] {
+  cursor: grab;
+}
+#print.dragging #tile-map [data-tile] {
+  cursor: grabbing;
+}
+@media (hover: hover) {
+  #print:not(.dragging) #tile-map [data-tile]:hover {
+    stroke: #fff;
+    stroke-width: 2;
+    filter: drop-shadow(0 0 1px #13190f);
+  }
+}
+#print #tile-map [data-tile][aria-pressed='true'],
+#print:not(.dragging) #tile-map [data-tile][aria-pressed='true']:hover {
+  stroke: #7251c5;
+  stroke-width: 3;
+  filter: drop-shadow(0 1px white) drop-shadow(0 -1px white) drop-shadow(1px 0 white)
+    drop-shadow(-1px 0 white);
+}
+#print:focus-visible {
+  outline: 2px solid #596f45;
+  outline-offset: 3px;
+}
+body.tile-editing :is(#structure-heading, #flat-controls, #color-panel) {
+  display: none;
+}
+#tile-controls .card-head {
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+#tile-done {
+  padding: 7px 15px;
+  background: #e6efcf;
+  border-color: #c1cdb0;
+}
+#tile-fill {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+#tile-fill button {
+  min-height: 37px;
+  font-size: 13px;
+}
+.tile-paints {
+  margin: 13px 0 16px;
+}
+#tile-foreground-row {
+  margin-top: 11px;
+}
+#tile-background,
+#tile-foreground {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 6px;
+}
+#tile-background button,
+#tile-foreground button {
+  height: 36px;
+  flex-basis: 25px;
+}
+#tile-swap {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 0 4px 7px;
+  font-size: 12px;
+  color: #425733;
+}
+#tile-swap svg {
+  width: 15px;
+  height: 15px;
+}
+#tile-reset {
+  width: 100%;
+  margin-top: 16px;
+  justify-content: center;
+}
+#tile-controls .texture-btn[aria-pressed='true'] {
+  background: #e6efcf;
+  border-color: #9eaf88;
+  color: #26331c;
+  font-weight: 750;
+}
+#tile-controls .faces {
+  margin-top: 15px;
+  padding-top: 14px;
+}
+#tile-controls .faces legend {
+  margin-bottom: 10px;
+}
+#tile-weights .texture-btn {
+  min-height: 46px;
+}
+#tile-motifs .texture-btn {
+  min-height: 52px;
+}
+@media (max-width: 720px), (max-height: 500px) and (pointer: coarse) {
+  #tile-controls .card-head {
+    position: sticky;
+    top: -14px;
+    background: white;
+    z-index: 1;
+    padding: 8px 0;
+    margin-top: -8px;
+    margin-bottom: 3px;
+  }
 }

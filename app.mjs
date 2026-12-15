@@ -32,6 +32,7 @@ import {
 } from './compositions.mjs';
 import { createSavePanel, exportArtwork } from './save-panel.mjs';
 import { createCurveEditor } from './curve-editor.mjs';
+import { createTileEditor } from './tile-editor.mjs';
 
 const $ = (id) => document.getElementById(id);
 const defaults = {
@@ -46,6 +47,7 @@ const defaults = {
   fillMode: 'none',
   frameIndex: 0,
   motifs: [...motifs],
+  tileEdits: {},
   weights: [...weightLevels],
   roundWaveStyle: 'symmetric',
   seed: 81427,
@@ -420,11 +422,17 @@ function drawFrame({ colors, base, surface }) {
   }
 }
 
-let drag;
+let drag, tilePress;
 const print = $('print');
 print.onpointerdown = (e) => {
   if (e.button !== 0 || !e.isPrimary) return;
   if (state.mode === 'flat') {
+    tilePress = {
+      id: e.pointerId,
+      x: e.clientX,
+      y: e.clientY,
+      tile: e.target.closest('[data-tile]')?.dataset.tile,
+    };
     if (!isFloating(state)) return;
     const size = artboardSize(state);
     const box = print.getBoundingClientRect();
@@ -443,7 +451,7 @@ print.onpointermove = (e) => {
   if (drag.size) {
     const dx = e.clientX - drag.x,
       dy = e.clientY - drag.y;
-    if (!pending && Math.hypot(dx, dy) < 2) return;
+    if (!pending && Math.hypot(dx, dy) < (e.pointerType === 'touch' ? 7 : 3)) return;
     begin();
     state.placement = moveShape(drag.settings, drag.size, dx * drag.scale, dy * drag.scale);
   } else {
@@ -452,10 +460,12 @@ print.onpointermove = (e) => {
     begin();
     state.angle = (((drag.angle + delta) % 360) + 360) % 360;
   }
+  tilePress = null;
   print.classList.add('dragging');
   draw();
 };
-function endDrag() {
+function endDrag(event) {
+  if (event.type === 'pointercancel') tilePress = null;
   if (drag) {
     drag = null;
     print.classList.remove('dragging');
@@ -465,7 +475,20 @@ function endDrag() {
 print.onlostpointercapture = endDrag;
 print.onpointerup = endDrag;
 print.onpointercancel = endDrag;
+print.onclick = (e) => {
+  // Wait for the tap to finish before resizing the canvas for the mobile
+  // sheet. Pointer capture during placement can retarget clicks to #print.
+  const tap = tilePress;
+  tilePress = null;
+  if (state.mode !== 'flat') return;
+  if (e.detail === 0) tileEditor.select(e.target.closest('[data-tile]')?.dataset.tile);
+  else if (tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 8) tileEditor.select(tap.tile);
+};
 print.onkeydown = (e) => {
+  if (state.mode === 'flat' && !drag && tileEditor.keydown(e)) {
+    e.preventDefault();
+    return;
+  }
   if (state.mode !== 'flat' || !isFloating(state) || drag) return;
   const direction = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[
     e.key
@@ -478,7 +501,25 @@ print.onkeydown = (e) => {
 };
 
 const mobileLayout = matchMedia('(max-width: 720px), (max-height: 500px) and (pointer: coarse)');
+const tileEditor = createTileEditor({
+  print,
+  getState: () => state,
+  change,
+  mobileLayout,
+  beforeSelect() {
+    productPanel.close();
+    sizePanel.close();
+    savePanel.close();
+    closeColors();
+    commit();
+  },
+});
+$('stage').addEventListener('click', (event) => {
+  if (event.target === $('stage')) tileEditor.close();
+});
+$('preview-toggle').addEventListener('click', tileEditor.close);
 function closeStructure() {
+  tileEditor.close();
   document.body.classList.remove('structure-open');
   $('mobile-structure').setAttribute('aria-expanded', 'false');
 }
@@ -530,6 +571,7 @@ const savePanel = createSavePanel({
 });
 
 $('mobile-structure').onclick = () => {
+  tileEditor.close();
   if (document.body.classList.contains('structure-open')) {
     closeStructure();
     return;
@@ -817,9 +859,10 @@ function draw() {
     flat && !output.surface && !details(state.product)?.interior,
   );
   print.classList.toggle('movable', movable);
-  print.tabIndex = movable ? 0 : -1;
+  print.tabIndex = flat ? 0 : -1;
   const { colors, base } = output;
-  print.innerHTML = render({ ...state, ...base }, colors);
+  const tiles = [];
+  print.innerHTML = render({ ...state, ...base }, colors, tiles);
   if (flat) {
     drawFrame(output);
     const metadata = document.createElementNS('http://www.w3.org/2000/svg', 'metadata');
@@ -828,11 +871,12 @@ function draw() {
     print.firstElementChild.prepend(metadata);
   }
   sizePanel.render();
+  tileEditor.render(tiles, output);
   savePanel.update();
   print.title = movable
-    ? 'Drag to position, or use the arrow keys. Hold Shift for larger steps.'
+    ? 'Select a tile to edit. Drag the composition to move it.'
     : flat
-      ? ''
+      ? 'Select a tile to edit. Use Enter and the arrow keys to browse tiles.'
       : 'Drag horizontally to rotate';
   drawPalette(output);
   renderPins();

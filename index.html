@@ -252,7 +252,7 @@
         </section>
         <aside class="controls" aria-label="Composition controls" tabindex="0">
           <section class="card" id="structure-panel">
-            <div class="card-head">
+            <div class="card-head" id="structure-heading">
               <h2>Structure</h2>
               <button
                 class="icon-btn mobile-close"
@@ -261,6 +261,46 @@
                 data-icon="close"
               ></button>
               <i class="desktop-sliders" data-icon="sliders"></i>
+            </div>
+            <div id="tile-controls" hidden>
+              <div class="card-head">
+                <h2>Selected tile</h2>
+                <button class="plain-btn" id="tile-done">Done</button>
+              </div>
+              <div class="shape-options" id="tile-fill" role="group" aria-label="Tile style">
+                <button value="pattern">Pattern</button>
+                <button value="solid">Solid</button>
+              </div>
+              <div class="tile-paints">
+                <div class="range-label">
+                  <span id="tile-background-label">Background</span>
+                  <button id="tile-swap" title="Swap foreground and background">
+                    <i data-icon="swap"></i>Swap
+                  </button>
+                </div>
+                <div
+                  id="tile-background"
+                  role="group"
+                  aria-labelledby="tile-background-label"
+                ></div>
+                <div id="tile-foreground-row">
+                  <div class="range-label" id="tile-foreground-label">Foreground</div>
+                  <div
+                    id="tile-foreground"
+                    role="group"
+                    aria-labelledby="tile-foreground-label"
+                  ></div>
+                </div>
+              </div>
+              <fieldset class="faces" id="tile-weight-group">
+                <legend>Stroke weight</legend>
+                <div class="texture-list" id="tile-weights"></div>
+              </fieldset>
+              <fieldset class="faces" id="tile-motif-group">
+                <legend>Motif</legend>
+                <div class="texture-list" id="tile-motifs"></div>
+              </fieldset>
+              <button class="plain-btn" id="tile-reset"><i data-icon="undo"></i>Reset tile</button>
             </div>
             <div id="flat-controls">
               <div id="composition-controls">

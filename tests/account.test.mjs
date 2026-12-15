@@ -4,6 +4,8 @@ import { libraryRequest } from '../account-worker.mjs';
 import { selectProduct } from '../compositions.mjs';
 import { products, selectionFor } from '../products.mjs';
 import { example } from '../print-study/materials.mjs';
+import { renderFlat } from '../flat.mjs';
+import { outputPalette } from '../palette.mjs';
 
 function store() {
   const files = new Map();
@@ -108,6 +110,32 @@ test('a 13-area project reopens in the same account with every area intact', asy
     area.pins = Array.from({ length: 42 }, (_, index) => 'motifs:option' + index);
   }
   assert.ok(JSON.stringify(settings).length > 16384);
+  const response = await client(bucket, 'alice')('POST', '', { name: 'Calendar', settings });
+  assert.equal(response.status, 201);
+  const library = await (await client(bucket, 'alice')()).json();
+  assert.deepEqual(library.entries[0].settings, settings);
+});
+
+test('an account save can keep independent edits on hundreds of calendar tiles', async () => {
+  const bucket = store();
+  const item = products.get('pro_kETxMZCkQXyYsLwxFU4GYg');
+  const settings = selectProduct(
+    { ...example(), columns: 14, span: 1, motifs: ['Rings'] },
+    selectionFor(item),
+  );
+  for (const [i, area] of [settings, ...settings.otherAreas].entries()) {
+    const tiles = [];
+    const { base, colors } = outputPalette(area);
+    renderFlat({ ...area, ...base }, colors, tiles);
+    for (const tile of tiles)
+      area.tileEdits[tile.id] = {
+        motif: 'Stripes',
+        level: (i % 5) + 1,
+        foreground: 0,
+        background: 1,
+      };
+  }
+  assert.ok(JSON.stringify(settings).length > 96 * 1024);
   const response = await client(bucket, 'alice')('POST', '', { name: 'Calendar', settings });
   assert.equal(response.status, 201);
   const library = await (await client(bucket, 'alice')()).json();

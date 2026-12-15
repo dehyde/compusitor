@@ -36,6 +36,7 @@ for (const name of [
   'size-panel.mjs',
   'compositions.mjs',
   'flat.mjs',
+  'tile-editor.mjs',
   'silhouette.mjs',
   'geometry.mjs',
   'curve-editor.mjs',

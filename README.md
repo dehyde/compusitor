@@ -8,6 +8,10 @@ From the repository root, run `python3 -m http.server 3000` and visit [localhost
 
 ## Make a composition
 
+Click or tap a tile to edit it. The inspector shows its background and foreground from the current print palette, a single motif and one stroke weight when the motif uses it. **Swap** reverses the two colors. **Solid** fills the tile with one palette color. Choose **Pattern** to bring the motif back. **Reset tile** removes that tile’s edits. Choose **Done** or press Escape to return to the composition controls.
+
+Tile colors follow their palette positions when the curve changes. On products, choosing the surface color leaves that part unprinted. Tile edits belong to one print area and follow the same tile when the gutter, bleed or placement changes. A new seed, different grid dimensions or changed tile bounds give you new tiles. Undo restores a previous layout and its edits. On floating shapes, drag to move the whole shape and tap to edit an individual tile.
+
 Under **Structure → Composition**, choose **Full grid**, **Square** or **Circle**. Full grid centers the largest complete grid that fits. **Extra outer padding** leaves more space around it. Earlier designs with **Fill to the edge** enabled now fit without clipping. Square and Circle leave transparent space around the artwork unless you choose **Background**. The checkerboard is a preview guide. On a colored product you see the surface instead.
 
 **Center** starts at 72% of the shorter print dimension. **Top left** and **Top right** place a 28% logo as viewed on the canvas. For the wearer’s left chest on a front print, use **Top right**. Drag the artwork for a custom position, or use the arrow keys and hold Shift for larger steps. Pin **Placement** to keep it through variations. The placement, size and edge treatment are saved per print area.
