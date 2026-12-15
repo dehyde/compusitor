@@ -22,7 +22,7 @@ function request(action, body, cookie = '', user = 'alice', host = origin) {
     },
   });
 }
-async function login() {
+async function login(domain = 'example.fourthwall.com') {
   const credentials = JSON.stringify({ username: 'sample', password });
   const res = await fourthwallRequest(
     request('connect', credentials),
@@ -33,7 +33,7 @@ async function login() {
       assert.equal(options.headers.Authorization, 'Basic ' + encodedCredentials);
       return Response.json({
         id: 'shp_1',
-        domain: 'example.fourthwall.com',
+        domain,
         publicDomain: 'custom.test',
       });
     },
@@ -204,6 +204,68 @@ test('create uses the returned customization for the designer and keeps the cap 
 });
 
 const duffle = selectionFor(products.get('pro_4cb50ea9e50d4f83be'), { area: 'label_inside' });
+
+test('existing sessions use the verified dashboard path for creation, preview and manual placement', async () => {
+  const cookie = await login('example-shop.fourthwall.com');
+  const config = {
+    ...env,
+    FOURTHWALL_DASHBOARD_SLUGS: JSON.stringify({ 'example-shop': 'studio' }),
+  };
+  const sweatshirt = selectionFor(products.get('pro_mMtT1jHuQ5SX37VNiAhzBg'), {
+    color: 'Butter',
+    area: 'embroidery_wrist_left',
+  });
+  const calls = [];
+  const send = async (action, selection, entries = []) => {
+    const res = await fourthwallRequest(
+      request(action, files(selection, entries), cookie),
+      config,
+      api(calls),
+    );
+    assert.equal(res.status, 201);
+    return (await res.json()).editor;
+  };
+  for (const action of ['create', 'preview']) {
+    assert.equal(
+      await send(action, sweatshirt, [[sweatshirt.area, png(600, 900)]]),
+      'https://admin.fourthwall.com/store/studio/admin/v3/designer/cud_example?recommendProductionMethod=false&selectedColors=Butter',
+    );
+  }
+  assert.match(
+    await send('designer', duffle),
+    /\/store\/studio\/admin\/embedded\/designer\/cud_example\/design\?/,
+  );
+  assert.match(
+    await send('designer', sweatshirt),
+    /\/store\/studio\/admin\/v3\/designer\/create-customization\//,
+  );
+  assert.equal(calls.filter((c) => c === 'products').length, 1);
+  const status = await fourthwallRequest(request('', undefined, cookie), config);
+  assert.equal((await status.json()).store, 'example-shop');
+});
+
+test('other stores keep their exact domain even when it ends in -shop, and bad aliases cannot redirect', async () => {
+  const cookie = await login('other-shop.fourthwall.com');
+  const hat = selectionFor(products.get('pro_6f0c60d31d964328bf'));
+  for (const mapping of [
+    undefined,
+    '{',
+    'null',
+    '{"example-shop":"studio"}',
+    '{"other-shop":"../elsewhere"}',
+    '{"other-shop":"https://example.test"}',
+  ]) {
+    const response = await fourthwallRequest(
+      request('designer', files(hat, []), cookie),
+      { ...env, FOURTHWALL_DASHBOARD_SLUGS: mapping },
+      api([]),
+    );
+    assert.match(
+      (await response.json()).editor,
+      /^https:\/\/admin\.fourthwall\.com\/store\/other-shop\/admin\//,
+    );
+  }
+});
 
 test('Travel Mug opens the embedded designer for its size and color, with or without an upload', async () => {
   const mug = selectionFor(products.get('pro_6VB0qAOWR42Kwu5TnYEZuw'), { size: '40 oz' });

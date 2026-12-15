@@ -88,6 +88,21 @@ async function readFiles(request, action) {
   return { selection, files };
 }
 
+// Fourthwall's shop API identifies the storefront. The dashboard can use a
+// different slug. Resolve verified exceptions when opening the designer so
+// existing encrypted sessions work without changing the shop used for uploads.
+function dashboardSlug(domain, overrides) {
+  const store = storeSlug(domain);
+  if (!store || !overrides) return store;
+  try {
+    const map = JSON.parse(overrides);
+    const alias = map && Object.hasOwn(map, store) ? map[store] : undefined;
+    return typeof alias === 'string' && /^[a-z0-9-]+$/i.test(alias) ? alias : store;
+  } catch {
+    return store;
+  }
+}
+
 function designerLink(store, path, color) {
   const link = new URL('https://admin.fourthwall.com/store/' + store + '/admin/' + path);
   link.searchParams.set('recommendProductionMethod', 'false');
@@ -209,7 +224,7 @@ export async function fourthwallRequest(request, env, send = fetch) {
       uploaded++;
       if (!mediaOnly) regions.push({ region, imageId: image.id, placementStrategy: 'FULL_REGION' });
     }
-    const store = storeSlug(session.store);
+    const store = dashboardSlug(session.store, env.FOURTHWALL_DASHBOARD_SLUGS);
     if (mediaOnly) {
       // The embedded designer handles placement itself. Request a blank sketch
       // without regions, never a rendered offer. A rejected sketch must not
