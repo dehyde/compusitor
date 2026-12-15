@@ -1,3 +1,4 @@
+import { validArtboard } from './artboard.mjs';
 import { targets } from './print-colors.mjs';
 import { formats } from './geometry.mjs';
 import { motifs, weightLevels } from './flat.mjs';
@@ -15,6 +16,9 @@ const libraryKey = 'compusitor-gallery-v1';
 const fields = [
   'flatSeed',
   'format',
+  'trim',
+  'bleedMm',
+  'edgeToEdge',
   'motifs',
   'weights',
   'roundWaveStyle',
@@ -49,6 +53,9 @@ export function isFreeHandle(point, i) {
 export function snapshot(state) {
   const values = Object.fromEntries(fields.map((key) => [key, state[key]]));
   if (values.colorTarget === undefined) values.colorTarget = 'screen';
+  if (values.trim === undefined) values.trim = null;
+  if (values.bleedMm === undefined) values.bleedMm = 0;
+  if (values.edgeToEdge === undefined) values.edgeToEdge = false;
   return structuredClone(values);
 }
 
@@ -63,6 +70,7 @@ export function readSnapshot(data) {
     inRange(s.flatSeed, 0, 4294967295) &&
     typeof s.format === 'string' &&
     Object.hasOwn(formats, s.format) &&
+    validArtboard(s) &&
     Array.isArray(s.motifs) &&
     s.motifs.length > 0 &&
     s.motifs.length <= motifs.length &&
@@ -92,6 +100,10 @@ export function readSnapshot(data) {
     s.freeHandles.length === 4 &&
     s.freeHandles.every((point, i) => point === null || isFreeHandle(point, i));
   if (!valid) throw new Error('Invalid composition');
+  if (s.trim) {
+    const { width, height, ppi } = s.trim;
+    s.trim = { width, height, ppi };
+  }
   s.freeHandles = s.freeHandles.map(
     (point) => point && { space: point.space, position: point.position },
   );

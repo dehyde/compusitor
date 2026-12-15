@@ -1,3 +1,4 @@
+import { artboardSize, posterSizes } from '../artboard.mjs';
 import { motifs, renderFlat } from '../flat.mjs';
 import { palettes, outputPalette } from '../palette.mjs';
 
@@ -41,7 +42,7 @@ export function example(index = 0) {
 const pigment = /((?:fill|stroke)=")(#[0-9a-f]{6})"/gi;
 export function artwork(settings) {
   const { colors, base } = outputPalette(settings);
-  const svg = renderFlat({ ...settings, ...base }, colors);
+  const svg = renderFlat({ ...settings, ...base, bleedMm: 0 }, colors);
   const used = new Set(Array.from(svg.matchAll(pigment), (m) => m[2].toUpperCase()));
   // The actual paints, not curve handles, unused samples or anti-aliased pixels.
   const order = [base.ink, ...colors, base.paper].map((c) => c.toUpperCase());
@@ -61,7 +62,11 @@ export function recolor(svg, mapping) {
 export function printSize(product, format) {
   if (product === 'shirt') return { width: 1800, height: 2400, dpi: 150 };
   if (product === 'poster') {
-    const [w, h] = { Square: [10, 10], Portrait: [12, 16], Landscape: [16, 12] }[format];
-    return { width: w * 300, height: h * 300, dpi: 300 };
+    const { w, h } = artboardSize(typeof format === 'string' ? { format } : format);
+    // Use a matching proof sheet where possible. Keep the art proportional
+    // on a standard sheet when the custom ratio has no poster equivalent.
+    const ratio = Math.min(w, h) / Math.max(w, h);
+    const [short, long] = posterSizes.find(([x, y]) => x / y === ratio) ?? [12, 16];
+    return { width: (w > h ? long : short) * 300, height: (w > h ? short : long) * 300, dpi: 300 };
   }
 }

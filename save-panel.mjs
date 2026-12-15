@@ -1,4 +1,5 @@
-import { formats } from './geometry.mjs';
+import { artboardSize } from './artboard.mjs';
+import { tagPNG } from './png.mjs';
 import { renderFlat } from './flat.mjs';
 import { outputPalette } from './palette.mjs';
 import {
@@ -23,7 +24,8 @@ function download(blob, name) {
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
-async function png(blob, width, height) {
+async function png(blob, state) {
+  const { width, height, ppi } = artboardSize(state);
   const url = URL.createObjectURL(blob);
   try {
     const img = new Image();
@@ -33,12 +35,14 @@ async function png(blob, width, height) {
     canvas.width = width;
     canvas.height = height;
     canvas.getContext('2d').drawImage(img, 0, 0);
-    return await new Promise((resolve, reject) =>
+    const file = await new Promise((resolve, reject) =>
       canvas.toBlob(
         (b) => (b ? resolve(b) : reject(new Error('PNG encoding failed'))),
         'image/png',
       ),
     );
+    canvas.width = canvas.height = 0;
+    return state.mode === 'flat' ? tagPNG(file, ppi) : file;
   } finally {
     URL.revokeObjectURL(url);
   }
@@ -47,7 +51,7 @@ async function png(blob, width, height) {
 export async function exportArtwork(state, ext) {
   const stem = state.mode === 'flat' ? 'memphis-' + state.flatSeed : 'box-matrix-' + state.seed;
   const svg = svgBlob();
-  download(ext === 'svg' ? svg : await png(svg, ...formats[state.format]), stem + '.' + ext);
+  download(ext === 'svg' ? svg : await png(svg, state), stem + '.' + ext);
 }
 
 export function createSavePanel({ getState, load, closeEditors, mobileLayout, icon, announce }) {
@@ -178,7 +182,7 @@ export function createSavePanel({ getState, load, closeEditors, mobileLayout, ic
     img.alt = 'Current composition';
     preview = img;
     try {
-      const blob = await png(svgBlob(), ...formats[state.format]);
+      const blob = await png(svgBlob(), state);
       if (preview !== img) return;
       img.src = URL.createObjectURL(blob);
       $('print').append(img);

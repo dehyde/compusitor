@@ -1,4 +1,5 @@
-import { textures, formats, renderPrint } from './geometry.mjs';
+import { createSizePanel } from './size-panel.mjs';
+import { textures, renderPrint } from './geometry.mjs';
 import {
   renderFlat,
   motifs,
@@ -41,6 +42,9 @@ const defaults = {
   angle: 45,
   textures: [...textures],
   format: 'Landscape',
+  trim: null,
+  bleedMm: 0,
+  edgeToEdge: false,
   stops: [...palettes[0].stops],
   allowOutside: true,
   freeHandles: [null, null, null, null],
@@ -181,6 +185,7 @@ const iconPaths = {
     '<path d="M3 6h3c5 0 7 12 12 12h3m-4-4 4 4-4 4M3 18h3c2 0 3.5-2 5-5m2-3c1.5-3 3-4 5-4h3m-4-4 4 4-4 4"/>',
   frame:
     '<path d="M3 9V4h5m8 0h5v5m0 6v5h-5M8 20H3v-5"/><rect x="7" y="8" width="10" height="8" rx=".5"/>',
+  swap: '<path d="M3 7h18l-4-4M21 17H3l4 4" />',
   ratio: '<rect x="3" y="5" width="18" height="14" rx="1.5"/>',
   sliders:
     '<path d="M3 7h5m5 0h8M3 17h10m5 0h3"/><circle cx="10.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/>',
@@ -348,7 +353,6 @@ function drawFrame(colors, base) {
     btn.setAttribute('aria-pressed', String(i === selected));
   });
 }
-$('format').onchange = () => change({ format: $('format').value });
 
 let drag;
 const print = $('print');
@@ -386,10 +390,22 @@ function closeStructure() {
 function closeColors() {
   if (dialog.open) dialog.close();
 }
+const sizePanel = createSizePanel({
+  getState: () => state,
+  change,
+  mobileLayout,
+  closeEditors() {
+    savePanel.close();
+    closeStructure();
+    closeColors();
+    commit();
+  },
+});
 const savePanel = createSavePanel({
   getState: () => state,
   load: change,
   closeEditors: () => {
+    sizePanel.close();
     closeStructure();
     closeColors();
     commit();
@@ -404,6 +420,7 @@ $('mobile-structure').onclick = () => {
     closeStructure();
     return;
   }
+  sizePanel.close();
   savePanel.close();
   closeColors();
   document.body.classList.add('structure-open');
@@ -418,6 +435,7 @@ $('mobile-colors').onclick = () => {
   $('edit-palette').click();
 };
 $('edit-palette').onclick = () => {
+  sizePanel.close();
   savePanel.close();
   closeStructure();
   if (mobileLayout.matches) {
@@ -446,6 +464,7 @@ dialog.addEventListener('close', () => {
   commit();
 });
 mobileLayout.addEventListener('change', () => {
+  sizePanel.close();
   savePanel.close();
   closeColors();
   closeStructure();
@@ -614,9 +633,7 @@ function draw() {
   for (const btn of $('textures').children)
     btn.setAttribute('aria-pressed', String(state.textures.includes(btn.dataset.texture)));
   $('seed').value = state[seedKey()];
-  $('format').value = state.format;
-  const [w, h] = formats[state.format];
-  print.style.setProperty('--ratio', w / h);
+  sizePanel.render();
   print.dataset.mode = state.mode;
   const render = flat ? renderFlat : renderPrint;
   const output = outputPalette(state, dialog.open && flat);
@@ -631,7 +648,6 @@ function draw() {
   }
   savePanel.update();
   print.title = flat ? '' : 'Drag horizontally to rotate';
-  $('dimensions').textContent = w + ' × ' + h + ' px';
   drawPalette(output);
   updateHistory();
 }

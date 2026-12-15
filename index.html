@@ -87,13 +87,15 @@
         <section class="artboard" aria-labelledby="artboard-title">
           <div class="bar">
             <h2 id="artboard-title"><i data-icon="frame"></i>Artboard</h2>
-            <div class="format">
-              <i data-icon="ratio"></i
-              ><select id="format" aria-label="Artboard format">
-                <option>Landscape</option>
-                <option>Square</option>
-                <option>Portrait</option></select
-              ><i class="small" data-icon="down"></i>
+            <div class="format-tools">
+              <div class="format">
+                <i data-icon="ratio"></i>
+                <select id="format" aria-label="Artboard format"></select>
+                <i class="small" data-icon="down"></i>
+              </div>
+              <button id="open-size" aria-controls="size-dialog" aria-expanded="false">
+                Size &amp; bleed
+              </button>
             </div>
           </div>
           <div class="stage" id="stage"><div id="print" aria-live="off"></div></div>
@@ -234,6 +236,74 @@
             >Touch and hold the artwork above for more image options.</span
           >
         </p>
+      </div>
+    </dialog>
+    <dialog id="size-dialog" aria-labelledby="size-heading">
+      <div class="dialog-head">
+        <h2 id="size-heading">Size &amp; bleed</h2>
+        <button
+          id="close-size"
+          class="icon-btn"
+          aria-label="Close size settings"
+          data-icon="close"
+          autofocus
+        ></button>
+      </div>
+      <div class="dialog-body">
+        <div class="size-line">
+          <select id="size-preset" aria-label="Ratio or product"></select>
+          <button
+            id="swap-size"
+            class="icon-btn"
+            aria-label="Swap width and height"
+            title="Swap width and height"
+            data-icon="swap"
+          ></button>
+        </div>
+        <div class="size-fields">
+          <label
+            >Width<input id="trim-width" type="number" inputmode="decimal" min="0" step="any"
+          /></label>
+          <label
+            >Height<input id="trim-height" type="number" inputmode="decimal" min="0" step="any"
+          /></label>
+          <label
+            >Unit<select id="trim-unit">
+              <option>px</option>
+              <option>in</option>
+              <option>mm</option>
+            </select></label
+          >
+          <label
+            >PPI<input id="print-ppi" type="number" inputmode="numeric" min="1" max="1200"
+          /></label>
+        </div>
+        <div class="bleed-row">
+          <label for="bleed">Bleed per side</label>
+          <input id="bleed" type="number" inputmode="decimal" min="0" step="any" />
+          <select id="bleed-unit" aria-label="Bleed unit">
+            <option>mm</option>
+            <option>in</option>
+            <option>px</option>
+          </select>
+        </div>
+        <div id="bleed-choices" role="group" aria-label="Bleed presets">
+          <button data-mm="0">None</button><button data-mm="3">3 mm</button>
+          <button data-mm="3.175">⅛ in</button><button data-mm="5">5 mm</button>
+        </div>
+        <label class="frame-toggle"
+          ><input id="edge-to-edge" type="checkbox" />Fill to the edge</label
+        >
+        <p class="size-info" id="fill-note"></p>
+        <div class="size-summary">
+          <div><strong>Export</strong><span class="mono" id="file-size"></span></div>
+          <label id="trim-toggle" hidden
+            ><input id="show-trim" type="checkbox" checked />Show trim line</label
+          >
+          <p class="size-info" id="size-note"></p>
+        </div>
+        <p id="size-error" role="alert" hidden></p>
+        <button id="size-done" class="primary done">Done</button>
       </div>
     </dialog>
     <dialog id="palette-dialog" aria-labelledby="palette-heading">

@@ -1,5 +1,5 @@
 import { metadataId, readSnapshot } from '../compositions.mjs';
-import { formats } from '../geometry.mjs';
+import { artboardSize } from '../artboard.mjs';
 import { palettes } from '../palette.mjs';
 import { spaces, fromHex } from '../vendor/color-coordinates/model.mjs';
 import { fitSwatches, yarns, threads } from '../print-colors.mjs';
@@ -130,7 +130,7 @@ function highlight(index) {
 }
 
 function drawPreview() {
-  const [w, h] = formats[settings.format];
+  const { w, h } = artboardSize(settings);
   $('piece').style.setProperty('--aspect', w / h);
   $('piece').dataset.material = original ? 'source' : product;
   const svg = original ? art.svg : recolor(art.svg, mapping);
@@ -186,7 +186,7 @@ function render() {
   }
   highlight(selected);
   drawPreview();
-  const size = printSize(product, settings.format);
+  const size = printSize(product, settings);
   show('output', !!size);
   if (size) {
     const { width, height, dpi } = size;

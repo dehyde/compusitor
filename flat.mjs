@@ -1,4 +1,5 @@
-import { formats, randomStream } from './geometry.mjs';
+import { randomStream } from './geometry.mjs';
+import { artboardSize, svgSheet } from './artboard.mjs';
 
 export const motifs = [
   'Arcs',
@@ -357,22 +358,34 @@ export function frameSwatches({ ink, paper }, colors) {
 }
 
 export function renderFlat(settings, colors) {
-  const [width, height] = formats[settings.format];
+  const size = artboardSize(settings);
+  const { w: width, h: height } = size;
   const { columns, span, flatSeed, gutter, ink, paper } = settings;
   const framed = settings.solidFrame && gutter > 0;
   const swatches = framed ? frameSwatches(settings, colors) : null;
   const frameColor = framed ? (swatches[settings.frameIndex] ?? ink) : null;
   const accents = framed ? swatches.slice(1) : colors;
   const grid = artboardGrid(width, height, columns, framed ? gutter / 100 : 0);
+  if (settings.edgeToEdge) {
+    // Framed prints extend the backing field all the way to the cut.
+    // Unframed ones cover the sheet and crop equally on opposing sides.
+    const g = gutter / 100;
+    grid.pitch = framed
+      ? Math.min(width / (columns + g), height / (grid.rows + g))
+      : Math.max(width / (columns - g), height / (grid.rows - g));
+    grid.x = (width - columns * grid.pitch) / 2;
+    grid.y = (height - grid.rows * grid.pitch) / 2;
+  }
   const tiles = partition(columns, grid.rows, span, flatSeed);
   const gap = (cell * gutter) / 100;
   const scale = grid.pitch / cell;
   const half = (gap * scale) / 2;
   // As in Memphis' grid.pde, the exposed parts of one field form both
   // the interior gutters and the perimeter. Merged tiles cover their seams.
-  const frame = framed
-    ? `<rect x="${grid.x - half}" y="${grid.y - half}" width="${columns * grid.pitch + 2 * half}" height="${grid.rows * grid.pitch + 2 * half}" fill="${frameColor}"/>`
-    : '';
+  const frame =
+    framed && !settings.edgeToEdge
+      ? `<rect x="${grid.x - half}" y="${grid.y - half}" width="${columns * grid.pitch + 2 * half}" height="${grid.rows * grid.pitch + 2 * half}" fill="${frameColor}"/>`
+      : '';
   // Explicit saves keep their original waves and seeded motif order.
   const waveName =
     settings.roundWaveStyle === 'semicircles'
@@ -412,5 +425,13 @@ export function renderFlat(settings, colors) {
     const top = grid.y + y * grid.pitch + half;
     return `<svg x="${left}" y="${top}" width="${tileW * scale}" height="${tileH * scale}" viewBox="0 0 ${tileW} ${tileH}" overflow="hidden"><rect width="100%" height="100%" fill="${background}"/><g fill="${foreground}">${mark}</g></svg>`;
   });
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="Memphis flat composition, seed ${flatSeed}"><rect width="100%" height="100%" fill="${paper}"/>${frame}${art.join('')}</svg>`;
+  const background = settings.edgeToEdge && framed ? frameColor : paper;
+  const body = `<rect width="100%" height="100%" fill="${background}"/>${frame}${art.join('')}`;
+  return svgSheet(
+    size,
+    body,
+    background,
+    settings.edgeToEdge && !framed,
+    'Memphis flat composition, seed ' + flatSeed,
+  );
 }
