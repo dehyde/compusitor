@@ -21,7 +21,7 @@ for (const family of families) {
   departments.get(parent).push(family);
 }
 const featured = {
-  Accessories: 'Hats',
+  Accessories: 'Bags',
   Apparel: 'T-Shirts',
   Drinkware: 'Coffee Mugs',
   'Home & Living': 'Candles',
@@ -109,8 +109,11 @@ export function createProductPicker({
     const button = document.createElement('button');
     const label = document.createElement('span');
     const group = byFamily.get(parent ? key + '/' + featured[key] : key);
+    // Fourthwall also files headbands under Hats. Prefer a recognizable cap.
     const sample =
-      group?.find((x) => x.thumbnail && x.colors.length && x.areas.length) ?? group?.[0];
+      (key.endsWith('/Hats') ? group?.find((x) => x.thumbnail && /\bcap\b/i.test(x.name)) : null) ??
+      group?.find((x) => x.thumbnail && x.colors.length && x.areas.length) ??
+      group?.[0];
     if (parent) button.dataset.department = key;
     else button.dataset.family = key;
     label.textContent = parent ? key : familyName(key);
