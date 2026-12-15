@@ -129,7 +129,8 @@ export function syncAreaPins(source, areas = source.otherAreas) {
   const shared = { pins: source.pins };
   for (const key of sharedFields) if (pins.has(key)) shared[key] = source[key];
   if (pins.has('palette')) {
-    for (const key of ['space', 'shift', 'count', 'colorMode']) shared[key] = source[key];
+    for (const key of ['space', 'shift', 'count', 'coverage', 'colorMode'])
+      shared[key] = source[key];
   }
   if (pins.has('palette') || pins.has('colorMode')) {
     shared.ink = source.ink;

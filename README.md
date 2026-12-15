@@ -8,7 +8,7 @@ From the repository root, run `python3 -m http.server 3000` and visit [localhost
 
 ## Make a composition
 
-Under **Structure → Composition**, choose **Full grid**, **Square** or **Circle**. Full grid keeps the original rectangular layout. Turn on **Fill to the edge** for a print that reaches the trim. Square and Circle leave transparent space around the artwork. The checkerboard is a preview guide. On a colored product you see the surface instead.
+Under **Structure → Composition**, choose **Full grid**, **Square** or **Circle**. Full grid centers the largest complete grid that fits. **Extra outer padding** leaves more space around it. Earlier designs with **Fill to the edge** enabled now fit without clipping. Square and Circle leave transparent space around the artwork. The checkerboard is a preview guide. On a colored product you see the surface instead.
 
 **Center** starts at 72% of the shorter print dimension. **Top left** and **Top right** place a 28% logo as viewed on the canvas. For the wearer’s left chest on a front print, use **Top right**. Drag the artwork for a custom position, or use the arrow keys and hold Shift for larger steps. Pin **Placement** to keep it through variations. The placement, size and edge treatment are saved per print area.
 
@@ -20,7 +20,7 @@ Set the number of columns, maximum tile span, and gutter. The maximum span follo
 
 Under **Structure → Stroke weights**, select one weight or mix Fine, Light, Regular, Bold and Heavy. The seed picks a weight for each tile from the selected set. Changing the set keeps the layout, motifs and palette in place. Solid pills retain their shape. New gallery entries and editable SVGs remember the selection. Older saved prints keep their original weights.
 
-Under **Structure**, turn on **Solid gutter & frame** to add a continuous field of ink behind the tiles. Pick a palette swatch to change its color. The **Gutter** slider sets the same width between tiles and around the entire grid. Floating frames follow the shape and leave gaps between scattered pieces. If the chosen sample becomes the paper color, the frame uses ink.
+Under **Structure**, the space between tiles and the outer frame are transparent by default. Turn on **Solid gutter & frame** to color that space without moving or recoloring the tiles. At zero width the frame and gaps disappear. Pick a palette swatch to change its color. The **Gutter** slider sets the same width between tiles and around the entire grid. Floating frames follow the shape and leave gaps between scattered pieces. If the chosen sample becomes the paper color, the frame uses ink.
 
 **Box Matrix** arranges textured cubes on a three-dimensional lattice. Change the cube count, spacing, face textures, and artboard format. Drag the print horizontally or use the rotation slider to orbit the matrix. Each mode keeps its own seed and structure settings. Generate a variation or enter a seed to recall the layout. Both modes share the artboard format and palette. Undo and redo step through edits. Save a composition to your account to keep it across devices.
 
@@ -32,7 +32,9 @@ Light and dark can be pure black and white, the curve endpoints, a deterministic
 
 ## Variations and pins
 
-Use **Generate variation** in the header to draw a new layout and vary grid dimensions, tile span, gutter, frame, ink coverage, stroke weights, motifs, edge fill, curve points, color space, sample count, bias and base colors. **Undo** restores the whole previous state. The seed reproduces a layout for the current controls. To preserve every choice, save the composition.
+Use **Generate variation** in the header to draw a new layout and vary grid dimensions, tile span, gutter, frame, accent coverage, stroke weights, motifs, outer padding, curve points, color space, sample count, bias and base colors. **Undo** restores the whole previous state. The seed reproduces a layout for the current controls. To preserve every choice, save the composition.
+
+The shuffle icon beside each pin varies just that control. A group shuffle respects pins within the group. Shuffling an individual motif or weight swaps it with an unlocked choice when possible. **Accent coverage** lives in Color Coordinates and follows the palette pin.
 
 The pin beside a control keeps its current value through variations. Pin a single motif or stroke weight on or off, or pin the whole selection. Pin the palette together or keep individual control points. Unpinning one member of a pinned group keeps its siblings fixed. You can still edit pinned settings manually. Output settings start pinned. On Screen or Custom, unpin the format to explore ratios. On a product, you can unpin its size, trim or print area individually. The product and its surface color stay selected.
 
@@ -50,7 +52,14 @@ Each printable surface has its own preview above the canvas. Select a preview to
 
 The physical size and blank color apply across the product. For products sold by dimensions, the size menu pairs each size with its ratio. Choose once for both sides. When print areas have different proportions, their tabs show the individual ratios. Garment sizes keep the print ratio supplied for the selected area. Changes to physical size reload the template dimensions and bleed. A color-only change preserves manual bleed.
 
-Select the pixel dimensions below the canvas for **Size & bleed**, or use the size button in the Custom header. The **Bleed** control on product canvases shows the allowance per side. Choose a preset, restore the template value or open **Size & bleed** for a custom amount. The shaded band extends beyond the dashed trim line. Exports include the artwork in this band and omit both guides. **Bleed 0 mm** means no extra area has been added.
+Select the pixel dimensions below the canvas for **Size & bleed**, or use the size button in the Custom header. The **Bleed** control on product canvases shows the allowance per side. Choose a preset, restore the template value or open **Size & bleed** for a custom amount. The shaded band extends beyond the dashed trim line. Exports preserve the extra pixels as transparency and omit the guides. **Bleed 0 mm** means no extra area has been added.
+
+The **Bleed** menu also toggles the product guide. The guide updates with the product, size and selected print area and never resizes the artwork. Teal marks the working boundary, while pink shows bleed. No guides are included in PNGs, SVGs or uploads.
+
+- **Safe area** follows the inside of the dashed rectangle in [Fourthwall’s calendar templates](https://help.fourthwall.com/create-and-sell-products/best-practices/calendar-artwork-guide). Covers and month pages use different bounds, including the date grid on wall calendars.
+- **Knit panels** shows the artwork regions in 88 size-specific manufacturer BMP grids across 14 knit products. The paths in `knit-guides.mjs` trace the red working panels to about one stitch. Trims and space outside the panels are shaded. Keep essential artwork clear of seams. These panel outlines do not specify a seam allowance.
+- The [die-cut sticker rule](https://help.fourthwall.com/create-and-sell-products/best-practices/stickers-best-practices) is at least ⅛ in from the artwork edge. The editor approximates this band from the rendered alpha channel including holes. The final cutter path may differ. Die-cut magnets use the same suggested distance as an estimate.
+- **Est. inset** on a rectangular print is a Compusitor suggestion of 5% of the shorter side. Fourthwall does not specify a numeric margin for these areas. Named placements alone do not define coordinates. **Check shape** and **No guide** indicate unsupported shapes or missing dimensions. Refer to the [Designer overlay](https://help.fourthwall.com/create-and-sell-products/best-practices/design-file-guidelines-and-templates-for-merchandise) for the production boundary.
 
 The checked-in [public template catalog](https://docs.fourthwall.com/api-reference/platform/product-templates/list-product-templates-paged) includes 679 templates across 52 categories, with 4,112 color variants available at capture. Inventory and the product list may change. Run `python3 scripts/build-catalog.py` to refresh the data using Python 3 and curl. No shop credentials are needed to read the public catalog.
 
@@ -58,7 +67,7 @@ The checked-in [public template catalog](https://docs.fourthwall.com/api-referen
 - The SVG and PNG leave the surface transparent, including reversed motifs. The surface uses no thread slot. **Black or white** chooses the higher contrast ink for the selected color.
 - Of the templates with available variants, 554 have usable dimensions for at least one area. The rest need a size check in the product designer. When an area has no usable dimensions, Compusitor clears the previous size and bleed. A labeled preview follows the listed physical proportions at up to 150 ppi, or uses a neutral 1400 × 1400 square when no proportions are given. Use **Set size** to enter the designer’s measurements. Refer to the [designer overlays](https://help.fourthwall.com/create-and-sell-products/best-practices/design-file-guidelines-and-templates-for-merchandise#visual-template-overlays) for final placement and safe zones.
 - For size-dependent flat designs, we scale from the first size only where the print region and physical trim agree on both axes. When both axes have the same known surplus, half of it on each side is marked as estimated bleed. Other templates use the supplied print dimensions with zero added bleed. The API does not report separate numeric bleed for every product.
-- **Size & bleed** accepts pixels, inches or millimeters. Changing a known product’s dimensions manually creates a custom artboard. For Full grid, bleed extends the border or reflects the pattern when **Fill to the edge** is on. For floating shapes, bleed stays transparent. Very large PNGs depend on your device’s canvas memory. SVG preserves vector geometry.
+- **Size & bleed** accepts pixels, inches or millimeters. Changing a known product’s dimensions manually creates a custom artboard. The sheet extends beyond trim without reflecting the artwork or painting outside the frame. This leaves the bleed transparent. Products requiring printed edge-to-edge bleed need a background in Designer. Very large PNGs depend on your device’s canvas memory. SVG preserves vector geometry.
 
 **Preview** shows the active print on a local illustration for supported caps, shirts, totes, mugs and flat prints. For other shapes it shows the artwork alongside the catalog photo. These are placement estimates. The preview excludes bleed and never changes the exported artwork.
 
@@ -68,8 +77,8 @@ Open **Tiers** at any level of the product picker. Each visit starts with **Full
 | --- | ---: | --- | --- |
 | Full | 284 | Automatic for every available area and size | All |
 | Partial | 181 | Automatic for some areas or sizes | 177 complete, 4 partial |
-| Manual · Sized | 78 | Place artwork in Fourthwall at the supplied ratio | All |
-| Manual · Check size | 104 | Check dimensions in Fourthwall before placement | 11 partial, 93 missing |
+| Manual · Sized | 79 | Place artwork in Fourthwall at the supplied ratio | All |
+| Manual · Check size | 103 | Check dimensions in Fourthwall before placement | 10 partial, 93 missing |
 | Limited | 28 | Export artwork only | No available areas |
 | Unavailable | 4 | No available size and color combination | No usable variant |
 
@@ -127,7 +136,7 @@ The deployed Sites worker uses a private R2 bucket bound as `BUCKET` and the ver
 
 The flat artboard centers a grid of square cells. Each cell measures 120 drawing units. A tile spanning `w` by `h` cells has dimensions `120w − gutter` by `120h − gutter`. Their difference is always a multiple of 120. Any repeat that divides 120 therefore leaves the same remainder on both axes. Splitting that remainder equally gives all four edges the same padding.
 
-The solid frame follows `wireFillGrid` and `grid.pde` in the original Memphis sketch. A framed grid of N columns occupies N cell pitches plus one gutter. Each tile starts one gutter inside the field and ends on a cell boundary. A merged tile covers the gutters inside its span.
+The solid frame follows `wireFillGrid` and `grid.pde` in the original Memphis sketch. Every grid of N columns occupies N cell pitches plus one gutter. Each tile starts one gutter inside the field and ends on a cell boundary. A merged tile covers the gutters inside its span.
 
 - Dots, grids and **Waves** use stroke weights or dot radii of 1, 2, 3, 5 and 8 units. Their repeat lengths are 10, 12, 20, 30 and 40 units. Heavy grids and waves step down to a 30-unit repeat when needed to fit two rows. Dot grids reserve at least one radius beyond the outermost dots. Checker squares use sides of 6, 8, 12, 20 or 30 units. Each divides the 120-unit cell exactly.
 - **Waves** use the original quadratic curves.

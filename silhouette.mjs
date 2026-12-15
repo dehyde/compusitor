@@ -27,7 +27,7 @@ export function isFloating(settings) {
 // Size measures the entire silhouette including its border, relative to the
 // short trim dimension. Bleed does not move the art. Left/right face the viewer.
 export function shapeGrid(width, height, settings) {
-  const { columns, gutter, solidFrame, shapeSize, placement } = settings;
+  const { columns, gutter, shapeSize, placement } = settings;
   const short = Math.min(width, height);
   const side = (short * shapeSize) / 100;
   const inset = Math.min(short * 0.065, (short - side) / 2);
@@ -48,7 +48,8 @@ export function shapeGrid(width, height, settings) {
     : placement === 'center'
       ? (height - side) / 2
       : inset;
-  const extra = ((solidFrame ? 1 : -1) * gutter) / 100;
+  // Reserve the outer gutter even when it has no color.
+  const extra = gutter / 100;
   const pitch = side / (columns + extra);
   const offset = (extra * pitch) / 2;
   return { rows: columns, x: left + offset, y: top + offset, pitch, left, top, side };

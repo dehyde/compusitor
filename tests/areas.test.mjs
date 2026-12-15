@@ -123,6 +123,7 @@ test('a pinned palette follows the whole product, including edits and random neu
     pins: ['output', 'palette', 'gutter'],
     gutter: 9,
     colorMode: 'random',
+    coverage: 27,
     shift: -37,
     count: 3,
     space: 'lab',
@@ -133,16 +134,20 @@ test('a pinned palette follows the whole product, including edits and random neu
   const back = area(front, key);
   assert.equal(back.flatSeed, 11);
   assert.equal(back.frameIndex, 3);
+  assert.equal(back.coverage, 27);
   assert.deepEqual(outputPalette(back), outputPalette(front));
   assert.deepEqual(back.pins, front.pins);
   back.stops[0] = '#CD7E88';
   back.freeHandles[1].position[0] = 1.87;
+  back.coverage = 61;
   back.gutter = 11;
   assert.equal(front.freeHandles[1].position[0], 1.5);
   const next = readSnapshot(area(back, front.product.area));
   for (const side of [next, ...next.otherAreas]) {
     assert.deepEqual(side.stops, back.stops);
     assert.equal(side.gutter, 11);
+    assert.equal(side.coverage, 61);
+    assert.equal(variation(side, 71).coverage ?? side.coverage, 61);
     assert.deepEqual(outputPalette({ ...side, ...variation(side, 71) }), outputPalette(back));
   }
   next.pins = ['output'];

@@ -294,6 +294,7 @@ h1 {
   bottom: 12px;
 }
 #print {
+  position: relative;
   width: min(calc(100cqw - 60px), calc((100cqh - 54px) * var(--ratio, 1.33333)));
   aspect-ratio: var(--ratio, 1.33333);
   background: white;
@@ -1553,6 +1554,42 @@ input[type='color']::-webkit-color-swatch {
 }
 /* The overlay lives outside the exported SVG. Both bands use the same
    fractional inset as the renderer, including half-pixel trim edges. */
+#safe-overlay {
+  position: absolute;
+  pointer-events: none;
+  z-index: 1;
+}
+#safe-overlay:is([data-kind='template'], [data-kind='estimate']) {
+  border: 1.5px dashed #006678;
+  box-shadow:
+    0 0 0 1px #ffffffba,
+    inset 0 0 0 1px #ffffffba;
+}
+#safe-overlay[data-kind='estimate'] {
+  border-color: #176373;
+  opacity: 0.78;
+}
+#safe-overlay[data-kind='contour'],
+#safe-overlay svg {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#safe-overlay path {
+  fill: #0c3e5163;
+  stroke: #08afc0;
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+}
+#safe-options {
+  border-bottom: 1px solid var(--rule);
+  padding-bottom: 10px;
+}
+#safe-options label {
+  margin-bottom: 6px;
+  font-weight: 700;
+  color: #09566b;
+}
 #print.cut-guide {
   position: relative;
   overflow: hidden;
@@ -1969,33 +2006,73 @@ input[type='color']::-webkit-color-swatch {
   line-height: 1.1;
   min-height: 54px;
 }
-.choice-cell .pin {
-  position: absolute;
-  top: 0;
-  right: 0;
-  width: 21px;
-  height: 21px;
+.pin-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  flex: none;
+  vertical-align: middle;
 }
+.shuffle {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  color: #68705e;
+  border-radius: 5px;
+}
+.shuffle:hover:enabled {
+  background: #edf2e4;
+  color: #25341e;
+}
+.shuffle svg,
+#motifs .shuffle svg {
+  width: 15px;
+  height: 15px;
+}
+#motifs .shuffle svg,
+.choice-cell .shuffle svg,
 .choice-cell .pin svg,
 #motifs .choice-cell .pin svg {
   width: 12px;
   height: 12px;
 }
-#weights .texture-btn::before {
-  max-width: 38%;
-  margin-right: 10px;
-}
-.palette-card {
-  position: relative;
-}
-.palette-card > .pin {
+.choice-cell .pin-actions {
   position: absolute;
-  right: 40px;
-  top: 14px;
+  inset: 0 0 auto;
+  justify-content: space-between;
+  pointer-events: none;
 }
-#palette-heading + .pin {
+.choice-cell .pin-actions button {
+  pointer-events: auto;
+  width: 20px;
+  height: 20px;
+}
+#weights .texture-btn::before {
+  max-width: calc(100% - 38px);
+  min-width: 9px;
+}
+#palette-heading + .pin-actions {
   margin-right: auto;
   margin-left: 6px;
+}
+#gutter-group {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--rule);
+}
+#zero-gutter {
+  display: block;
+  color: var(--sub);
+}
+#point-pins {
+  gap: 5px;
+}
+#point-pins .pin-actions {
+  background: var(--page);
+  border-radius: 6px;
+  gap: 0;
 }
 .curve-pins {
   font-size: 13px;
@@ -2017,7 +2094,7 @@ input[type='color']::-webkit-color-swatch {
   outline: 2px solid #35402d;
   outline-offset: 1px;
 }
-.color-mode .pin {
+.color-mode .pin-actions {
   margin-right: auto;
 }
 .view-tools button:last-child {
@@ -2037,7 +2114,7 @@ input[type='color']::-webkit-color-swatch {
     padding: 2px 3px;
     min-width: 24px;
   }
-  .plot-toolbar .pin {
+  .plot-toolbar .pin-actions button {
     min-width: 19px;
     width: 20px;
   }
@@ -2049,14 +2126,20 @@ input[type='color']::-webkit-color-swatch {
   }
 }
 
-/* The artboard and the scrolling inspector share the remaining viewport.
-   Keep the mobile sheets in their own layout on short touchscreens. */
+/* Use the whole desktop height. Short windows can still scroll inside
+   the inspector while the print and its actions stay in view. */
 @media (min-width: 721px) and (min-height: 501px), (min-width: 721px) and (pointer: fine) {
   body {
+    --inspector: clamp(306px, 30vw, 418px);
+    --inset: clamp(12px, 1.9vw, 36px);
     min-height: 490px;
     height: 100dvh;
     display: flex;
     flex-direction: column;
+    padding-right: var(--inspector);
+  }
+  .wrap {
+    width: min(1500px, calc(100% - 2 * var(--inset)));
   }
   main.wrap {
     display: flex;
@@ -2067,14 +2150,31 @@ input[type='color']::-webkit-color-swatch {
   }
   .intro {
     flex: none;
-    margin-block: clamp(10px, 3vh, 32px) clamp(10px, 2.3vh, 24px);
+    margin-block: clamp(10px, 2.4vh, 26px);
+  }
+  .intro > div {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .intro h1 {
+    font-size: clamp(26px, 3vw, 48px);
+  }
+  .mode-switch {
+    margin: 0;
+    flex: none;
   }
   .workspace {
+    display: flex;
     flex: 1;
     min-height: 0;
-    grid-template-rows: minmax(0, 1fr);
     align-items: stretch;
     padding-bottom: clamp(10px, 2.3vh, 24px);
+  }
+  .artboard {
+    flex: 1;
   }
   .stage {
     flex: 1 1 0;
@@ -2084,38 +2184,454 @@ input[type='color']::-webkit-color-swatch {
     flex: none;
   }
   .controls {
+    position: fixed;
+    inset: 0 0 0 auto;
+    width: var(--inspector);
+    padding: clamp(10px, 1.7vh, 22px) clamp(12px, 1.35vw, 22px);
+    background: white;
+    border-left: 1px solid var(--rule);
     min-height: 0;
+    grid-template-columns: minmax(0, 1fr);
     grid-auto-rows: max-content;
     align-content: start;
+    gap: 14px;
     overflow-y: auto;
     overscroll-behavior-y: contain;
     scrollbar-width: thin;
     scrollbar-color: #bcc2b3 transparent;
     scroll-padding-block: 12px;
-    border-radius: 12px;
   }
   .controls:focus-visible {
     outline: 2px solid #7663b6;
-    outline-offset: 2px;
+    outline-offset: -2px;
   }
-  @media (max-height: 760px) {
-    .intro {
-      margin-block: 10px;
+  .controls .card {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    overflow: visible;
+  }
+  .controls .palette-card {
+    border-top: 1px solid var(--rule);
+    padding-top: 13px;
+  }
+  .card .card-head {
+    margin-bottom: 9px;
+  }
+  #motifs .choice-cell {
+    grid-column: span 6;
+  }
+  #motifs .choice-cell .texture-btn {
+    min-height: 50px;
+    font-size: 11px;
+  }
+  #motifs .choice-cell:nth-last-child(-n + 2) {
+    grid-column: span 12;
+  }
+  #frame-colors:not([hidden]) {
+    margin-bottom: 0;
+  }
+  #frame-colors button {
+    height: 25px;
+    flex-basis: 14px;
+  }
+  #edit-palette {
+    margin-top: 8px;
+  }
+  @media (max-height: 1220px) {
+    .controls:has(#floating-controls:not([hidden])) {
+      gap: 9px;
+      padding-block: 10px;
+      .card-head {
+        margin-bottom: 5px;
+      }
+      .faces,
+      #gutter-group {
+        margin-top: 7px;
+        padding-top: 6px;
+      }
+      .faces legend {
+        margin-bottom: 4px;
+      }
+      #composition-controls {
+        padding-bottom: 6px;
+        margin-bottom: 6px;
+      }
+      #shape button {
+        flex-direction: row;
+        padding: 5px 1px;
+        gap: 5px;
+      }
+      #shape svg {
+        width: 19px;
+        height: 16px;
+      }
+      #floating-controls {
+        display: grid;
+        grid-template-columns: max-content minmax(0, 1fr);
+        align-items: center;
+        gap: 5px 9px;
+        margin-top: 6px;
+      }
+      #floating-controls > * {
+        margin: 0;
+      }
+      #placement-hint {
+        display: none;
+      }
+      #shape-ranges {
+        grid-column: 1 / -1;
+      }
+      #flat-controls .ranges {
+        gap: 5px;
+      }
+      #flat-controls .ranges > div {
+        display: grid;
+        align-items: center;
+        grid-template-columns: max-content minmax(49px, 1fr) max(56px, calc(100% - 215px)) 32px;
+        column-gap: 5px;
+      }
+      #flat-controls .ranges .range-label {
+        display: contents;
+      }
+      #flat-controls .ranges output {
+        grid-column: 4;
+        grid-row: 1;
+      }
+      #flat-controls .ranges input {
+        min-width: 0;
+        margin: 0;
+      }
+      .palette-card {
+        padding-top: 8px;
+      }
     }
+  }
+  @media (max-height: 855px) {
+    .controls:has(#floating-controls:not([hidden])) {
+      gap: 6px;
+      padding-block: 6px;
+      .faces,
+      #gutter-group {
+        margin-top: 4px;
+        padding-top: 4px;
+      }
+      .faces legend {
+        margin-bottom: 3px;
+      }
+      #flat-controls .ranges {
+        gap: 2px;
+      }
+      #floating-controls {
+        margin-top: 4px;
+        gap: 3px 6px;
+      }
+      .shape-options {
+        gap: 3px;
+      }
+      .shape-options button {
+        min-height: 28px;
+        font-size: 11px;
+      }
+      #motifs .choice-cell .texture-btn {
+        min-height: 39px;
+      }
+    }
+  }
+  @media (max-width: 1110px) {
+    .controls #placement button {
+      font-size: 11px;
+      letter-spacing: -0.025em;
+    }
+    .controls #floating-controls > .range-label {
+      font-size: 12px;
+      gap: 1px;
+    }
+    .controls #floating-controls .shape-options {
+      gap: 2px;
+    }
+  }
+  @media (max-width: 1070px) {
     .intro h1 {
-      font-size: 30px;
+      font-size: 24px;
     }
-    .mode-switch {
-      margin-top: 6px;
+    .mode-switch button {
+      font-size: 12px;
+      padding: 4px 7px;
+      min-height: 30px;
+    }
+    .brand {
+      font-size: 16px;
+      gap: 5px;
+    }
+    .brand img {
+      width: 30px;
+      height: 30px;
     }
   }
-  @media (max-height: 615px) {
+  @media (max-width: 882px) {
     .intro h1 {
       display: none;
     }
-    .mode-switch {
+    .intro > div {
+      justify-content: center;
+    }
+  }
+  @media (max-height: 950px) {
+    .controls {
+      gap: 9px;
+      padding-block: 10px;
+    }
+    .controls .palette-card {
+      padding-top: 8px;
+    }
+    .card .card-head {
+      margin-bottom: 6px;
+    }
+    .card .card-head h2 {
+      font-size: 22px;
+    }
+    #composition-controls {
+      margin-bottom: 6px;
+      padding-bottom: 6px;
+    }
+    #flat-controls .ranges {
+      gap: 4px;
+    }
+    #flat-controls input[type='range'] {
+      height: 17px;
       margin: 0;
     }
+    .faces,
+    #gutter-group {
+      margin-top: 7px;
+      padding-top: 6px;
+    }
+    .faces legend {
+      margin-bottom: 4px;
+    }
+    #motifs {
+      gap: 4px;
+    }
+    #motifs .choice-cell .texture-btn {
+      min-height: 44px;
+      padding: 3px 1px;
+      gap: 2px;
+    }
+    #grid-fill .pin-line {
+      margin-top: 0;
+    }
+    #gutter-group .frame-toggle {
+      min-height: 28px;
+    }
+    .palette-overview {
+      grid-template-columns: 64px minmax(0, 1fr);
+      gap: 8px;
+    }
+    .palette-overview .palette-info {
+      display: flex;
+      margin-bottom: 4px;
+    }
+    #mini-plot {
+      height: 46px;
+    }
+    .edit-btn {
+      padding-block: 6px;
+    }
+  }
+  @media (max-height: 825px) {
+    .controls {
+      gap: 7px;
+      padding-block: 8px;
+    }
+    .controls .palette-card {
+      padding-top: 7px;
+    }
+    .card .card-head {
+      margin-bottom: 4px;
+    }
+    .card .card-head h2 {
+      font-size: 21px;
+    }
+    #composition-controls {
+      margin-bottom: 4px;
+      padding-bottom: 4px;
+    }
+    #motifs .choice-cell .texture-btn {
+      min-height: 39px;
+      font-size: 11px;
+    }
+    .faces,
+    #gutter-group {
+      margin-top: 5px;
+      padding-top: 4px;
+    }
+    #gutter-group .frame-toggle {
+      min-height: 24px;
+    }
+    #flat-controls .ranges {
+      gap: 2px;
+    }
+    .shape-options {
+      margin-top: 2px;
+    }
+    .shape-options button {
+      min-height: 28px;
+      font-size: 12px;
+    }
+    #weights .texture-btn {
+      min-height: 40px;
+    }
+    .palette-card {
+      position: relative;
+    }
+    .palette-overview {
+      padding-right: 42px;
+    }
+    #edit-palette {
+      position: absolute;
+      right: 0;
+      bottom: 4px;
+      width: 36px;
+      height: 36px;
+      font-size: 0;
+      gap: 0;
+      margin: 0;
+    }
+    #edit-palette .last {
+      display: none;
+    }
+    #edit-palette i:first-child svg {
+      width: 20px;
+      height: 20px;
+    }
+  }
+}
+.mast-actions {
+  white-space: nowrap;
+}
+.mast-actions button:is(#send, #generate, #save, #gallery, #export) {
+  height: 38px;
+  padding-block: 0;
+}
+#send {
+  margin-left: 4px;
+}
+@media (min-width: 721px) and (max-width: 1510px) {
+  .mast-actions .plain-btn,
+  .mast-actions #send {
+    padding-inline: 10px;
+    font-size: 13px;
+    gap: 6px;
+  }
+  .mast-actions .divider {
+    margin-inline: 5px;
+  }
+  .mast-actions #generate {
+    margin-right: 2px;
+  }
+}
+@media (max-width: 1410px) {
+  #generate span {
+    display: none;
+  }
+}
+@media (max-width: 1250px) {
+  .mast-actions :is(#save, #gallery) span,
+  #export i.small {
+    display: none;
+  }
+}
+@media (max-width: 1020px) {
+  .mast-actions .divider,
+  #export span {
+    display: none;
+  }
+  .mast-actions #send {
+    padding-inline: 8px;
+  }
+  .mast-actions .plain-btn {
+    padding-inline: 7px;
+  }
+  .mast-actions {
+    gap: 2px;
+  }
+}
+@media (max-width: 899px) {
+  .mast-actions .send-destination {
+    display: none;
+  }
+  .mast-actions #generate {
+    margin-right: 0;
+  }
+}
+@media (max-width: 810px) {
+  #studio-name {
+    display: none;
+  }
+}
+@media (max-width: 720px), (max-height: 500px) and (pointer: coarse) {
+  .mast-actions button:is(#send, #generate, #export) {
+    height: 34px;
+    padding-inline: 8px;
+    font-size: 12px;
+  }
+  .mast-actions .icon-btn {
+    width: 30px;
+  }
+  #studio-name {
+    display: block;
+  }
+  #send {
+    gap: 4px;
+  }
+  .mast-actions .divider,
+  #export i.small {
+    display: none;
+  }
+  .mast-inner {
+    height: 52px;
+  }
+  @media (max-width: 385px) {
+    #studio-name {
+      display: none;
+    }
+    .mast-actions .icon-btn {
+      width: 28px;
+    }
+  }
+  @media (min-width: 490px) {
+    .mast-actions .send-destination {
+      display: inline;
+    }
+  }
+}
+@media (max-width: 420px) {
+  .curve-pins {
+    flex-wrap: wrap;
+  }
+  #point-pins {
+    gap: 3px;
+  }
+  .point-pin {
+    width: 25px;
+  }
+  .color-mode select {
+    max-width: 52%;
+  }
+  #palette-dialog .dialog-head h2 {
+    font-size: 21px;
+  }
+  .plot-toolbar {
+    gap: 0;
+    padding-inline: 1px;
+  }
+  .plot-toolbar .pin-actions button {
+    min-width: 20px;
+    padding: 1px;
+  }
+  #motifs .choice-cell .texture-btn {
+    font-size: 11px;
   }
 }
 @media (max-height: 500px) and (max-width: 720px) and (orientation: landscape) and (pointer: coarse) {
@@ -2387,14 +2903,6 @@ input[type='color']::-webkit-color-swatch {
   height: calc(var(--field-height) - 8px);
   margin-right: 3px;
 }
-#canvas-header #send {
-  flex: none;
-  height: var(--field-height);
-  font: inherit;
-  padding: 0 10px;
-  gap: 4px;
-  margin-left: auto;
-}
 #product-dot,
 #variants button::before {
   display: block;
@@ -2456,37 +2964,18 @@ input[type='color']::-webkit-color-swatch {
     order: 1;
     max-width: none;
   }
-  #canvas-header #send {
-    padding-inline: 9px;
-  }
 }
 @container (width >= 570px) and (width < 760px) {
-  #canvas-header:not(:has(#send)) #product-options {
+  #canvas-header #product-options {
     flex: 0 1 40%;
   }
-  #canvas-header:not(:has(#send))
-    #size-options:has(+ #product-background:not([hidden]))
-    #size-label {
+  #canvas-header #size-options:has(+ #product-background:not([hidden])) #size-label {
     display: none;
   }
 }
 @container (width >= 440px) and (width < 760px) {
-  #canvas-header:not(:has(#send)) #product-options:has(.variant-option[hidden]) {
+  #canvas-header #product-options:has(.variant-option[hidden]) {
     flex: 0 1 32%;
-  }
-}
-@container (width < 550px) {
-  #canvas-header #send .send-destination {
-    display: none;
-  }
-  #canvas-header:has(#send):has(#product-options:not([hidden])) {
-    #product-actions {
-      flex: 1 0 100%;
-    }
-    #product-options {
-      flex: 1;
-      order: 0;
-    }
   }
 }
 @container (width < 480px) {
@@ -2529,11 +3018,6 @@ input[type='color']::-webkit-color-swatch {
     height: 14px;
   }
 }
-@container (width < 410px) {
-  #canvas-header[data-view='product'] #send i {
-    display: none;
-  }
-}
 @container (width < 365px) {
   #canvas-header[data-view='custom'] #open-size i {
     display: none;
@@ -2546,12 +3030,8 @@ input[type='color']::-webkit-color-swatch {
   }
   #fixed-ratio,
   #size-options:has(+ #product-background:not([hidden])) #size-label,
-  #canvas-header #send i,
   #family-thumb {
     display: none;
-  }
-  #canvas-header #send {
-    padding-inline: 7px;
   }
   #edit-dimensions {
     gap: 3px;
@@ -2564,7 +3044,7 @@ input[type='color']::-webkit-color-swatch {
 
 @media (max-width: 720px), (max-height: 500px) and (pointer: coarse) {
   body:is(.structure-open, .colors-open, .size-open, .gallery-open, .save-open)
-    :is(#product-options, .format-tools, #canvas-header #send, #area-tray) {
+    :is(#product-options, .format-tools, #area-tray) {
     display: none;
   }
 }
@@ -2586,13 +3066,7 @@ input[type='color']::-webkit-color-swatch {
     padding: 5px 7px;
     font-size: 12px;
   }
-  #canvas-header #send .send-destination {
-    display: none;
-  }
   @container (width < 720px) {
-    #canvas-header #send i {
-      display: none;
-    }
     #physical-size {
       padding-inline: 5px 18px;
     }
@@ -3013,6 +3487,7 @@ input[type='color']::-webkit-color-swatch {
   gap: 10px;
   padding: 13px;
 }
+#safe-hint,
 #bleed-hint {
   font-size: 12px;
   color: var(--sub);
@@ -3033,6 +3508,7 @@ input[type='color']::-webkit-color-swatch {
   align-items: center;
   gap: 7px;
 }
+#show-safe,
 #quick-guide {
   width: 16px;
   height: 16px;

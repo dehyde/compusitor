@@ -143,12 +143,6 @@ export function createProductPanel({
     choose,
     send,
   });
-  function positionSend() {
-    const target = mobileLayout.matches ? $('canvas-header') : document.querySelector('.intro');
-    target.append($('send'));
-  }
-  positionSend();
-  mobileLayout.addEventListener('change', positionSend);
   function send() {
     if (menus.is(transfer)) {
       menus.close(true);

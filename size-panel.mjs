@@ -1,6 +1,6 @@
 import { details, sizeNote } from './products.mjs';
+import { showGuide } from './guide-overlay.mjs';
 import { formats } from './geometry.mjs';
-import { isFloating } from './silhouette.mjs';
 import {
   artboardSize,
   ratio,
@@ -143,7 +143,7 @@ export function createSizePanel({ getState, change, mobileLayout, closeEditors }
     const template = details(getState().product)?.dimensions;
     if (template) apply({ bleedMm: template.bleedMm });
   };
-  $('show-trim').onchange = () => render();
+  $('show-safe').onchange = $('show-trim').onchange = () => render();
   $('quick-guide').onchange = () => {
     $('show-trim').checked = $('quick-guide').checked;
     render();
@@ -185,6 +185,7 @@ export function createSizePanel({ getState, change, mobileLayout, closeEditors }
     $('bleed-control').title = guideVisible
       ? 'Shaded border is bleed. Dashed line is trim.'
       : 'Set bleed per side';
+    showGuide(print, selected, state.product, size);
     const template = selected?.dimensions;
     const customBleed = template && Math.abs(state.bleedMm - template.bleedMm) > 0.00001;
     $('restore-bleed').hidden = !customBleed;
@@ -239,13 +240,8 @@ export function createSizePanel({ getState, change, mobileLayout, closeEditors }
         'aria-pressed',
         String(Math.abs(Number(b.dataset.mm) - state.bleedMm) < 0.00001),
       );
-    $('fill-note').textContent = isFloating(state)
-      ? 'The space around the shape and any bleed stay transparent.'
-      : state.edgeToEdge
-        ? state.solidFrame && state.gutter
-          ? 'The frame extends through the bleed.'
-          : 'The pattern fills the trim without stretching. The edges reflect into the bleed.'
-        : 'The paper border extends through the bleed.';
+    $('fill-note').textContent =
+      'The full composition fits inside the trim. Extra space and bleed stay transparent.';
     $('trim-toggle').hidden = !inset;
     $('file-size').textContent = width + ' × ' + height + ' px · ' + ppi + ' ppi';
     $('size-note').textContent = customBleed

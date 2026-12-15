@@ -30,7 +30,7 @@ test('bleed surrounds identical trim geometry and never adds guides to the SVG',
       const file = renderFlat({ ...settings, ...base, bleedMm: 3.175 }, colors);
       assert.match(file, /width="3675" height="4875" viewBox="-37.5 -37.5 3675 4875"/);
       assert.ok(file.includes(clean.slice(clean.indexOf('>') + 1, -6)));
-      assert.equal((file.match(/<use /g) || []).length, edgeToEdge && !solidFrame ? 8 : 0);
+      assert.doesNotMatch(file, /<use |trim-art|safe-overlay/);
       assert.doesNotMatch(file, /cut-guide|stroke-dasharray/);
       assert.equal(artwork({ ...settings, bleedMm: 3.175 }).svg, clean);
     }

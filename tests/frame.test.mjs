@@ -31,7 +31,7 @@ test('one backing field leaves exactly one gutter around and between whole tiles
           const [frame, ...tiles] = Array.from(svg.matchAll(bounds));
           assert.equal(frame[1], 'rect');
           const [left, top, w, h] = frame.slice(2).map(Number);
-          assert.ok(left > 0 && top > 0);
+          close(Math.min(left, top), Math.min(width, height) * 0.05);
           close(left * 2 + w, width);
           close(top * 2 + h, height);
           // N cells occupy N pitches plus one extra gutter at the perimeter.
@@ -55,20 +55,53 @@ test('one backing field leaves exactly one gutter around and between whole tiles
   }
 });
 
-test('ink and palette frames stay visible as samples and paper change', () => {
-  const ink = renderFlat(settings, colors);
-  assert.match(ink, /<rect x="[^>]+fill="#111111"/);
-  assert.doesNotMatch(ink, /<rect width="100%" height="100%" fill="#111111"/);
-  const tinted = renderFlat({ ...settings, frameIndex: 2 }, colors);
-  assert.match(tinted, /<rect x="[^>]+fill="#54A5ED"/);
-  assert.doesNotMatch(tinted, /<rect width="100%" height="100%" fill="#54A5ED"/);
-  assert.deepEqual(ink.match(bounds), tinted.match(bounds));
+test('changing the frame paint leaves all tile geometry, motifs and colors intact', () => {
+  const plain = renderFlat({ ...settings, solidFrame: false }, colors);
+  const field = /<rect x="[^>]+\/>/;
+  for (const [frameIndex, color] of [settings.ink, ...colors].entries()) {
+    const tinted = renderFlat({ ...settings, frameIndex }, colors);
+    assert.ok(tinted.match(field)[0].includes('fill="' + color + '"'));
+    assert.equal(tinted.replace(field, ''), plain);
+  }
   const palette = [settings.ink, settings.paper.toLowerCase()];
   assert.equal(renderFlat({ ...settings, frameIndex: 2 }, palette), renderFlat(settings, palette));
-  assert.doesNotMatch(
-    renderFlat({ ...settings, frameIndex: 1 }, palette),
-    /<rect width="100%" height="100%" fill="#111111"/,
-  );
+});
+
+test('legacy fill, wide and tall artboards fit every tile with or without a painted frame', () => {
+  for (const [width, height] of [
+    [1800, 2400],
+    [900, 8100],
+    [8100, 900],
+    [1301, 777],
+  ]) {
+    for (const gutter of [0, 1, 10, 30])
+      for (const solidFrame of [false, true]) {
+        const columns = 4;
+        const svg = renderFlat(
+          {
+            ...settings,
+            trim: { width, height, ppi: 300 },
+            columns,
+            gutter,
+            edgeToEdge: true,
+            solidFrame,
+          },
+          colors,
+        );
+        const tiles = [
+          ...svg.matchAll(/<svg x="([^"]+)" y="([^"]+)" width="([^"]+)" height="([^"]+)"/g),
+        ].map((m) => m.slice(1).map(Number));
+        const rows = Math.max(2, Math.round((columns * height) / width));
+        const gap =
+          (gutter / 100) *
+          Math.min(width / (columns + gutter / 100), height / (rows + gutter / 100));
+        assert.ok(tiles.length > 0);
+        for (const [x, y, w, h] of tiles) {
+          assert.ok(Math.min(x, y, width - x - w, height - y - h) >= gap - 1e-7);
+        }
+        close(Math.min(...tiles.flatMap(([x, y]) => [x, y])), gap);
+      }
+  }
 });
 
 test('turning off the frame or setting the gutter to zero retains the unframed print', () => {

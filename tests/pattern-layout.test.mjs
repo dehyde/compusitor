@@ -150,7 +150,7 @@ function* tiles(levels = weightLevels) {
 test('square cells fit and center every format, with a uniform scale and the requested gutter', () => {
   for (const [format, [width, height]] of Object.entries(formats)) {
     for (let columns = 3; columns <= 14; columns++) {
-      const { rows, pitch, x, y } = artboardGrid(width, height, columns);
+      const { rows, pitch, x, y } = artboardGrid(width, height, columns, 0.17);
       close(2 * x + columns * pitch, width);
       close(2 * y + rows * pitch, height);
       assert.ok(Math.min(x, y) > 0);

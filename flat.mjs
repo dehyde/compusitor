@@ -1,6 +1,6 @@
 import { details } from './products.mjs';
 import { randomStream } from './geometry.mjs';
-import { artboardSize, svgSheet } from './artboard.mjs';
+import { artboardSize, suggestedInset, svgSheet } from './artboard.mjs';
 import { isFloating, shapeGrid, contour, survivingTiles } from './silhouette.mjs';
 
 export const motifs = [
@@ -84,19 +84,15 @@ export function tileSpanLimit(settings) {
   return Math.max(settings.columns, gridRows(w, h, settings.columns));
 }
 
-export function artboardGrid(width, height, columns, frame = 0) {
+export function artboardGrid(width, height, columns, gutter = 0, edgeToEdge = false) {
   const rows = gridRows(width, height, columns);
-  const margin = Math.min(width, height) * 0.052;
-  // Tile bounds already include half a gutter at each perimeter edge.
-  // Reserve the other two halves before fitting the square cells.
-  const across = columns + frame;
-  const down = rows + frame;
-  // Keep the average margin near the original, with a minimum on each side.
-  const pitch = Math.min(
-    (width + height - 4 * margin) / (across + down),
-    (width - margin) / across,
-    (height - margin) / down,
-  );
+  // An N-cell run spans N pitches minus one gutter. Two outside gutters
+  // bring that to N pitches plus one gutter, even when they are transparent.
+  // The legacy edgeToEdge setting removes only the extra outer padding.
+  const margin = edgeToEdge ? 0 : suggestedInset(width, height);
+  const across = columns + gutter;
+  const down = rows + gutter;
+  const pitch = Math.min((width - 2 * margin) / across, (height - 2 * margin) / down);
   return { rows, pitch, x: (width - columns * pitch) / 2, y: (height - rows * pitch) / 2 };
 }
 
@@ -372,24 +368,11 @@ export function renderFlat(settings, colors) {
   const { w: width, h: height } = size;
   const { columns, span, flatSeed, gutter, ink, paper } = settings;
   const framed = settings.solidFrame && gutter > 0;
-  const swatches = framed ? frameSwatches(settings, colors) : null;
-  const frameColor = framed ? (swatches[settings.frameIndex] ?? ink) : null;
-  const accents = framed ? swatches.slice(1) : colors;
+  const frameColor = framed ? (frameSwatches(settings, colors)[settings.frameIndex] ?? ink) : null;
   const floating = isFloating(settings);
-  const fill = !floating && settings.edgeToEdge;
   const grid = floating
     ? shapeGrid(width, height, settings)
-    : artboardGrid(width, height, columns, framed ? gutter / 100 : 0);
-  if (fill) {
-    // Framed prints extend the backing field all the way to the cut.
-    // Unframed ones cover the sheet and crop equally on opposing sides.
-    const g = gutter / 100;
-    grid.pitch = framed
-      ? Math.min(width / (columns + g), height / (grid.rows + g))
-      : Math.max(width / (columns - g), height / (grid.rows - g));
-    grid.x = (width - columns * grid.pitch) / 2;
-    grid.y = (height - grid.rows * grid.pitch) / 2;
-  }
+    : artboardGrid(width, height, columns, gutter / 100, settings.edgeToEdge);
   // partition clips each axis at the grid boundary. Keep the original
   // random distribution for a saved or pinned span from a larger grid.
   const outline = floating && settings.edgeStyle !== 'clean' ? contour(settings) : null;
@@ -400,7 +383,7 @@ export function renderFlat(settings, colors) {
   // As in Memphis' grid.pde, the exposed parts of one field form both
   // the interior gutters and the perimeter. Merged tiles cover their seams.
   const frame =
-    framed && !fill && !floating
+    framed && !floating
       ? `<rect x="${grid.x - half}" y="${grid.y - half}" width="${columns * grid.pitch + 2 * half}" height="${grid.rows * grid.pitch + 2 * half}" fill="${frameColor}"/>`
       : '';
   // Explicit saves keep their original waves and seeded motif order.
@@ -415,15 +398,13 @@ export function renderFlat(settings, colors) {
   const retained = [];
   const art = tiles.map((tile) => {
     const motif = settings.motifs[Math.floor(random() * settings.motifs.length)];
-    const accent = accents[Math.floor(random() * accents.length)];
+    const accent = colors[Math.floor(random() * colors.length)];
     const tint = random() * 100 < settings.coverage;
     const light =
-      tint && accent && accent !== frameColor && !((floating || settings.product) && accent === ink)
-        ? accent
-        : paper;
-    // Keep a light ground against the ink frame, like wireFillGrid.
-    // Still consume the same random values so the layout stays fixed.
-    const reverse = random() < 0.4 && frameColor !== ink;
+      tint && accent && !((floating || settings.product) && accent === ink) ? accent : paper;
+    // Frame color only paints the space around tiles. It cannot change a
+    // tile's palette, orientation, or which side of its pattern is ink.
+    const reverse = random() < 0.4;
     // Painting paper over ink at the clip boundary leaves a hairline when
     // rasterized. For edge-to-edge bands paint the inverse geometry directly.
     const drawGaps = reverse && ['Stripes', 'Diagonals', 'Spread arcs'].includes(motif);
@@ -452,10 +433,9 @@ export function renderFlat(settings, colors) {
     retained.push(...pieces);
     return pieces.map(drawPiece).join('');
   });
-  const background = fill && framed ? frameColor : paper;
   const body = floating
-    ? floatingArt(settings, grid, retained, outline, art, frameColor, accents)
-    : `<rect width="100%" height="100%" fill="${background}"/>${frame}${art.join('')}`;
+    ? floatingArt(settings, grid, retained, outline, art, frameColor, colors)
+    : frame + art.join('');
   // Omit the substrate from the ink layer. A transparent fill alone would
   // reveal the solid ink beneath inverted motifs instead of the product.
   let drawing = body;
@@ -482,20 +462,12 @@ export function renderFlat(settings, colors) {
   }
   // Both the printed and knockout layers use the same circular cut.
   if (floating && !outline && settings.shape === 'circle') {
-    const inset = framed ? gap * scale : 0;
+    const inset = gap * scale;
     drawing =
       `<defs><clipPath id="disc"><circle cx="${grid.left + grid.side / 2}" cy="${grid.top + grid.side / 2}" r="${grid.side / 2 - inset}"/></clipPath></defs>` +
       drawing;
   }
-  return svgSheet(
-    size,
-    drawing,
-    floating || (details(settings.product)?.background && background === paper)
-      ? 'none'
-      : background,
-    fill && !framed,
-    'Memphis flat composition, seed ' + flatSeed,
-  );
+  return svgSheet(size, drawing, 'Memphis flat composition, seed ' + flatSeed);
 }
 
 // Clip only the clean disc. A tiled outline is built from complete motifs,
@@ -504,27 +476,29 @@ function floatingArt(settings, grid, tiles, outline, art, frameColor, accents) {
   const { left, top, side, pitch } = grid;
   const gap = (pitch * settings.gutter) / 100;
   const half = gap / 2;
-  const paint = frameColor ?? settings.paper;
   const rect = (x, y, w, h, color) =>
     `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${color}"/>`;
   const content = art.join('');
   if (!outline) {
-    if (settings.shape === 'square') return rect(left, top, side, side, paint) + content;
-    return `<circle cx="${left + side / 2}" cy="${top + side / 2}" r="${side / 2}" fill="${paint}"/><g clip-path="url(#disc)">${content}</g>`;
+    if (settings.shape === 'square')
+      return (frameColor ? rect(left, top, side, side, frameColor) : '') + content;
+    const disc = frameColor
+      ? `<circle cx="${left + side / 2}" cy="${top + side / 2}" r="${side / 2}" fill="${frameColor}"/>`
+      : '';
+    return disc + `<g clip-path="url(#disc)">${content}</g>`;
   }
-  const backing = frameColor
-    ? tiles
-        .map(({ x, y, w, h }) =>
-          rect(
-            grid.x + x * pitch - half,
-            grid.y + y * pitch - half,
-            w * pitch + gap,
-            h * pitch + gap,
-            frameColor,
-          ),
-        )
-        .join('')
-    : '';
+  // Paint all frames first so a neighbor can only overlap the shared gap.
+  const frames = [];
+  const surround = (x, y, w, h) => {
+    if (frameColor) frames.push(rect(x - gap, y - gap, w + 2 * gap, h + 2 * gap, frameColor));
+  };
+  for (const { x, y, w, h } of tiles)
+    surround(
+      grid.x + x * pitch + half,
+      grid.y + y * pitch + half,
+      w * pitch - gap,
+      h * pitch - gap,
+    );
   const chips = outline.chips
     .map(({ x, y, w }) => {
       const random = randomStream(settings.flatSeed ^ Math.imul(1 + 8 * x + 1024 * y, 0x5bd1e995));
@@ -533,10 +507,14 @@ function floatingArt(settings, grid, tiles, outline, art, frameColor, accents) {
         random() * 100 < settings.coverage && accent && accent !== settings.paper
           ? accent
           : settings.ink;
-      const inset = gap * w;
-      const size = pitch * w - inset * 2;
-      return rect(grid.x + x * pitch + inset, grid.y + y * pitch + inset, size, size, color);
+      // Each fragment owns a half-cell slot. Even the smallest fragments
+      // leave room for a full gutter on a shared boundary.
+      const size = (pitch - 2 * gap) * w;
+      const left = grid.x + (x + w / 2) * pitch - size / 2;
+      const top = grid.y + (y + w / 2) * pitch - size / 2;
+      surround(left, top, size, size);
+      return rect(left, top, size, size, color);
     })
     .join('');
-  return backing + content + chips;
+  return frames.join('') + content + chips;
 }

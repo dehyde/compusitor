@@ -1,5 +1,6 @@
 import { artboardSize, ratio } from './artboard.mjs';
 import catalog from './catalog.mjs';
+import { knitGuides } from './knit-guides.mjs';
 
 export const products = new Map(
   catalog.map(({ colors, areas, ...item }) => [
@@ -8,6 +9,7 @@ export const products = new Map(
       ...item,
       colors: colors.map(([name, hex, sizes]) => ({ name, hex, sizes })),
       areas: areas.map(([key, name, method, dimensions, region]) => ({
+        slug: item.slug,
         key,
         name,
         method,
@@ -50,6 +52,12 @@ export function areaSize(area, sizes, size) {
   const current = dimensionsInches(size);
   const first = dimensionsInches(sizes[0]);
   const raw = { width: w, height: h, ppi, bleedMm: 0, estimated: false };
+  // Manufacturer working grids vary by garment size. Both wall calendar
+  // templates instead use the same file dimensions, with different guides.
+  const knit = knitGuides[area.slug]?.[size];
+  if (knit && area.key === 'default') return { ...raw, width: knit[0], height: knit[1] };
+  if (area.slug === 'wall-calendar-2027-printed' && ['8.26" x 11.69"', '11" x 17"'].includes(size))
+    return raw;
   if (!first || !current || area.method === 'KNITTING') return raw;
   for (const rotated of [false, true]) {
     const [x, y] = rotated ? [...first].reverse() : first;
@@ -167,7 +175,7 @@ export function sizeNote(detail, state) {
   }
   if (detail.dimensions.estimated)
     return 'Estimated bleed from the difference between the print area and finished size. Verify the trim in Fourthwall.';
-  return 'Using the Fourthwall print area. No separate bleed is specified. Check the safe zone in its designer.';
+  return 'Using the Fourthwall print area. No separate bleed is specified.';
 }
 
 // List only actual size variants for this blank. A physical size with no

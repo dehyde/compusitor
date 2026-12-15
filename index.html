@@ -55,34 +55,50 @@
             id="save"
             title="Save to account"
             class="plain-btn"
+            aria-label="Save to account"
             aria-controls="save-dialog"
             aria-haspopup="dialog"
           >
-            <i data-icon="bookmark"></i>Save
+            <i data-icon="bookmark"></i><span>Save</span>
           </button>
           <button
             type="button"
             id="gallery"
+            aria-label="Gallery"
+            title="Gallery"
             class="plain-btn"
             aria-controls="gallery-dialog"
             aria-haspopup="dialog"
           >
-            <i data-icon="gallery"></i>Gallery
+            <i data-icon="gallery"></i><span>Gallery</span>
           </button>
           <div class="export-wrap">
             <button
               id="export"
+              aria-label="Export"
+              title="Export"
               class="plain-btn"
               aria-expanded="false"
               aria-controls="export-options"
             >
-              <i data-icon="download"></i>Export<i class="small" data-icon="down"></i>
+              <i data-icon="download"></i><span>Export</span><i class="small" data-icon="down"></i>
             </button>
             <div id="export-options" class="export-options" hidden>
               <button data-export="svg">Download SVG <small>Vector</small></button>
               <button data-export="png">Download PNG <small>Image</small></button>
             </div>
           </div>
+          <button
+            class="primary"
+            id="send"
+            aria-label="Send to Fourthwall"
+            aria-controls="transfer"
+            aria-haspopup="dialog"
+            aria-expanded="false"
+          >
+            <span>Send<span class="send-destination"> to Fourthwall</span></span>
+            <i data-icon="arrow"></i>
+          </button>
         </div>
       </div>
     </header>
@@ -99,17 +115,6 @@
             </button>
           </div>
         </div>
-        <button
-          class="primary"
-          id="send"
-          aria-label="Send to Fourthwall"
-          aria-controls="transfer"
-          aria-haspopup="dialog"
-          aria-expanded="false"
-        >
-          <span>Send<span class="send-destination"> to Fourthwall</span></span
-          ><i data-icon="arrow"></i>
-        </button>
       </div>
       <div class="workspace">
         <section class="artboard" aria-label="Artboard">
@@ -283,7 +288,7 @@
                 </div>
                 <div id="grid-fill">
                   <label class="frame-toggle"
-                    ><input id="edge-to-edge" type="checkbox" />Fill to the edge</label
+                    ><input id="extra-padding" type="checkbox" />Extra outer padding</label
                   >
                 </div>
                 <div id="floating-controls" hidden>
@@ -328,11 +333,15 @@
                 </div>
               </div>
               <div class="ranges" id="grid-controls"></div>
-              <label class="frame-toggle">
-                <input id="solid-frame" type="checkbox" aria-controls="frame-colors" />
-                Solid gutter &amp; frame
-              </label>
-              <div id="frame-colors" role="group" aria-label="Gutter and frame color" hidden></div>
+              <div id="gutter-group" role="group" aria-label="Gutter and frame">
+                <div class="ranges" id="gutter-controls"></div>
+                <label class="frame-toggle">
+                  <input id="solid-frame" type="checkbox" aria-controls="frame-colors" />
+                  Solid gutter &amp; frame
+                </label>
+                <div id="frame-colors" role="group" aria-label="Gutter and frame color" hidden></div>
+                <small id="zero-gutter" hidden>Increase the gutter to see its color.</small>
+              </div>
               <fieldset class="faces">
                 <legend>Stroke weights</legend>
                 <div class="texture-list" id="weights"></div>
@@ -353,7 +362,6 @@
           <section class="card palette-card">
             <div class="card-head">
               <h2>Color Coordinates</h2>
-              <i class="curve-icon" data-icon="curve"></i>
             </div>
             <div class="palette-overview">
               <div id="mini-plot" aria-hidden="true"></div>
@@ -369,7 +377,7 @@
                 ></div>
               </div>
             </div>
-            <button class="edit-btn" id="edit-palette">
+            <button class="edit-btn" id="edit-palette" title="Edit color curve">
               <i data-icon="curve"></i>Edit color curve<i class="last" data-icon="arrow"></i>
             </button>
           </section>
@@ -468,7 +476,11 @@
     >
       <div id="variants" role="group" aria-label="Fourthwall colors"></div>
     </div>
-    <div class="canvas-menu" id="bleed-menu" role="dialog" aria-label="Bleed settings" hidden>
+    <div class="canvas-menu" id="bleed-menu" role="dialog" aria-label="Bleed and safety guides" hidden>
+      <div id="safe-options" hidden>
+        <label><input id="show-safe" type="checkbox" checked aria-describedby="safe-hint" /><span id="safe-label">Show safe area</span></label>
+        <p id="safe-hint"></p>
+      </div>
       <strong>Bleed per side</strong>
       <p id="bleed-hint"></p>
       <div id="quick-bleed" role="group" aria-label="Choose bleed"></div>
@@ -794,8 +806,8 @@
           <div id="point-pins"></div>
         </div>
         <div class="ranges" id="palette-ranges"></div>
-        <label class="control-row color-mode">
-          <span id="mode-label">Light &amp; dark</span>
+        <div class="control-row color-mode">
+          <label for="color-mode" id="mode-label">Light &amp; dark</label>
           <select id="color-mode">
             <option value="pure">Pure black &amp; white</option>
             <option value="endpoints">Palette endpoints</option>
@@ -803,7 +815,7 @@
             <option value="luminance">Brightest &amp; darkest</option>
             <option value="custom" hidden>Saved custom colors</option>
           </select>
-        </label>
+        </div>
         <button class="primary done" id="done">Done</button>
       </div>
     </dialog>

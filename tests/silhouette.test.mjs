@@ -34,7 +34,7 @@ test('the footprint, frame and placement fit the short trim axis regardless of a
           assert.equal(rows, s.columns);
           close(side, (Math.min(w, h) * shapeSize) / 100);
           assert.ok(left > 0 && top > 0 && left + side < w && top + side < h);
-          const offset = pitch * 0.15 * (solidFrame ? 1 : -1);
+          const offset = pitch * 0.15;
           close(x, left + offset);
           close(y, top + offset);
           close(x + s.columns * pitch + offset, left + side);
@@ -122,7 +122,7 @@ test('floating exports preserve dimensions, suppress bleed reflection, and keep 
       });
       const svg = printSVG(state);
       assert.match(svg, /width="1475" height="1475" viewBox="-37.5 -37.5 1475 1475"/);
-      assert.match(svg, /<rect x="-37.5" y="-37.5" width="1475" height="1475" fill="none"/);
+      assert.doesNotMatch(svg, /<rect x="-37.5"/);
       assert.doesNotMatch(svg, /<use |NaN|Infinity|undefined/);
       assert.equal(
         svg.includes('clip-path="url(#disc)"'),

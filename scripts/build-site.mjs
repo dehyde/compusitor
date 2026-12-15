@@ -20,6 +20,9 @@ for (const name of [
   'app.mjs',
   'catalog.mjs',
   'products.mjs',
+  'knit-guides.mjs',
+  'safe-guides.mjs',
+  'guide-overlay.mjs',
   'product-panel.mjs',
   'product-picker.mjs',
   'product-preview.mjs',
@@ -66,7 +69,8 @@ for (const name of [
 const server = execFileSync(
   process.env.ESBUILD || 'esbuild',
   ['account-worker.mjs', '--bundle', '--format=esm', '--platform=browser'],
-  { encoding: 'utf8' },
+  // The worker validates saved product sizes against the full template catalog.
+  { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 },
 );
 const staticWorker = `
 const files = ${JSON.stringify(assets)};

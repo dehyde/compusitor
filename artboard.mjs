@@ -13,6 +13,8 @@ export function artboardSize(settings) {
 }
 
 export const maxAspectRatio = 9;
+// Editor spacing preference. This is never a manufacturer measurement.
+export const suggestedInset = (width, height) => Math.min(width, height) * 0.05;
 
 export function validArtboard(s) {
   if (typeof s.edgeToEdge !== 'boolean' || !Number.isFinite(s.bleedMm) || s.bleedMm < 0)
@@ -82,22 +84,8 @@ export function trimPatch({ width, height, ppi }) {
   return { trim: { width, height, ppi } };
 }
 
-// Extend the actual cut edges, including corners, using reflections of a
-// single clipped drawing. All duplicates stay outside the finished print.
-export function svgSheet(size, body, paper, mirror, label) {
-  const { w, h, width, height, inset: b } = size;
-  const sheet = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${-b} ${-b} ${width} ${height}" role="img" aria-label="${label}">`;
-  if (!b) return sheet + body + '</svg>';
-  const base = `<rect x="${-b}" y="${-b}" width="${width}" height="${height}" fill="${paper}"/>`;
-  // Nested viewport fixes percentage-based rectangles to the trim size.
-  const artwork = `<svg id="trim-art" width="${w}" height="${h}" overflow="hidden">${body}</svg>`;
-  let border = '';
-  if (mirror) {
-    for (const x of [-1, 0, 1])
-      for (const y of [-1, 0, 1]) {
-        if (!x && !y) continue;
-        border += `<use href="#trim-art" transform="translate(${x > 0 ? 2 * w : 0} ${y > 0 ? 2 * h : 0}) scale(${x ? -1 : 1} ${y ? -1 : 1})"/>`;
-      }
-  }
-  return sheet + base + artwork + border + '</svg>';
+// The drawing is already in trim coordinates. Expand the viewport for bleed
+// without duplicating the perimeter or painting outside the composition.
+export function svgSheet({ width, height, inset: b }, body, label) {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${-b} ${-b} ${width} ${height}" role="img" aria-label="${label}">${body}</svg>`;
 }

@@ -259,7 +259,8 @@ function setupRanges(parent, keys) {
   }
 }
 setupRanges('shape-ranges', ['shapeSize', 'scatter']);
-setupRanges('grid-controls', ['columns', 'span', 'gutter', 'coverage']);
+setupRanges('grid-controls', ['columns', 'span']);
+setupRanges('gutter-controls', ['gutter']);
 const shapeKeys = ['shape', 'placement', 'edgeStyle'];
 for (const key of shapeKeys) {
   $(key).onclick = (event) => {
@@ -279,11 +280,11 @@ for (const key of shapeKeys) {
     change(patch);
   };
 }
-$('edge-to-edge').onchange = (e) => change({ edgeToEdge: e.target.checked });
+$('extra-padding').onchange = (e) => change({ edgeToEdge: !e.target.checked });
 function drawComposition() {
   const floating = isFloating(state);
   $('grid-fill').hidden = floating;
-  $('edge-to-edge').checked = state.edgeToEdge;
+  $('extra-padding').checked = !state.edgeToEdge;
   $('floating-controls').hidden = !floating;
   if (floating) {
     const { w, h } = artboardSize(state);
@@ -302,7 +303,7 @@ function drawComposition() {
       button.setAttribute('aria-pressed', String(button.value === state[key]));
 }
 setupRanges('geometry-controls', ['cubes', 'spacing', 'angle']);
-setupRanges('palette-ranges', ['count', 'shift']);
+setupRanges('palette-ranges', ['count', 'shift', 'coverage']);
 function setupChoices(key, choices, attribute, hint) {
   const group = $(key);
   for (const name of choices) {
@@ -376,16 +377,14 @@ $('seed').onchange = () => {
 $('seed').onkeydown = (e) => {
   if (e.key === 'Enter') $('seed').blur();
 };
-$('solid-frame').onchange = () => {
-  const solidFrame = $('solid-frame').checked;
-  change({ solidFrame, gutter: solidFrame && !state.gutter ? defaults.gutter : state.gutter });
-};
+$('solid-frame').onchange = (e) => change({ solidFrame: e.target.checked });
 $('frame-colors').onclick = (e) => {
   const btn = e.target.closest('button');
   if (btn) change({ frameIndex: Number(btn.dataset.index) });
 };
 function drawFrame(colors, base) {
   $('solid-frame').checked = state.solidFrame;
+  $('zero-gutter').hidden = !state.solidFrame || state.gutter > 0;
   const group = $('frame-colors');
   group.hidden = !state.solidFrame;
   if (group.hidden) return;
@@ -482,7 +481,7 @@ function closeStructure() {
 function closeColors() {
   if (dialog.open) dialog.close();
 }
-const renderPins = setupPins({ getState: () => state, change, icon });
+const renderPins = setupPins({ getState: () => state, change, icon, announce });
 const productPanel = createProductPanel({
   icon,
   getState: () => state,
@@ -831,13 +830,12 @@ function draw() {
     btn.setAttribute('aria-pressed', String(state.textures.includes(btn.dataset.texture)));
   $('seed').value = state[seedKey()];
   productPanel.render();
-  sizePanel.render();
   renderPins();
   print.dataset.mode = state.mode;
   const render = flat ? renderFlat : renderPrint;
   const output = outputPalette(state, dialog.open && flat);
   const movable = flat && isFloating(state);
-  print.classList.toggle('transparent-sheet', movable && !output.surface);
+  print.classList.toggle('transparent-sheet', flat && !output.surface);
   print.classList.toggle('movable', movable);
   print.tabIndex = movable ? 0 : -1;
   const { colors, base } = output;
@@ -849,6 +847,7 @@ function draw() {
     metadata.textContent = JSON.stringify(snapshot(state));
     print.firstElementChild.prepend(metadata);
   }
+  sizePanel.render();
   savePanel.update();
   print.title = movable
     ? 'Drag to position, or use the arrow keys. Hold Shift for larger steps.'
