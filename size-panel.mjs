@@ -45,6 +45,7 @@ export function createSizePanel({ getState, change, mobileLayout, closeEditors }
   function open() {
     closeEditors();
     $('size-error').hidden = true;
+    $('edit-dimensions').setAttribute('aria-expanded', 'true');
     $('open-size').setAttribute('aria-expanded', 'true');
     if (mobileLayout.matches) {
       document.body.classList.add('size-open');
@@ -53,11 +54,12 @@ export function createSizePanel({ getState, change, mobileLayout, closeEditors }
     panel.querySelector('.dialog-body').scrollTop = 0;
     render();
   }
-  $('open-size').onclick = open;
+  $('edit-dimensions').onclick = $('open-size').onclick = open;
   $('size-done').onclick = $('close-size').onclick = close;
   panel.onclose = () => {
     if (panel.open) return;
     document.body.classList.remove('size-open');
+    $('edit-dimensions').setAttribute('aria-expanded', 'false');
     $('open-size').setAttribute('aria-expanded', 'false');
   };
   panel.onclick = (e) => {
@@ -172,7 +174,8 @@ export function createSizePanel({ getState, change, mobileLayout, closeEditors }
     print.style.setProperty('--cut-y', (100 * inset) / height + '%');
     const guideVisible = !!inset && $('show-trim').checked;
     print.classList.toggle('cut-guide', guideVisible);
-    $('bleed-control').hidden = !flat;
+    const custom = state.customSize || (state.trim && !match);
+    $('bleed-control').hidden = !flat || (!selected && !inset);
     $('bleed-control').classList.toggle('with-bleed', guideVisible);
     $('bleed-status').textContent =
       'Bleed ' + decimal(state.bleedMm) + ' mm' + (inset && !guideVisible ? ' · Hidden' : '');
@@ -193,34 +196,15 @@ export function createSizePanel({ getState, change, mobileLayout, closeEditors }
           : 'The shaded border extends past the dashed trim line. Both guides stay out of exports.';
     $('quick-guide').checked = $('show-trim').checked;
     $('quick-guide').parentElement.hidden = !inset;
-    $('print-ratio').hidden = !selected || (!template && !state.customSize);
-    $('print-ratio').textContent = ratio(w, h);
-
-    $('open-size').hidden = !flat;
-    const provisional = selected && !selected.dimensions && !state.customSize;
-    $('dimensions').textContent =
-      (provisional ? 'Preview · ' : '') +
-      width +
-      ' × ' +
-      height +
-      ' px' +
-      (inset ? ' · ' + decimal(state.bleedMm) + ' mm bleed' : '');
-    $('open-size').title =
-      (provisional ? 'Preview · ' : '') +
-      w +
-      ' × ' +
-      h +
-      ' px · ' +
-      ppi +
-      ' ppi · ' +
-      (inset ? decimal(state.bleedMm) + ' mm bleed' : 'No added bleed');
-    $('open-size').classList.toggle('needs-size', Boolean(provisional));
-    $('size-action').textContent = provisional ? 'Set size' : 'Size';
-    $('open-size').setAttribute(
-      'aria-label',
-      provisional ? 'Set size and bleed' : 'Size and bleed',
-    );
-    $('open-size').querySelector('.size-suffix').hidden = Boolean(provisional);
+    $('open-size').hidden = !flat || !!selected || !custom;
+    const provisional = selected && !template && !state.customSize;
+    const pixels = width + ' × ' + height + ' px';
+    const edit = $('edit-dimensions');
+    edit.disabled = !flat || !$('open-size').hidden;
+    edit.classList.toggle('needs-size', Boolean(provisional));
+    $('dimensions').textContent = provisional ? 'Preview · Set size' : pixels;
+    edit.title = !edit.disabled ? 'Size and bleed · ' + pixels + ' · ' + ppi + ' ppi' : pixels;
+    edit.setAttribute('aria-label', provisional ? 'Preview · Set size and bleed' : edit.title);
     if (!flat) {
       close();
       picker.value = state.format;

@@ -131,13 +131,16 @@
             <h2 id="artboard-title"><i data-icon="frame"></i>Artboard</h2>
             <div id="product-options" hidden>
               <div id="size-options" class="variant-option">
-                <div class="variant-caption">
-                  <label id="size-label" for="product-size">Size</label>
+                <label id="size-label" for="product-size">Size</label>
+                <div class="select-wrap">
+                  <span id="physical-size" aria-hidden="true" hidden>
+                    <span id="size-value"></span><span id="size-ratio"></span>
+                  </span>
+                  <select id="product-size"></select
+                  ><i data-icon="down"></i>
                 </div>
-                <select id="product-size"></select>
               </div>
               <div id="product-background" class="variant-option">
-                <div class="variant-caption"><span id="color-label">Background</span></div>
                 <button
                   type="button"
                   id="color-choice"
@@ -151,10 +154,9 @@
               </div>
             </div>
             <div class="format-tools">
-              <div class="format" id="format-picker">
-                <i data-icon="ratio"></i>
+              <div class="select-wrap" id="format-picker">
                 <select id="format" aria-label="Artboard format"></select>
-                <i class="small" data-icon="down"></i>
+                <i data-icon="down"></i>
               </div>
               <button
                 id="open-size"
@@ -162,13 +164,8 @@
                 aria-controls="size-dialog"
                 aria-expanded="false"
               >
-                <span id="print-ratio" class="mono" hidden></span><span id="size-action">Size</span
-                ><span class="size-suffix"> &amp; bleed</span>
+                Size &amp; bleed<i data-icon="sliders"></i>
               </button>
-            </div>
-            <div id="product-specs" hidden>
-              <span id="product-method"></span>
-              <span class="mono" id="product-pixels"></span>
             </div>
           </div>
           <div id="area-tray" role="group" aria-label="Printable areas" hidden>
@@ -204,7 +201,11 @@
                 title="Enter a seed to revisit a layout"
               />
             </div>
-            <span class="dimensions" id="dimensions"></span>
+            <span id="product-method" hidden></span>
+            <span id="fixed-ratio" class="mono" hidden></span>
+            <button id="edit-dimensions" aria-controls="size-dialog" aria-expanded="false">
+              <span class="dimensions" id="dimensions"></span><i data-icon="sliders"></i>
+            </button>
           </div>
         </section>
         <aside class="controls" aria-label="Composition controls">

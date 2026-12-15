@@ -26,7 +26,7 @@ Light and dark can be pure black and white, the curve endpoints, a deterministic
 
 Use **Generate variation** in the header to draw a new layout and vary grid dimensions, tile span, gutter, frame, ink coverage, stroke weights, motifs, edge fill, curve points, color space, sample count, bias and base colors. **Undo** restores the whole previous state. The seed reproduces a layout for the current controls. To preserve every choice, save the composition.
 
-The pin beside a control keeps its current value through variations. Pin a single motif or stroke weight on or off, or pin the whole selection. Pin the palette together or keep individual control points. Unpinning one member of a pinned group keeps its siblings fixed. You can still edit pinned settings manually. Output is pinned initially. Unpin it to explore screen ratios or available sizes, areas and colors of the chosen product. The product itself stays selected.
+The pin beside a control keeps its current value through variations. Pin a single motif or stroke weight on or off, or pin the whole selection. Pin the palette together or keep individual control points. Unpinning one member of a pinned group keeps its siblings fixed. You can still edit pinned settings manually. Output settings start pinned. On Screen or Custom, unpin the format to explore ratios. On a product, unpin its size, blank color or print area individually. The product itself stays selected.
 
 ## Fourthwall
 
@@ -34,9 +34,9 @@ Choose **Screen** for an aspect ratio, **Custom** for an exact artboard or a Fou
 
 Each printable surface has its own preview above the canvas. Select a preview to edit it, or use the arrows to move between areas. The first time you choose a product, each surface starts with your artwork fitted to that area. Each keeps its own seed, motifs, weights, palette and bleed. Use **Save to account** to keep the whole product. **Export** and individual image downloads use the active surface.
 
-The physical size and blank color apply across the product. For products sold by dimensions, **Ratio & size** lists the actual variants. Selecting a ratio on a preview selects the corresponding size for both sides. Garment sizes keep the print ratio supplied for the selected area. Changes to physical size reload the template dimensions and bleed. A color-only change preserves manual bleed.
+The physical size and blank color apply across the product. For products sold by dimensions, the size menu pairs each size with its ratio. Choose once for both sides. When print areas have different proportions, their tabs show the individual ratios. Garment sizes keep the print ratio supplied for the selected area. Changes to physical size reload the template dimensions and bleed. A color-only change preserves manual bleed.
 
-The **Bleed** control on the canvas shows the allowance per side. Choose a preset, restore the template value or open **Size & bleed** for a custom amount. The shaded band extends beyond the dashed trim line. Exports include the artwork in this band and omit both guides. **Bleed 0 mm** means no extra area has been added.
+Select the pixel dimensions below the canvas for **Size & bleed**, or use the size button in the Custom header. The **Bleed** control on product canvases shows the allowance per side. Choose a preset, restore the template value or open **Size & bleed** for a custom amount. The shaded band extends beyond the dashed trim line. Exports include the artwork in this band and omit both guides. **Bleed 0 mm** means no extra area has been added.
 
 The checked-in [public template catalog](https://docs.fourthwall.com/api-reference/platform/product-templates/list-product-templates-paged) includes 679 templates across 52 categories, with 4,112 color variants available at capture. Inventory and the product list may change. Run `python3 scripts/build-catalog.py` to refresh the data using Python 3 and curl. No shop credentials are needed to read the public catalog.
 

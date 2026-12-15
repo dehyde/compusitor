@@ -38,15 +38,11 @@ export function setupPins({ getState, change, icon }) {
     const label = input.parentElement.querySelector('label');
     label.after(make(input.id, label.textContent));
   }
-  for (const [id, key, label] of [
-    ['product-size', 'productSize', 'product size'],
-    ['color-choice', 'productColor', 'product color'],
-  ]) {
-    $(id).parentElement.querySelector('.variant-caption').append(make(key, label));
-  }
+  $('size-options').append(make('productSize', 'product size'));
+  $('product-background').append(make('productColor', 'product color'));
   $('area-controls').prepend(make('productArea', 'print area'));
   $('seed').after(make('flatSeed', 'layout seed'));
-  $('open-size').after(make('output', 'output format and product options'));
+  $('open-size').after(make('output', 'output format'));
   $('solid-frame').parentElement.after(make('solidFrame', 'solid frame'));
   $('frame-colors').after(make('frameIndex', 'frame color'));
   $('edge-to-edge').parentElement.after(make('edgeToEdge', 'edge fill'));

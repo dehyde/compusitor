@@ -7,7 +7,7 @@ import {
   methodName,
   sizeNote,
 } from './products.mjs';
-import { artboardSize, matchingPreset } from './artboard.mjs';
+import { artboardSize, matchingPreset, ratio } from './artboard.mjs';
 import { createAreaTray } from './area-tray.mjs';
 import { downloadProduct, artworkPNG } from './save-panel.mjs';
 
@@ -259,8 +259,13 @@ export function createProductPanel({
     const single = group?.length === 1;
     const header = $('canvas-header');
     header.dataset.view = group ? (pendingFamily ? 'choosing' : 'product') : key;
+    // A chosen product has its own photo. The family menu keeps all of its images.
+    $('family-thumb').hidden = !!d && !single;
     $('single-product').hidden = !single;
-    if (single) $('single-product').textContent = group[0].name;
+    if (single) {
+      $('single-product').title = group[0].name;
+      $('single-product').textContent = group[0].name;
+    }
     trigger.hidden = !group || single;
     $('product-label').textContent = d?.item.name ?? 'Choose product';
     $('product-thumb').hidden = !d;
@@ -283,14 +288,16 @@ export function createProductPanel({
       button.dataset.product = item.id;
       button.setAttribute('aria-pressed', String(item.id === getState().product?.id));
       caption.textContent = item.name;
+      const technique = methodName(item.method);
+      const variants = !item.colors.length
+        ? 'Unavailable'
+        : item.colors.length === 1
+          ? item.colors[0].name
+          : item.colors.length + ' colors';
       label.textContent =
-        methodName(item.method) +
-        ' · ' +
-        (!item.colors.length
-          ? 'Unavailable'
-          : item.colors.length === 1
-            ? item.colors[0].name
-            : item.colors.length + ' colors');
+        technique.toLowerCase() === variants.toLowerCase()
+          ? technique
+          : technique + ' · ' + variants;
       caption.append(label);
       button.append(thumb(item), caption);
       list.append(button);
@@ -526,13 +533,17 @@ export function createProductPanel({
     $('product-actions').hidden = $('send').hidden = !flat;
     $('artboard-title').hidden = flat;
     $('send').setAttribute('aria-controls', d ? 'transfer' : 'catalog-menu');
-    $('product-specs').hidden = !flat || !d;
+    $('product-method').hidden = !flat || !d;
     $('print').style.backgroundColor = (flat && details(product)?.background) || '';
-    renderAreas(state, flat ? d : null);
-    if (!flat || !d) $('product-options').hidden = true;
+    if (!flat || !d) {
+      $('fixed-ratio').hidden = true;
+      renderAreas(state, null);
+      $('product-options').hidden = true;
+    }
     if (!flat) {
       close();
       lastSelection = null;
+      $('canvas-header').dataset.view = 'cube';
       $('format-picker').hidden = false;
       return;
     }
@@ -546,7 +557,7 @@ export function createProductPanel({
       return;
     }
     const { item, color, method: technique, area: region, background } = d;
-    const { width, height, ppi } = artboardSize(state);
+    const { width, height, w, h, ppi } = artboardSize(state);
     const key = JSON.stringify([
       product,
       width,
@@ -557,16 +568,14 @@ export function createProductPanel({
       state.flatSeed,
       direct,
     ]);
+    const sizes = color?.sizes ?? [];
+    const formats = areaFormats(region, sizes);
+    const current = formats.find((entry) => entry.size === product.size);
+    const ratioInPicker = !!current?.physical && sizes.length > 1;
+    renderAreas(state, d, ratioInPicker);
     if (lastSelection === key) return;
     lastSelection = key;
     $('product-name').textContent = item.name;
-    $('product-method').textContent = [
-      methodName(technique),
-      color?.sizes.length === 1 && !/^one size$/i.test(product.size) ? product.size : '',
-      item.colors.length === 1 && background ? color.name : '',
-    ]
-      .filter(Boolean)
-      .join(' · ');
     $('transfer-detail').textContent = [
       methodName(technique),
       product.size,
@@ -580,35 +589,45 @@ export function createProductPanel({
       $('product-thumb').replaceChildren(thumb(item));
       $('product-thumb').dataset.id = item.id;
     }
-    const sizes = color?.sizes ?? [];
-    const formats = areaFormats(region, sizes);
-    const physical = formats.some((entry) => entry.physical);
-    $('size-label').textContent = physical ? 'Ratio & size' : 'Size';
+    const sizeLabel = ratioInPicker ? 'Size and ratio' : 'Size';
+    size.setAttribute('aria-label', sizeLabel);
+    $('size-label').hidden = ratioInPicker;
+    // On narrow screens the ratio can wrap under the physical dimensions.
+    // Keep one native selector and its full option names for assistive technology.
+    $('physical-size').hidden = !ratioInPicker;
+    if (ratioInPicker) {
+      $('size-value').textContent = product.size.replace(' x ', ' × ');
+      $('size-ratio').textContent = state.customSize ? ratio(w, h) : current.ratio;
+    }
+    $('fixed-ratio').hidden =
+      ratioInPicker || item.areas.length > 1 || (!d.dimensions && !state.customSize);
+    $('fixed-ratio').textContent = ratio(w, h);
+    $('product-method').textContent = [
+      methodName(technique),
+      sizes.length === 1 && !/^one size$/i.test(product.size) ? product.size : '',
+      item.colors.length === 1 && background ? color.name : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
     $('size-options').hidden = sizes.length < 2;
     $('product-background').hidden = item.colors.length < 2;
     $('product-options').hidden = sizes.length < 2 && item.colors.length < 2;
     const options = formats.map((entry) => {
       const label = entry.size.replace(' x ', ' × ');
-      const prefix =
+      const suffix =
         entry.physical && entry.ratio
-          ? (entry.preview ? 'Preview ' : '') + entry.ratio + ' · '
+          ? ' · ' + (entry.preview ? 'Preview ' : '') + entry.ratio
           : '';
-      return [prefix + label, entry.size];
+      return [label + suffix, entry.size];
     });
     setOptions(size, options, product.size);
+    size.title = [sizeLabel, size.selectedOptions[0]?.text].filter(Boolean).join(' · ');
     if (color) {
-      $('color-label').textContent = background
-        ? 'Background'
-        : d.trimOnly
-          ? 'Trim color'
-          : 'Variant';
-      $('color-value').textContent = color.name;
+      const label = background ? 'Background' : d.trimOnly ? 'Trim color' : 'Variant';
+      $('color-value').textContent = color.name.replace(/^All-Over Print \((.+)\)$/i, '$1');
       $('product-dot').style.backgroundColor = color.hex;
-      colorTrigger.title = color.name + ' · ' + color.hex.toUpperCase();
-      colorTrigger.setAttribute(
-        'aria-label',
-        $('color-label').textContent + ', ' + colorTrigger.title,
-      );
+      colorTrigger.title = label + ' · ' + color.name + ' · ' + color.hex.toUpperCase();
+      colorTrigger.setAttribute('aria-label', colorTrigger.title);
       const variants = $('variants');
       if (variants.dataset.id !== item.id) {
         variants.dataset.id = item.id;
@@ -627,14 +646,11 @@ export function createProductPanel({
       for (const b of variants.children)
         b.setAttribute('aria-pressed', String(b.dataset.color === color.name));
     }
-    $('product-pixels').textContent =
-      (!d.dimensions && !state.customSize ? 'Preview · ' : '') + width + ' × ' + height + ' px';
     const note =
       d.dimensions && Math.abs(state.bleedMm - d.dimensions.bleedMm) > 0.0001
         ? 'Custom bleed applied. Check the final size in the Fourthwall designer.'
         : sizeNote(d, state);
-    $('product-specs').title = note;
-    $('product-specs').classList.toggle('preview-size', !d.dimensions && !state.customSize);
+    $('product-method').title = $('product-method').textContent + ' · ' + note;
     $('product-note').textContent =
       (!color ? 'No available variants. ' : '') +
       (background ? 'The product shows through transparent areas in the file. ' : '') +
