@@ -7,7 +7,7 @@ import { shirt } from './print-study/tee.mjs';
 export function placementStudy(state, d) {
   const { item, area, background, color } = d;
   const side = area?.key ?? '';
-  const fabric = background ?? '#f3f1eb';
+  const fabric = background ?? (d.interior ? '#ffffff' : '#f3f1eb');
   const { w, h } = artboardSize(state);
   // Show only the finished trim. Embed the artwork in an isolated SVG image
   // to keep IDs, transparency and clipping independent from the export.

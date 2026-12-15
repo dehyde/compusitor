@@ -241,7 +241,9 @@ export function createSizePanel({ getState, change, mobileLayout, closeEditors }
         String(Math.abs(Number(b.dataset.mm) - state.bleedMm) < 0.00001),
       );
     $('fill-note').textContent =
-      'The full composition fits inside the trim. Extra space and bleed stay transparent.';
+      state.fillMode === 'background'
+        ? 'The background fills the sheet through the bleed. Tiles stay inside the trim.'
+        : 'Extra space and bleed stay transparent. Choose Background under Gutter to fill them.';
     $('trim-toggle').hidden = !inset;
     $('file-size').textContent = width + ' × ' + height + ' px · ' + ppi + ' ppi';
     $('size-note').textContent = customBleed

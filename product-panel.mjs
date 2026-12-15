@@ -309,7 +309,13 @@ export function createProductPanel({
     setOptions(size, options, product.size);
     size.title = [sizeLabel, size.selectedOptions[0]?.text].filter(Boolean).join(' · ');
     if (color) {
-      const label = background ? 'Background' : d.trimOnly ? 'Trim color' : 'Variant';
+      const label = d.interior
+        ? 'Interior color'
+        : background
+          ? 'Product color'
+          : d.trimOnly
+            ? 'Trim color'
+            : 'Variant';
       $('color-value').textContent = color.name.replace(/^All-Over Print \((.+)\)$/i, '$1');
       $('product-dot').style.backgroundColor = color.hex;
       colorTrigger.title = label + ' · ' + color.name + ' · ' + color.hex.toUpperCase();

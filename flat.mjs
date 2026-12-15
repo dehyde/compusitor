@@ -356,19 +356,29 @@ export function drawMotif(name, width, height, ink, turn, level, drawGaps = fals
   }
 }
 
-// Retain the sample indices as the curve moves. A sample that becomes
-// paper would hide the perimeter, so fall back to the ink swatch.
-export function frameSwatches({ ink, paper }, colors) {
+export const fillModes = ['none', 'frame', 'background'];
+
+// Keep the original sample indices as the curve moves. Paper has its own
+// stable index and is only printable when it isn't the product itself.
+export function frameSwatches({ ink, paper }, colors, surface) {
+  const swatches = new Map([[0, ink]]);
   const base = [ink.toUpperCase(), paper.toUpperCase()];
-  return [ink, ...colors.map((color) => (base.includes(color.toUpperCase()) ? null : color))];
+  colors.forEach((color, i) => {
+    if (!base.includes(color.toUpperCase())) swatches.set(i + 1, color);
+  });
+  if (!surface && base[0] !== base[1]) swatches.set(-1, paper);
+  return swatches;
 }
 
 export function renderFlat(settings, colors) {
   const size = artboardSize(settings);
   const { w: width, h: height } = size;
   const { columns, span, flatSeed, gutter, ink, paper } = settings;
-  const framed = settings.solidFrame && gutter > 0;
-  const frameColor = framed ? (frameSwatches(settings, colors)[settings.frameIndex] ?? ink) : null;
+  const mode = settings.fillMode ?? (settings.solidFrame ? 'frame' : 'none');
+  const surface = details(settings.product)?.background;
+  const paintColor = frameSwatches(settings, colors, surface).get(settings.frameIndex) ?? ink;
+  const framed = mode === 'frame' && gutter > 0;
+  const frameColor = framed ? paintColor : null;
   const floating = isFloating(settings);
   const grid = floating
     ? shapeGrid(width, height, settings)
@@ -433,13 +443,21 @@ export function renderFlat(settings, colors) {
     retained.push(...pieces);
     return pieces.map(drawPiece).join('');
   });
-  const body = floating
+  const composition = floating
     ? floatingArt(settings, grid, retained, outline, art, frameColor, colors)
     : frame + art.join('');
+  // The art stays in trim coordinates. Only the backing extends into bleed.
+  // Place it outside the disc clip but inside the product knockout mask.
+  const fillSheet = mode === 'background';
+  const inset = fillSheet ? size.inset : 0;
+  const backing = fillSheet
+    ? `<rect x="${-inset}" y="${-inset}" width="${size.width}" height="${size.height}" fill="${paintColor}"/>`
+    : '';
+  const body = backing + composition;
   // Omit the substrate from the ink layer. A transparent fill alone would
   // reveal the solid ink beneath inverted motifs instead of the product.
   let drawing = body;
-  if (details(settings.product)?.background) {
+  if (surface) {
     const paint = /(fill|stroke)="(#[a-f0-9]{6})"/gi;
     const isGround = (value) => value.toUpperCase() === paper.toUpperCase();
     const stencil = body.replace(
@@ -450,11 +468,7 @@ export function renderFlat(settings, colors) {
       isGround(value) ? key + '="none"' : match,
     );
     drawing =
-      '<defs><mask id="substrate" maskUnits="userSpaceOnUse" x="0" y="0" width="' +
-      width +
-      '" height="' +
-      height +
-      '">' +
+      `<defs><mask id="substrate" maskUnits="userSpaceOnUse" x="${-inset}" y="${-inset}" width="${width + 2 * inset}" height="${height + 2 * inset}">` +
       stencil +
       '</mask></defs><g mask="url(#substrate)">' +
       inks +

@@ -251,6 +251,100 @@
           </div>
         </section>
         <aside class="controls" aria-label="Composition controls" tabindex="0">
+          <section class="card palette-card" id="color-panel" aria-labelledby="palette-heading">
+            <div class="card-head">
+              <h2 id="palette-heading">Color Coordinates</h2>
+              <button
+                id="fold-colors"
+                class="icon-btn"
+                aria-controls="color-controls"
+                aria-expanded="true"
+                aria-label="Collapse Color Coordinates"
+                data-icon="down"
+              ></button>
+              <button
+                id="close-palette"
+                class="icon-btn mobile-close"
+                aria-label="Close colors"
+                data-icon="close"
+              ></button>
+            </div>
+            <div id="color-controls">
+              <div class="curve-panel">
+                <div class="plot-toolbar">
+                  <div
+                    class="space-choices"
+                    aria-label="Drawing space"
+                    role="group"
+                    id="spaces"
+                  ></div>
+                  <div class="view-tools" role="group" aria-label="Camera controls">
+                    <button type="button" id="zoom-out" title="Zoom out" aria-label="Zoom out">
+                      −
+                    </button>
+                    <button type="button" id="zoom-in" title="Zoom in" aria-label="Zoom in">
+                      +
+                    </button>
+                    <button
+                      type="button"
+                      id="reset-view"
+                      aria-label="Reset view"
+                      title="Reset view"
+                    >
+                      100%
+                    </button>
+                  </div>
+                </div>
+                <div
+                  class="plot-wrap"
+                  id="plot-wrap"
+                  role="group"
+                  tabindex="0"
+                  aria-label="Color space. Arrow keys rotate the view. Plus and minus zoom. Home resets the view."
+                  aria-describedby="plot-hint"
+                >
+                  <div id="plot"></div>
+                  <div id="plot-handles"></div>
+                </div>
+              </div>
+              <p class="plot-hint" id="plot-hint">
+                Drag to rotate. Click then scroll to zoom. Shift-drag to pan.
+              </p>
+              <div class="palette-preview">
+                <div id="swatches" class="swatches" role="img" aria-label="Print palette"></div>
+                <div id="print-limits">
+                  <div class="control-row">
+                    <span>Print palette</span><span id="match-note"></span>
+                  </div>
+                  <div id="product-limit" role="group" hidden title="Pinned to this print area">
+                    <strong><i data-icon="lock"></i><span id="print-method"></span></strong>
+                    <span id="print-guide"></span>
+                  </div>
+                  <div id="color-targets" role="group" aria-label="Output color limits"></div>
+                </div>
+              </div>
+              <div id="material-bank" hidden></div>
+              <p class="gamut-note" id="gamut-note" hidden>
+                The curve extends beyond sRGB. Displayed colors use the nearest channel values.
+              </p>
+              <div class="curve-pins">
+                <span>Curve points</span>
+                <div id="point-pins"></div>
+              </div>
+              <div class="ranges" id="palette-ranges"></div>
+              <div class="control-row color-mode">
+                <label for="color-mode" id="mode-label">Light &amp; dark</label>
+                <select id="color-mode">
+                  <option value="pure">Pure black &amp; white</option>
+                  <option value="endpoints">Palette endpoints</option>
+                  <option value="random">Random palette colors</option>
+                  <option value="luminance">Brightest &amp; darkest</option>
+                  <option value="custom" hidden>Saved custom colors</option>
+                </select>
+              </div>
+              <p id="product-advice"></p>
+            </div>
+          </section>
           <section class="card" id="structure-panel">
             <div class="card-head">
               <h2>Structure</h2>
@@ -333,14 +427,31 @@
                 </div>
               </div>
               <div class="ranges" id="grid-controls"></div>
-              <div id="gutter-group" role="group" aria-label="Gutter and frame">
+              <div id="gutter-group" role="group" aria-label="Gutter and fill">
                 <div class="ranges" id="gutter-controls"></div>
-                <label class="frame-toggle">
-                  <input id="solid-frame" type="checkbox" aria-controls="frame-colors" />
-                  Solid gutter &amp; frame
-                </label>
-                <div id="frame-colors" role="group" aria-label="Gutter and frame color" hidden></div>
-                <small id="zero-gutter" hidden>Increase the gutter to see its color.</small>
+                <div class="fill-choice">
+                  <div
+                    id="fill-mode"
+                    class="shape-options"
+                    role="group"
+                    aria-label="Fill around tiles"
+                  >
+                    <button value="none" title="Leave all space around the tiles transparent">
+                      None
+                    </button>
+                    <button value="frame" title="Color the gutters and a matching frame">
+                      Frame
+                    </button>
+                    <button
+                      value="background"
+                      title="Color the gutters and all surrounding space through the bleed"
+                    >
+                      Background
+                    </button>
+                  </div>
+                </div>
+                <div id="frame-colors" role="group" aria-label="Fill color" hidden></div>
+                <small id="zero-gutter" hidden>Increase the gutter to see the frame.</small>
               </div>
               <fieldset class="faces">
                 <legend>Stroke weights</legend>
@@ -359,28 +470,6 @@
               </fieldset>
             </div>
           </section>
-          <section class="card palette-card">
-            <div class="card-head">
-              <h2>Color Coordinates</h2>
-            </div>
-            <div class="palette-overview">
-              <div id="mini-plot" aria-hidden="true"></div>
-              <div>
-                <div class="palette-info">
-                  <span id="palette-name"></span><span id="space-label" class="mono"></span>
-                </div>
-                <div
-                  id="swatches"
-                  class="swatches"
-                  role="img"
-                  aria-label="Current print palette"
-                ></div>
-              </div>
-            </div>
-            <button class="edit-btn" id="edit-palette" title="Edit color curve">
-              <i data-icon="curve"></i>Edit color curve<i class="last" data-icon="arrow"></i>
-            </button>
-          </section>
         </aside>
       </div>
     </main>
@@ -393,7 +482,7 @@
       >
         <i data-icon="sliders"></i>Structure
       </button>
-      <button id="mobile-colors" type="button" aria-controls="palette-dialog" aria-expanded="false">
+      <button id="mobile-colors" type="button" aria-controls="color-panel" aria-expanded="false">
         <i data-icon="curve"></i>Colors
       </button>
       <button
@@ -476,9 +565,20 @@
     >
       <div id="variants" role="group" aria-label="Fourthwall colors"></div>
     </div>
-    <div class="canvas-menu" id="bleed-menu" role="dialog" aria-label="Bleed and safety guides" hidden>
+    <div
+      class="canvas-menu"
+      id="bleed-menu"
+      role="dialog"
+      aria-label="Bleed and safety guides"
+      hidden
+    >
       <div id="safe-options" hidden>
-        <label><input id="show-safe" type="checkbox" checked aria-describedby="safe-hint" /><span id="safe-label">Show safe area</span></label>
+        <label
+          ><input id="show-safe" type="checkbox" checked aria-describedby="safe-hint" /><span
+            id="safe-label"
+            >Show safe area</span
+          ></label
+        >
         <p id="safe-hint"></p>
       </div>
       <strong>Bleed per side</strong>
@@ -744,79 +844,6 @@
         </div>
         <p id="size-error" role="alert" hidden></p>
         <button id="size-done" class="primary done">Done</button>
-      </div>
-    </dialog>
-    <dialog id="palette-dialog" aria-labelledby="palette-heading">
-      <div class="dialog-head">
-        <h2 id="palette-heading">Color Coordinates</h2>
-        <button
-          id="close-palette"
-          class="icon-btn"
-          aria-label="Close palette editor"
-          data-icon="close"
-          autofocus
-        ></button>
-      </div>
-      <div class="palette-preview">
-        <div id="print-limits">
-          <div class="control-row"><span>Print palette</span><span id="match-note"></span></div>
-          <div id="product-limit" role="group" hidden title="Pinned to this print area">
-            <strong><i data-icon="lock"></i><span id="print-method"></span></strong>
-            <span id="print-guide"></span>
-          </div>
-          <div id="color-targets" role="group" aria-label="Output color limits"></div>
-        </div>
-        <div id="dialog-swatches" class="swatches" role="img" aria-label="Print palette"></div>
-      </div>
-      <div class="dialog-body">
-        <div class="curve-panel">
-          <div class="plot-toolbar">
-            <div class="space-choices" aria-label="Drawing space" role="group" id="spaces"></div>
-            <div class="view-tools" role="group" aria-label="Camera controls">
-              <button type="button" id="zoom-out" title="Zoom out" aria-label="Zoom out">−</button>
-              <button type="button" id="zoom-in" title="Zoom in" aria-label="Zoom in">+</button>
-              <button type="button" id="reset-view" aria-label="Reset view" title="Reset view">
-                100%
-              </button>
-            </div>
-          </div>
-          <div
-            class="plot-wrap"
-            id="plot-wrap"
-            role="group"
-            tabindex="0"
-            aria-label="Color space. Arrow keys rotate the view. Plus and minus zoom. Home resets the view."
-            aria-describedby="plot-hint"
-          >
-            <div id="plot"></div>
-            <div id="plot-handles"></div>
-          </div>
-        </div>
-        <p class="plot-hint" id="plot-hint">
-          Drag the background to rotate, or drag a point to edit the curve. Pinch or scroll to zoom.
-          Shift-drag to pan.
-        </p>
-        <p class="gamut-note" id="gamut-note" hidden>
-          The curve extends beyond sRGB. Displayed colors use the nearest channel values.
-        </p>
-        <p id="product-advice"></p>
-        <div id="material-bank" hidden></div>
-        <div class="curve-pins">
-          <span>Curve points</span>
-          <div id="point-pins"></div>
-        </div>
-        <div class="ranges" id="palette-ranges"></div>
-        <div class="control-row color-mode">
-          <label for="color-mode" id="mode-label">Light &amp; dark</label>
-          <select id="color-mode">
-            <option value="pure">Pure black &amp; white</option>
-            <option value="endpoints">Palette endpoints</option>
-            <option value="random">Random palette colors</option>
-            <option value="luminance">Brightest &amp; darkest</option>
-            <option value="custom" hidden>Saved custom colors</option>
-          </select>
-        </div>
-        <button class="primary done" id="done">Done</button>
       </div>
     </dialog>
     <div role="status" id="notice" class="notice"></div>

@@ -26,7 +26,7 @@ test('the footprint, frame and placement fit the short trim axis regardless of a
             shape: 'circle',
             shapeSize,
             placement,
-            solidFrame,
+            fillMode: solidFrame ? 'frame' : 'none',
             bleedMm: 3.175,
             gutter: 30,
           };

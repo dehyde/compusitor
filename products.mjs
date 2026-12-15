@@ -113,15 +113,16 @@ export function details(product) {
   const dimensions = areaSize(area, color?.sizes ?? [], product.size);
   // Knitted and all-over artwork defines its own base. Some listed colors
   // describe trim, frames or mug interiors, not the printable surface.
+  const interior = /mug with color inside/i.test(item.name) ? (color?.hex ?? null) : null;
   const trimOnly =
-    /color inside|framed|all-over print/i.test(item.name) || item.method === 'ALL_OVER_PRINT';
+    !!interior || /framed|all-over print/i.test(item.name) || item.method === 'ALL_OVER_PRINT';
   const background =
     color &&
     !trimOnly &&
     !/^(printed|knitted|all-over print|clear.*|matte|glossy|semi glossy|satin)$/i.test(color.name)
       ? color.hex
       : null;
-  return { item, color, area, method, target, dimensions, background, trimOnly };
+  return { item, color, area, method, target, dimensions, background, interior, trimOnly };
 }
 
 // A blank print region must never inherit another product's pixels. Use the

@@ -24,7 +24,7 @@ export function example(index = 0) {
     columns: 6,
     span: 3,
     gutter: 6,
-    solidFrame: true,
+    fillMode: 'frame',
     frameIndex: 1,
     motifs: motifs.filter((m) => !['Waves', '1:1 waves', 'Grid'].includes(m)),
     weights: [3, 4, 5],

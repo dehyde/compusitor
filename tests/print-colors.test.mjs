@@ -97,7 +97,7 @@ test('test sheets respect real print areas and only sample paints used in the ar
   assert.deepEqual(printSize('shirt', 'Landscape'), { width: 1800, height: 2400, dpi: 150 });
   assert.deepEqual(printSize('poster', 'Portrait'), { width: 3600, height: 4800, dpi: 300 });
   assert.equal(printSize('knit', 'Square'), undefined);
-  const { colors, svg } = artwork({ ...example(), coverage: 0, solidFrame: false });
+  const { colors, svg } = artwork({ ...example(), coverage: 0, fillMode: 'none' });
   assert.deepEqual(colors, ['#000000', '#FFFFFF']);
   const invert = new Map(colors.map((c, i) => [c, colors[1 - i]]));
   assert.equal(recolor(recolor(svg, invert), invert), svg);

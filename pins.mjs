@@ -1,6 +1,6 @@
 import { motifs, weightLevels } from './flat.mjs';
 import { curveStops, productLocks } from './palette.mjs';
-import { parentPin, pinGroups, shuffleSetting } from './variation.mjs';
+import { parentPin, pinGroups, shuffleGroup } from './variation.mjs';
 
 export function setupPins({ getState, change, icon, announce }) {
   const $ = (id) => document.getElementById(id);
@@ -44,13 +44,12 @@ export function setupPins({ getState, change, icon, announce }) {
   $('area-controls').prepend(make('productArea', 'print area'));
   $('seed').after(make('flatSeed', 'layout seed'));
   $('open-size').after(make('output', 'output format'));
-  $('solid-frame').parentElement.after(make('solidFrame', 'solid frame'));
-  $('frame-colors').after(make('frameIndex', 'frame color'));
+  $('fill-mode').parentElement.after(make('fillMode', 'fill mode'));
+  $('frame-colors').after(make('frameIndex', 'fill color'));
   $('extra-padding').parentElement.after(make('edgeToEdge', 'extra outer padding'));
   $('spaces').after(make('space', 'color space'));
   $('color-mode').before(make('colorMode', 'light and dark mode'));
-  document.querySelector('.palette-card .card-head').append(make('palette', 'whole palette'));
-  $('palette-heading').after(make('palette', 'whole palette'));
+  $('palette-heading').after(make('palette', 'Color Coordinates'));
   for (const [i, name] of ['start', 'first handle', 'second handle', 'end'].entries()) {
     const b = make('stop:' + i, name + ' point');
     b.classList.add('point-pin');
@@ -71,7 +70,7 @@ export function setupPins({ getState, change, icon, announce }) {
       cell.append(control, make(key + ':' + item, control.textContent));
     }
   }
-  for (const k of ['solidFrame', 'frameIndex', 'edgeToEdge']) {
+  for (const k of ['fillMode', 'frameIndex', 'edgeToEdge']) {
     const pin = buttons.find((b) => b.dataset.pin === k),
       holder = document.createElement('div');
     holder.className = 'pin-line';
@@ -81,6 +80,11 @@ export function setupPins({ getState, change, icon, announce }) {
   }
   for (const pin of buttons) {
     const { pin: key, label } = pin.dataset;
+    const pair = document.createElement('span');
+    pair.className = 'pin-actions';
+    pin.replaceWith(pair);
+    pair.append(pin);
+    if (!['palette', 'motifs', 'weights'].includes(key)) continue;
     const shuffle = document.createElement('button');
     shuffle.type = 'button';
     shuffle.className = 'shuffle';
@@ -92,17 +96,14 @@ export function setupPins({ getState, change, icon, announce }) {
       const state = getState();
       const seed =
         (state.flatSeed + 1 + (crypto.getRandomValues(new Uint32Array(1))[0] % 4294967295)) >>> 0;
-      const patch = shuffleSetting(state, key, seed);
+      const patch = shuffleGroup(state, key, seed);
       if (!Object.keys(patch).some((k) => JSON.stringify(patch[k]) !== JSON.stringify(state[k]))) {
         announce('No other option is available with these settings and pins.');
         return;
       }
       change(patch);
     };
-    const pair = document.createElement('span');
-    pair.className = 'pin-actions';
-    pin.replaceWith(pair);
-    pair.append(shuffle, pin);
+    pair.prepend(shuffle);
   }
   return function render() {
     const state = getState();
@@ -110,8 +111,8 @@ export function setupPins({ getState, change, icon, announce }) {
     for (const b of buttons) {
       const { pin: key, label } = b.dataset;
       const pair = b.parentElement,
-        shuffle = pair.firstElementChild;
-      pair.hidden = state.mode !== 'flat' || (key === 'frameIndex' && !state.solidFrame);
+        shuffle = pair.querySelector('.shuffle');
+      pair.hidden = state.mode !== 'flat' || (key === 'frameIndex' && state.fillMode === 'none');
       const locked = productLocks(state, key);
       if (!b.firstChild || locked !== b.disabled) {
         b.disabled = locked;
@@ -129,9 +130,10 @@ export function setupPins({ getState, change, icon, announce }) {
           : 'Keep ' + label + scope + ' when generating a variation');
       b.setAttribute('aria-label', message || 'Pin ' + label);
       b.setAttribute('aria-pressed', String(effective));
-      shuffle.hidden = locked;
-      shuffle.disabled = effective || (key === 'colorMode' && $('color-mode').disabled);
-      shuffle.title = effective ? 'Unpin ' + label + ' to shuffle' : 'Shuffle ' + label;
+      if (shuffle) {
+        shuffle.disabled = effective;
+        shuffle.title = effective ? 'Unpin ' + label + ' to shuffle' : 'Shuffle ' + label;
+      }
       if (key.startsWith('stop:')) b.style.setProperty('--point', stops[Number(key.at(-1))]);
     }
   };

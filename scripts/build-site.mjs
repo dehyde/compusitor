@@ -18,6 +18,7 @@ for (const name of [
   'memphis.svg',
   'favicon.svg',
   'app.mjs',
+  'draft.mjs',
   'catalog.mjs',
   'products.mjs',
   'knit-guides.mjs',

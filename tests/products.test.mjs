@@ -12,7 +12,7 @@ import {
 import { artboardSize, validArtboard } from '../artboard.mjs';
 import { example } from '../print-study/materials.mjs';
 import { readSnapshot, selectProduct } from '../compositions.mjs';
-import { variation } from '../variation.mjs';
+import { shuffleGroup, variation } from '../variation.mjs';
 import { renderFlat, tileSpanLimit, partition } from '../flat.mjs';
 import { outputPalette, curveStops, curvePlot, sampleColors } from '../palette.mjs';
 import { inReference, threads } from '../print-colors.mjs';
@@ -199,7 +199,7 @@ test('variation explores all groups and respects pinned curve points and group s
     'span',
     'gutter',
     'coverage',
-    'solidFrame',
+    'fillMode',
     'frameIndex',
     'motifs',
     'weights',
@@ -382,7 +382,7 @@ test('a material is a single locked swatch outside the printable thread budget',
 
 test('unpinned trim colors still vary independently of print area, size and custom bleed', () => {
   const s = {
-    ...settings('Ceramic Mug with Color Inside'),
+    ...settings('Premium Framed Art Print'),
     pins: ['productArea', 'productSize'],
     bleedMm: 1,
   };
@@ -493,4 +493,59 @@ test('manual artwork scales only unsized panels and preserves custom size, bleed
   const area = productArtwork(tote);
   assert.deepEqual([area.width, area.height, area.reason], [1500, 1500, '']);
   assert.equal(productArtwork({ ...tote, bleedMm: 2 }).reason, 'Restore template bleed');
+});
+
+test('colored mug interiors guide the curve but never replace the printable exterior', () => {
+  const red = { ...settings('Ceramic Mug with Color Inside', { color: 'Red' }), pins: [] };
+  const blue = readSnapshot(selectProduct(red, { ...red.product, color: 'Blue' }));
+  assert.equal(details(red.product).interior.toUpperCase(), '#E32A2D');
+  assert.equal(outputPalette(red).anchor, '#E32A2D');
+  assert.equal(outputPalette(blue).anchor, '#1E9FCD');
+  assert.equal(curveStops(blue)[3], '#1E9FCD');
+  assert.deepEqual(blue.stops, red.stops);
+  assert.notDeepEqual(outputPalette(red).colors, outputPalette(blue).colors);
+  assert.notDeepEqual(
+    curvePlot(red, homeCamera()).handles[3],
+    curvePlot(blue, homeCamera()).handles[3],
+  );
+  for (const patch of [{}, variation(blue, 42), shuffleGroup(blue, 'palette', 17)]) {
+    const s = readSnapshot({ ...blue, ...patch });
+    assert.equal(s.product.color, 'Blue');
+    const { anchor, surface, base, colors, requested } = outputPalette(s);
+    assert.equal(anchor, '#1E9FCD');
+    assert.equal(surface, null);
+    assert.equal(requested.length, s.count + 2);
+    assert.notEqual(base.paper, anchor);
+    assert.doesNotMatch(renderFlat({ ...s, ...base }, colors), /id="substrate"/);
+  }
+  const black = selectProduct(blue, { ...blue.product, color: 'Black' });
+  assert.equal(outputPalette(black).anchor, null);
+  assert.deepEqual(curveStops(black), red.stops);
+  assert.notEqual(variation(black, 42).stops[3], black.stops[3]);
+});
+
+test('a pinned background reaches bleed while the product substrate still shows through the tiles', () => {
+  const current = settings('Econscious Organic Cotton Tote', { color: 'Oyster', area: 'front' });
+  const s = {
+    ...current,
+    fillMode: 'background',
+    frameIndex: 0,
+    pins: ['fillMode', 'frameIndex'],
+    bleedMm: 3.175,
+  };
+  const other = selectProduct(s, s.product).otherAreas[0];
+  assert.equal(other.fillMode, 'background');
+  assert.equal(other.frameIndex, 0);
+  const { width, height, inset } = artboardSize(s);
+  const { base, colors } = outputPalette(s);
+  const svg = renderFlat({ ...s, ...base }, colors);
+  const bounds =
+    'x="' + -inset + '" y="' + -inset + '" width="' + width + '" height="' + height + '"';
+  assert.ok(
+    svg.includes('maskUnits="userSpaceOnUse" ' + bounds + '><rect ' + bounds + ' fill="white"/>'),
+  );
+  assert.ok(
+    svg.includes('<g mask="url(#substrate)"><rect ' + bounds + ' fill="' + base.ink + '"/>'),
+  );
+  assert.ok(!svg.includes(base.paper));
 });

@@ -1,3 +1,4 @@
+import { readDraft, rememberDraft } from './draft.mjs';
 import { createProductPanel } from './product-panel.mjs';
 import { details, methodName } from './products.mjs';
 import { variation } from './variation.mjs';
@@ -19,6 +20,7 @@ import {
 import { palettes, outputPalette, luminance } from './palette.mjs';
 import { targets, garmentAdvice } from './print-colors.mjs';
 import {
+  defaultPins,
   flatRanges,
   metadataId,
   snapshot,
@@ -32,7 +34,6 @@ import { createSavePanel, exportArtwork } from './save-panel.mjs';
 import { createCurveEditor } from './curve-editor.mjs';
 
 const $ = (id) => document.getElementById(id);
-const storageKey = 'box-matrix-playground-v1';
 const defaults = {
   ...shapeDefaults,
   mode: 'flat',
@@ -42,7 +43,7 @@ const defaults = {
   columns: 6,
   span: 3,
   gutter: 4,
-  solidFrame: false,
+  fillMode: 'none',
   frameIndex: 0,
   motifs: [...motifs],
   weights: [...weightLevels],
@@ -56,7 +57,7 @@ const defaults = {
   trim: null,
   product: null,
   otherAreas: [],
-  pins: ['output'],
+  pins: defaultPins,
   paletteSeed: null,
   customSize: false,
   bleedMm: 0,
@@ -79,7 +80,7 @@ const cubeRanges = {
 const ranges = { ...flatRanges, ...cubeRanges };
 function restore() {
   try {
-    const saved = JSON.parse(localStorage.getItem(storageKey));
+    const saved = readDraft();
     // Keep the user's previously chosen paper and ink when migrating saved work.
     if (saved && !Object.hasOwn(saved, 'colorMode')) saved.colorMode = 'custom';
     // Older saves contain the cube settings, with no flat editor fields yet.
@@ -103,8 +104,8 @@ function restore() {
     )
       return structuredClone(defaults);
     if (!isColorMode(s.colorMode)) s.colorMode = 'pure';
-    s.solidFrame = s.solidFrame === true;
-    if (!Number.isInteger(s.frameIndex) || s.frameIndex < 0 || s.frameIndex > s.count)
+    if (saved?.solidFrame === true && saved.fillMode === undefined) s.fillMode = 'frame';
+    if (!Number.isInteger(s.frameIndex) || s.frameIndex < -1 || s.frameIndex > s.count)
       s.frameIndex = 0;
     // Inner curve handles remain free to move beyond the display gamut.
     s.allowOutside = true;
@@ -377,42 +378,45 @@ $('seed').onchange = () => {
 $('seed').onkeydown = (e) => {
   if (e.key === 'Enter') $('seed').blur();
 };
-$('solid-frame').onchange = (e) => change({ solidFrame: e.target.checked });
+$('fill-mode').onclick = (event) => {
+  const fillMode = event.target.closest('button')?.value;
+  if (fillMode && fillMode !== state.fillMode) change({ fillMode });
+};
 $('frame-colors').onclick = (e) => {
   const btn = e.target.closest('button');
   if (btn) change({ frameIndex: Number(btn.dataset.index) });
 };
-function drawFrame(colors, base) {
-  $('solid-frame').checked = state.solidFrame;
-  $('zero-gutter').hidden = !state.solidFrame || state.gutter > 0;
+function drawFrame({ colors, base, surface }) {
+  const { fillMode, frameIndex, gutter } = state;
+  for (const btn of $('fill-mode').children)
+    btn.setAttribute('aria-pressed', String(fillMode === btn.value));
+  $('zero-gutter').hidden = fillMode !== 'frame' || gutter > 0;
   const group = $('frame-colors');
-  group.hidden = !state.solidFrame;
+  group.hidden = fillMode === 'none';
   if (group.hidden) return;
-  const swatches = frameSwatches(base, colors);
-  const selected = swatches[state.frameIndex] ? state.frameIndex : 0;
-  if (group.childElementCount !== swatches.length) {
+  const swatches = frameSwatches(base, colors, surface);
+  const selected = swatches.has(frameIndex) ? frameIndex : 0;
+  const indices = Array.from(swatches.keys());
+  if (group.dataset.indices !== indices.join()) {
+    group.dataset.indices = indices.join();
     group.replaceChildren(
-      ...swatches.map((_, i) => {
+      ...indices.map((index) => {
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.dataset.index = i;
+        btn.dataset.index = index;
         return btn;
       }),
     );
   }
-  swatches.forEach((color, i) => {
-    const btn = group.children[i];
-    btn.hidden = !color;
-    if (!color) {
-      btn.removeAttribute('aria-pressed');
-      return;
-    }
-    const label = (i ? 'Sample ' + i : 'Ink') + ' ' + color;
+  for (const btn of group.children) {
+    const i = Number(btn.dataset.index);
+    const color = swatches.get(i);
+    const label = (i === -1 ? 'Paper' : i ? 'Sample ' + i : 'Ink') + ' ' + color;
     btn.style.setProperty('--chip', color);
     btn.title = label;
     btn.setAttribute('aria-label', label);
     btn.setAttribute('aria-pressed', String(i === selected));
-  });
+  }
 }
 
 let drag;
@@ -472,15 +476,31 @@ print.onkeydown = (e) => {
   change({ placement: moveShape(state, size, direction[0] * step, direction[1] * step) });
 };
 
-const dialog = $('palette-dialog');
 const mobileLayout = matchMedia('(max-width: 720px), (max-height: 500px) and (pointer: coarse)');
 function closeStructure() {
   document.body.classList.remove('structure-open');
   $('mobile-structure').setAttribute('aria-expanded', 'false');
 }
 function closeColors() {
-  if (dialog.open) dialog.close();
+  if (!document.body.classList.contains('colors-open')) return;
+  document.body.classList.remove('colors-open');
+  $('mobile-colors').setAttribute('aria-expanded', 'false');
+  commit();
 }
+function syncColorPanel() {
+  const expanded = $('fold-colors').getAttribute('aria-expanded') === 'true';
+  $('color-controls').hidden = !expanded && !mobileLayout.matches;
+  $('fold-colors').setAttribute(
+    'aria-label',
+    (expanded ? 'Collapse' : 'Expand') + ' Color Coordinates',
+  );
+}
+$('fold-colors').onclick = () => {
+  const button = $('fold-colors');
+  button.setAttribute('aria-expanded', String(button.getAttribute('aria-expanded') !== 'true'));
+  syncColorPanel();
+  button.closest('.controls').scrollTop = 0;
+};
 const renderPins = setupPins({ getState: () => state, change, icon, announce });
 const productPanel = createProductPanel({
   icon,
@@ -536,43 +556,18 @@ $('mobile-structure').onclick = () => {
 };
 $('close-structure').onclick = closeStructure;
 $('mobile-colors').onclick = () => {
-  if (dialog.open) {
-    closeColors();
-    return;
-  }
-  $('edit-palette').click();
-};
-$('edit-palette').onclick = () => {
+  if (document.body.classList.contains('colors-open')) return closeColors();
   productPanel.close();
   sizePanel.close();
   savePanel.close();
   closeStructure();
-  if (mobileLayout.matches) {
-    document.body.classList.add('colors-open');
-    $('mobile-colors').setAttribute('aria-expanded', 'true');
-    dialog.show();
-  } else dialog.showModal();
-  drawPalette();
+  document.body.classList.add('colors-open');
+  $('mobile-colors').setAttribute('aria-expanded', 'true');
+  $('color-panel').scrollTop = 0;
 };
-$('done').onclick = $('close-palette').onclick = closeColors;
-dialog.addEventListener('click', (event) => {
-  if (mobileLayout.matches) return;
-  const r = dialog.getBoundingClientRect();
-  if (
-    event.target === dialog &&
-    (event.clientX < r.left ||
-      event.clientX > r.right ||
-      event.clientY < r.top ||
-      event.clientY > r.bottom)
-  )
-    dialog.close();
-});
-dialog.addEventListener('close', () => {
-  document.body.classList.remove('colors-open');
-  $('mobile-colors').setAttribute('aria-expanded', 'false');
-  commit();
-});
+$('close-palette').onclick = closeColors;
 mobileLayout.addEventListener('change', () => {
+  syncColorPanel();
   productPanel.close();
   sizePanel.close();
   savePanel.close();
@@ -627,7 +622,11 @@ function updateLimits({ matches, target, requested, surface }, colors) {
     : modeLabels;
   for (const [i, label] of labels.entries()) $('color-mode').options[i].textContent = label;
   $('color-mode').disabled = false;
-  if (state.mode !== 'flat') return;
+  if (state.mode !== 'flat') {
+    $('material-bank').hidden = true;
+    $('swatches').classList.remove('limited');
+    return;
+  }
   const product = details(state.product);
   const total = matches.wanted.length;
   const inks = colors.filter((c) => c.toUpperCase() !== surface);
@@ -708,12 +707,10 @@ function updateLimits({ matches, target, requested, surface }, colors) {
     HOLO_STICKER: 'White areas reveal the holographic backing.',
   };
   const notes = {
-    screen:
-      garmentAdvice(inks) +
-      ' Sample posters and mugs to check color. CMYK uses a coated paper reference.',
+    screen: garmentAdvice(inks),
     print: product
       ? (guidance[product.method] ?? 'Check color with a physical sample.') +
-        ' The guide uses coated paper as a reference. Actual colors may vary.'
+        ' CMYK estimates use coated paper.'
       : 'FOGRA39 simulates coated offset paper. Check Fourthwall shirts, posters and mugs with a sample.',
     thread: 'Fourthwall lists 15 thread colors. Actual stitches can vary.',
     knit: 'Based on Fourthwall’s 36 yarn swatches. Trim and base count toward the limit.',
@@ -729,10 +726,10 @@ function updateLimits({ matches, target, requested, surface }, colors) {
     $('color-mode').options[0].textContent = surface
       ? 'Nearest black or white'
       : 'Nearest black & white';
-  $('dialog-swatches').classList.toggle('limited', target !== 'screen');
-  for (const [i, swatch] of Array.from($('dialog-swatches').children).entries()) {
+  $('swatches').classList.toggle('limited', target !== 'screen');
+  for (const [i, swatch] of Array.from($('swatches').children).entries()) {
     const from = requested[i];
-    if (from.toUpperCase() === colors[i].toUpperCase()) continue;
+    if (!from || from.toUpperCase() === colors[i].toUpperCase()) continue;
     swatch.style.setProperty('--requested', from);
     swatch.title = from + ' → ' + colors[i];
   }
@@ -740,28 +737,23 @@ function updateLimits({ matches, target, requested, surface }, colors) {
 function writeLimit(id, value) {
   if ($(id).textContent !== value) $(id).textContent = value;
 }
-function drawPalette(output = outputPalette(state, dialog.open && state.mode === 'flat')) {
+function drawPalette(output) {
   const {
     colors: samples,
     base: { ink, paper },
-    target,
     surface,
     anchor,
   } = output;
-  const product = state.mode === 'flat' && details(state.product);
-  $('palette-name').textContent = product
-    ? methodName(product.method)
-    : target === 'screen'
-      ? 'Color curve'
-      : targets[target];
-  $('space-label').textContent =
-    (state.space === 'lab' ? 'Lab' : state.space.toUpperCase()) + ' · ' + state.count + ' samples';
   const colors = [ink, ...samples, paper];
-  const strip = colors
+  // A colored mug interior is an extra physical swatch, never the paper
+  // or an extra ink used in print-limit calculations.
+  const interior = anchor && !surface;
+  const displayed = interior ? [...colors, anchor] : colors;
+  const strip = displayed
     .map((c, i) => {
-      if (anchor && i === colors.length - 1) {
+      if (anchor && i === displayed.length - 1) {
         const contrast = luminance(c) > 0.179 ? 'black' : 'white';
-        return `<span class="product-anchor" style="background-color:${c};color:${contrast}" title="Locked product color · ${c}">${icon('lock')}</span>`;
+        return `<span class="product-anchor" style="background-color:${c};color:${contrast}" title="Locked ${interior ? 'mug interior' : 'product color'} · ${c}">${icon('lock')}</span>`;
       }
       return '<span style="background-color:' + c + '" title="' + c + '"></span>';
     })
@@ -776,12 +768,12 @@ function drawPalette(output = outputPalette(state, dialog.open && state.mode ===
       : ', paper ') +
     paper;
   $('swatches').innerHTML = strip;
-  $('swatches').setAttribute('aria-label', label);
+  $('swatches').setAttribute(
+    'aria-label',
+    label + (interior ? ', locked mug interior ' + state.product.color + ' ' + anchor : ''),
+  );
   renderCurveView(output);
-  if (!dialog.open) return;
-  $('dialog-swatches').innerHTML = strip;
   updateLimits(output, colors);
-  $('dialog-swatches').setAttribute('aria-label', label);
   for (const btn of $('spaces').children)
     btn.setAttribute('aria-pressed', String(btn.dataset.space === state.space));
   $('color-mode').value = state.colorMode;
@@ -830,18 +822,20 @@ function draw() {
     btn.setAttribute('aria-pressed', String(state.textures.includes(btn.dataset.texture)));
   $('seed').value = state[seedKey()];
   productPanel.render();
-  renderPins();
   print.dataset.mode = state.mode;
   const render = flat ? renderFlat : renderPrint;
-  const output = outputPalette(state, dialog.open && flat);
+  const output = outputPalette(state, flat);
   const movable = flat && isFloating(state);
-  print.classList.toggle('transparent-sheet', flat && !output.surface);
+  print.classList.toggle(
+    'transparent-sheet',
+    flat && !output.surface && !details(state.product)?.interior,
+  );
   print.classList.toggle('movable', movable);
   print.tabIndex = movable ? 0 : -1;
   const { colors, base } = output;
   print.innerHTML = render({ ...state, ...base }, colors);
   if (flat) {
-    drawFrame(colors, base);
+    drawFrame(output);
     const metadata = document.createElementNS('http://www.w3.org/2000/svg', 'metadata');
     metadata.id = metadataId;
     metadata.textContent = JSON.stringify(snapshot(state));
@@ -855,7 +849,9 @@ function draw() {
       ? ''
       : 'Drag horizontally to rotate';
   drawPalette(output);
+  renderPins();
   updateHistory();
+  rememberDraft(state);
 }
 let noticeTimer;
 function announce(message) {
@@ -879,6 +875,10 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !exportOptions.hidden) {
     setExport(false);
     $('export').focus();
+  }
+  if (e.key === 'Escape' && !e.defaultPrevented) {
+    closeColors();
+    closeStructure();
   }
   if (e.target.matches('input,textarea,select,[contenteditable]')) return;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {

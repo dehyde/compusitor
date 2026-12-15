@@ -23,7 +23,7 @@ test('bleed surrounds identical trim geometry and never adds guides to the SVG',
         ...example(),
         trim: { width: 3600, height: 4800, ppi: 300 },
         edgeToEdge,
-        solidFrame,
+        fillMode: solidFrame ? 'frame' : 'none',
       };
       const { colors, base } = outputPalette(settings);
       const clean = renderFlat({ ...settings, ...base }, colors);
@@ -53,4 +53,34 @@ test('old designs retain their dimensions and bad sizes cannot enter the rendere
     { trim: { width: 1600, height: 1500, ppi: '300' } },
   ])
     assert.throws(() => readSnapshot({ ...example(), ...patch }));
+});
+
+test('background fills all margins and bleed without changing or clipping the tiles', () => {
+  for (const [shape, edgeStyle] of [
+    ['grid', 'clean'],
+    ['circle', 'clean'],
+    ['square', 'tiled'],
+    ['circle', 'scatter'],
+  ]) {
+    for (const gutter of [0, 14]) {
+      const s = readSnapshot({
+        ...example(),
+        shape,
+        edgeStyle,
+        gutter,
+        trim: { width: 1800, height: 2400, ppi: 300 },
+        bleedMm: 3.175,
+        fillMode: 'background',
+        frameIndex: -1,
+      });
+      assert.deepEqual(readSnapshot(JSON.parse(JSON.stringify(s))), s);
+      const { base, colors } = outputPalette(s);
+      const print = (fillMode) => renderFlat({ ...s, ...base, fillMode }, colors);
+      const rect =
+        '<rect x="-37.5" y="-37.5" width="1875" height="2475" fill="' + base.paper + '"/>';
+      assert.ok(print('background').includes(rect));
+      assert.equal(print('background').replace(rect, ''), print('none'));
+      assert.ok(!print('frame').includes(rect));
+    }
+  }
 });

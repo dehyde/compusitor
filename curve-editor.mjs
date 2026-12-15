@@ -37,8 +37,6 @@ export function createCurveEditor({ getSettings, edit, commit, cancel }) {
   function render(output) {
     const settings = getSettings();
     const scene = curvePlot(settings, camera, output);
-    byId('mini-plot').innerHTML = scene.svg;
-    if (!byId('palette-dialog').open) return;
     byId('plot').innerHTML = scene.svg;
     const anchor = productAnchor(settings);
     const stops = curveStops(settings);
@@ -87,6 +85,8 @@ export function createCurveEditor({ getSettings, edit, commit, cancel }) {
   plot.addEventListener(
     'wheel',
     (e) => {
+      // Let the inspector scroll until the user actively focuses the plot.
+      if (!e.ctrlKey && !e.metaKey && !plot.matches(':focus-within')) return;
       e.preventDefault();
       if (gesture || pinch) return;
       const delta = e.deltaY * (e.deltaMode ? 16 : 1);
@@ -230,11 +230,6 @@ export function createCurveEditor({ getSettings, edit, commit, cancel }) {
       e.preventDefault();
       home();
     }
-  });
-  byId('palette-dialog').addEventListener('close', () => {
-    finish(false);
-    fingers.clear();
-    pinch = null;
   });
   return render;
 }

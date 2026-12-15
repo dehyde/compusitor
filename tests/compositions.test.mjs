@@ -174,3 +174,15 @@ test('legacy browser gallery recovers older prints without writing or discarding
   assert.equal(result.entries[0].settings.weights, null);
   assert.equal(result.unavailable, 1);
 });
+
+test('legacy frame settings migrate with their pins and fresh designs pin the composition', () => {
+  const s = makeState();
+  assert.equal(readSnapshot(s).fillMode, 'frame');
+  assert.ok(readSnapshot(s).pins.includes('shape'));
+  assert.deepEqual(readSnapshot({ ...s, pins: [] }).pins, []);
+  const plain = readSnapshot({ ...s, solidFrame: false, pins: ['solidFrame', 'frameIndex'] });
+  assert.equal(plain.fillMode, 'none');
+  assert.deepEqual(plain.pins, ['fillMode', 'frameIndex']);
+  assert.throws(() => readSnapshot({ ...s, fillMode: 'unknown' }));
+  assert.throws(() => readSnapshot({ ...s, frameIndex: -2 }));
+});

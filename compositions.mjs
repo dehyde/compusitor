@@ -2,9 +2,10 @@ import { products, selectionFor, details, selectionPatch } from './products.mjs'
 import { validArtboard, maxAspectRatio } from './artboard.mjs';
 import { targets } from './print-colors.mjs';
 import { formats } from './geometry.mjs';
-import { motifs, weightLevels, originalWeights } from './flat.mjs';
+import { fillModes, motifs, weightLevels, originalWeights } from './flat.mjs';
 import { shapeDefaults, shapes, validPlacement, edges } from './silhouette.mjs';
 
+export const defaultPins = ['output', 'shape'];
 const maxColumns = 14;
 export const flatRanges = {
   columns: ['Grid columns', 3, maxColumns, ''],
@@ -35,7 +36,7 @@ const fields = [
   'motifs',
   'weights',
   'roundWaveStyle',
-  'solidFrame',
+  'fillMode',
   'frameIndex',
   'stops',
   'freeHandles',
@@ -69,7 +70,15 @@ export function snapshot(state) {
   if (values.paletteSeed === undefined) values.paletteSeed = null;
   if (values.customSize === undefined) values.customSize = false;
   if (values.product === undefined) values.product = null;
-  if (values.pins === undefined) values.pins = ['output'];
+  if (values.pins === undefined) values.pins = defaultPins;
+  // Legacy gallery entries and editable SVGs used a single frame checkbox.
+  if (values.fillMode === undefined) {
+    if (state.solidFrame !== undefined && typeof state.solidFrame !== 'boolean')
+      throw Error('Invalid frame setting');
+    values.fillMode = state.solidFrame ? 'frame' : 'none';
+  }
+  if (Array.isArray(values.pins))
+    values.pins = values.pins.map((key) => (key === 'solidFrame' ? 'fillMode' : key));
   if (values.trim === undefined) values.trim = null;
   if (values.bleedMm === undefined) values.bleedMm = 0;
   if (values.edgeToEdge === undefined) values.edgeToEdge = false;
@@ -118,7 +127,7 @@ const sharedFields = [
   'shape',
   'placement',
   'edgeStyle',
-  'solidFrame',
+  'fillMode',
   'frameIndex',
   'space',
   'colorMode',
@@ -241,8 +250,8 @@ function readArea(data) {
           (level, i) => weightLevels.includes(level) && (!i || level > s.weights[i - 1]),
         ))) &&
     ['symmetric', 'concentric', 'semicircles'].includes(s.roundWaveStyle) &&
-    typeof s.solidFrame === 'boolean' &&
-    inRange(s.frameIndex, 0, s.count) &&
+    fillModes.includes(s.fillMode) &&
+    inRange(s.frameIndex, -1, s.count) &&
     Object.entries(flatRanges).every(([key, [, min, max]]) => inRange(s[key], min, max)) &&
     isColorMode(s.colorMode) &&
     typeof s.colorTarget === 'string' &&

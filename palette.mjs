@@ -23,17 +23,20 @@ export const plotSize = { width: 340, height: 214 };
 
 // A black or white blank still shows through the artwork, but it doesn't
 // steer the curve. Catalog Black and White often have tinted swatch values.
-function productSurface(settings) {
+// A mug's interior guides the curve, while its white exterior remains
+// printable. Only an actual substrate color can knock ink out of the art.
+function productColor(settings) {
   if (settings.mode === 'cube') return null;
-  return details(settings.product)?.background?.toUpperCase() ?? null;
+  const product = details(settings.product);
+  return (product?.background ?? product?.interior)?.toUpperCase() ?? null;
 }
 export function productAnchor(settings) {
-  const surface = productSurface(settings);
-  if (!surface || surface === '#000000' || surface === '#FFFFFF') return null;
-  return /^(black|white)$/i.test(settings.product.color) ? null : surface;
+  const color = productColor(settings);
+  if (!color || color === '#000000' || color === '#FFFFFF') return null;
+  return /^(black|white)$/i.test(settings.product.color) ? null : color;
 }
 export function productLocks(settings, key) {
-  if (key === 'productColor') return !!productSurface(settings);
+  if (key === 'productColor') return !!productColor(settings);
   return key === 'stop:3' && !!productAnchor(settings);
 }
 export function curveStops(settings) {
@@ -66,7 +69,7 @@ export function outputPalette(settings, compare = false) {
   const product = settings.mode === 'cube' ? null : details(settings.product);
   const target =
     settings.mode === 'cube' ? 'screen' : (product?.target ?? settings.colorTarget ?? 'screen');
-  const surface = productSurface(settings);
+  const surface = product?.background?.toUpperCase() ?? null;
   const anchor = productAnchor(settings);
   if (surface) {
     const light = luminance(surface) + 0.05;

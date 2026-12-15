@@ -1,3 +1,4 @@
+import { readDraft } from '../draft.mjs';
 import { listPrints } from '../account.mjs';
 import { metadataId, readSnapshot } from '../compositions.mjs';
 import { artboardSize } from '../artboard.mjs';
@@ -63,7 +64,7 @@ function addDesign(name, settings) {
   designs.push(settings);
 }
 try {
-  const draft = JSON.parse(localStorage.getItem('box-matrix-playground-v1'));
+  const draft = readDraft();
   if (draft?.mode === 'flat') addDesign('Current print', readSnapshot(draft));
 } catch {
   /* Local storage is optional. */

@@ -8,7 +8,7 @@ From the repository root, run `python3 -m http.server 3000` and visit [localhost
 
 ## Make a composition
 
-Under **Structure → Composition**, choose **Full grid**, **Square** or **Circle**. Full grid centers the largest complete grid that fits. **Extra outer padding** leaves more space around it. Earlier designs with **Fill to the edge** enabled now fit without clipping. Square and Circle leave transparent space around the artwork. The checkerboard is a preview guide. On a colored product you see the surface instead.
+Under **Structure → Composition**, choose **Full grid**, **Square** or **Circle**. Full grid centers the largest complete grid that fits. **Extra outer padding** leaves more space around it. Earlier designs with **Fill to the edge** enabled now fit without clipping. Square and Circle leave transparent space around the artwork unless you choose **Background**. The checkerboard is a preview guide. On a colored product you see the surface instead.
 
 **Center** starts at 72% of the shorter print dimension. **Top left** and **Top right** place a 28% logo as viewed on the canvas. For the wearer’s left chest on a front print, use **Top right**. Drag the artwork for a custom position, or use the arrow keys and hold Shift for larger steps. Pin **Placement** to keep it through variations. The placement, size and edge treatment are saved per print area.
 
@@ -20,23 +20,27 @@ Set the number of columns, maximum tile span, and gutter. The maximum span follo
 
 Under **Structure → Stroke weights**, select one weight or mix Fine, Light, Regular, Bold and Heavy. The seed picks a weight for each tile from the selected set. Changing the set keeps the layout, motifs and palette in place. Solid pills retain their shape. New gallery entries and editable SVGs remember the selection. Older saved prints keep their original weights.
 
-Under **Structure**, the space between tiles and the outer frame are transparent by default. Turn on **Solid gutter & frame** to color that space without moving or recoloring the tiles. At zero width the frame and gaps disappear. Pick a palette swatch to change its color. The **Gutter** slider sets the same width between tiles and around the entire grid. Floating frames follow the shape and leave gaps between scattered pieces. If the chosen sample becomes the paper color, the frame uses ink.
+The **Gutter** slider under **Structure** sets the same width between tiles and around the grid. Choose how to fill the surrounding space and select a palette swatch. Switching the fill keeps every tile in place.
+
+- **None** leaves the gaps, padding and bleed transparent.
+- **Frame** colors the gutters and a matching border. At zero gutter the frame disappears. Floating frames follow the shape and leave gaps between scattered pieces.
+- **Background** fills the whole sheet through the bleed, even at zero gutter. On colored products, transparent parts of the motifs still reveal the product.
 
 **Box Matrix** arranges textured cubes on a three-dimensional lattice. Change the cube count, spacing, face textures, and artboard format. Drag the print horizontally or use the rotation slider to orbit the matrix. Each mode keeps its own seed and structure settings. Generate a variation or enter a seed to recall the layout. Both modes share the artboard format and palette. Undo and redo step through edits. Save a composition to your account to keep it across devices.
 
-On mobile, the bottom toolbar opens structure and color sheets while the composition remains visible. On desktop, scroll the column on the right from **Structure** to **Color Coordinates**. The artboard and header stay in place.
+On mobile, the bottom toolbar opens structure and color sheets while the composition remains visible. On desktop, the live curve sits at the top of the right column. Collapse **Color Coordinates** with the arrow or scroll down to **Structure**. The artboard and header stay in place.
 
-**Color Coordinates** provides a rotatable color space. Drag its endpoints and Bézier handles, including outside the space, to shape the palette. Use the RGB, HSL, or Lab buttons to choose the drawing space. Pinch, scroll, press + or −, or use the zoom buttons to inspect the curve from 10% to 800%. Shift-drag to pan. Select the percentage or press Home to reset the view. The sample count and weight control determine the colors used by both generators.
+**Color Coordinates** provides a rotatable color space. Drag its endpoints and Bézier handles, including outside the space, to shape the palette. Use the RGB, HSL, or Lab buttons to choose the drawing space. Pinch, click the plot and scroll, press + or −, or use the zoom buttons to inspect the curve from 10% to 800%. Shift-drag to pan. Select the percentage or press Home to reset the view. The sample count and weight control determine the colors used by both generators.
 
 Light and dark can be pure black and white, the curve endpoints, a deterministic pair of sampled colors, or the darkest and brightest sampled colors by relative luminance. Random palette colors change with the composition seed. Existing saved custom ink and paper colors remain available as Saved custom colors.
 
 ## Variations and pins
 
-Use **Generate variation** in the header to draw a new layout and vary grid dimensions, tile span, gutter, frame, accent coverage, stroke weights, motifs, outer padding, curve points, color space, sample count, bias and base colors. **Undo** restores the whole previous state. The seed reproduces a layout for the current controls. To preserve every choice, save the composition.
+Use **Generate variation** in the header to draw a new layout and vary grid dimensions, tile span, gutter, fill, accent coverage, stroke weights, motifs, outer padding, curve points, color space, sample count, bias and base colors. **Undo** restores the whole previous state. The seed reproduces a layout for the current controls. To preserve every choice, save the composition.
 
-The shuffle icon beside each pin varies just that control. A group shuffle respects pins within the group. Shuffling an individual motif or weight swaps it with an unlocked choice when possible. **Accent coverage** lives in Color Coordinates and follows the palette pin.
+The shuffle buttons on **Color Coordinates**, **Tile motifs** and **Stroke weights** change just that group. The motif and weight buttons pick a new mix of enabled choices. Each shuffle respects pinned settings, including choices pinned off. **Accent coverage** follows the palette pin.
 
-The pin beside a control keeps its current value through variations. Pin a single motif or stroke weight on or off, or pin the whole selection. Pin the palette together or keep individual control points. Unpinning one member of a pinned group keeps its siblings fixed. You can still edit pinned settings manually. Output settings start pinned. On Screen or Custom, unpin the format to explore ratios. On a product, you can unpin its size, trim or print area individually. The product and its surface color stay selected.
+The pin beside a control keeps its current value through variations. Pin a single motif or stroke weight on or off, or pin the whole selection. Pin the palette together or keep individual control points. Unpinning one member of a pinned group keeps its siblings fixed. You can still edit pinned settings manually. **Composition** and output settings start pinned. Unpin Composition to let the generator switch between Full grid, Square and Circle. On Screen or Custom, unpin the format to explore ratios. On a product, you can unpin its size, trim or print area individually. The product and its surface color stay selected.
 
 ## Fourthwall
 
@@ -52,7 +56,7 @@ Each printable surface has its own preview above the canvas. Select a preview to
 
 The physical size and blank color apply across the product. For products sold by dimensions, the size menu pairs each size with its ratio. Choose once for both sides. When print areas have different proportions, their tabs show the individual ratios. Garment sizes keep the print ratio supplied for the selected area. Changes to physical size reload the template dimensions and bleed. A color-only change preserves manual bleed.
 
-Select the pixel dimensions below the canvas for **Size & bleed**, or use the size button in the Custom header. The **Bleed** control on product canvases shows the allowance per side. Choose a preset, restore the template value or open **Size & bleed** for a custom amount. The shaded band extends beyond the dashed trim line. Exports preserve the extra pixels as transparency and omit the guides. **Bleed 0 mm** means no extra area has been added.
+Select the pixel dimensions below the canvas for **Size & bleed**, or use the size button in the Custom header. The **Bleed** control on product canvases shows the allowance per side. Choose a preset, restore the template value or open **Size & bleed** for a custom amount. The shaded band extends beyond the dashed trim line. Exports include the bleed and omit the guides. **Background** fills the extra pixels. Both other modes leave them transparent. **Bleed 0 mm** means no extra area has been added.
 
 The **Bleed** menu also toggles the product guide. The guide updates with the product, size and selected print area and never resizes the artwork. Teal marks the working boundary, while pink shows bleed. No guides are included in PNGs, SVGs or uploads.
 
@@ -63,11 +67,11 @@ The **Bleed** menu also toggles the product guide. The guide updates with the pr
 
 The checked-in [public template catalog](https://docs.fourthwall.com/api-reference/platform/product-templates/list-product-templates-paged) includes 679 templates across 52 categories, with 4,112 color variants available at capture. Inventory and the product list may change. Run `python3 scripts/build-catalog.py` to refresh the data using Python 3 and curl. No shop credentials are needed to read the public catalog.
 
-- Black and white products leave the curve endpoint free to edit, pin or randomize. This includes variants named Black or White and surfaces with pure black or white hex values. Other surface colors lock the right end of the curve so each variation samples toward the product color. Choose another color in the product menu to update all print areas. Switching back to Screen or Custom restores the previous endpoint. Frame colors, mug interiors and trim leave the curve free.
+- Black and white products leave the curve endpoint free to edit, pin or randomize. This includes variants named Black or White and surfaces with pure black or white hex values. Other surface colors lock the right end of the curve so each variation samples toward the product color. Choose another color in the product menu to update all print areas. Switching back to Screen or Custom restores the previous endpoint. For **Ceramic Mug with Color Inside**, the interior color guides the curve and appears as a locked swatch while the exterior stays white. Black leaves the endpoint free. Frame colors and other trim leave the curve free.
 - The SVG and PNG leave the surface transparent, including reversed motifs. The surface uses no thread slot. **Black or white** chooses the higher contrast ink for the selected color.
 - Of the templates with available variants, 554 have usable dimensions for at least one area. The rest need a size check in the product designer. When an area has no usable dimensions, Compusitor clears the previous size and bleed. A labeled preview follows the listed physical proportions at up to 150 ppi, or uses a neutral 1400 × 1400 square when no proportions are given. Use **Set size** to enter the designer’s measurements. Refer to the [designer overlays](https://help.fourthwall.com/create-and-sell-products/best-practices/design-file-guidelines-and-templates-for-merchandise#visual-template-overlays) for final placement and safe zones.
 - For size-dependent flat designs, we scale from the first size only where the print region and physical trim agree on both axes. When both axes have the same known surplus, half of it on each side is marked as estimated bleed. Other templates use the supplied print dimensions with zero added bleed. The API does not report separate numeric bleed for every product.
-- **Size & bleed** accepts pixels, inches or millimeters. Changing a known product’s dimensions manually creates a custom artboard. The sheet extends beyond trim without reflecting the artwork or painting outside the frame. This leaves the bleed transparent. Products requiring printed edge-to-edge bleed need a background in Designer. Very large PNGs depend on your device’s canvas memory. SVG preserves vector geometry.
+- **Size & bleed** accepts pixels, inches or millimeters. Changing a known product’s dimensions manually creates a custom artboard. For a printed bleed, choose **Background** under Gutter. The backing extends past trim while tiles stay inside it. Very large PNGs depend on your device’s canvas memory. SVG preserves vector geometry.
 
 **Preview** shows the active print on a local illustration for supported caps, shirts, totes, mugs and flat prints. For other shapes it shows the artwork alongside the catalog photo. These are placement estimates. The preview excludes bleed and never changes the exported artwork.
 
@@ -98,7 +102,7 @@ Fourthwall can use different names for a storefront and its dashboard. If the st
 
 ## Color limits for flat prints
 
-Open **Colors** on mobile or **Edit color curve** on desktop. On Screen and Custom artboards, select a target to limit the palette as you drag. The live counts compare your original palette with the available references. This works with RGB, HSL and Lab. The small dots show reference colors, and dotted lines connect a requested sample to its replacement. A narrow band above a changed swatch shows its original color.
+Open **Colors** on mobile or use the inline **Color Coordinates** panel on desktop. On Screen and Custom artboards, select a target to limit the palette as you drag. The live counts compare your original palette with the available references. This works with RGB, HSL and Lab. The small dots show reference colors, and dotted lines connect a requested sample to its replacement. A narrow band above a changed swatch shows its original color.
 
 On Fourthwall products the selected print area pins the production method. Switching placements can change the method on the same item. DTFx, DTG, sublimation and other full-color methods use the general CMYK guide below and export sRGB. They share this estimate because the catalog has no measured printer profiles. The adjustment count excludes the product surface. Embroidery and knitwear use their own swatch limits. Laser etching uses one contrasting mark. On [holographic stickers](https://help.fourthwall.com/create-and-sell-products/best-practices/stickers-best-practices), white exposes the backing.
 
@@ -122,6 +126,8 @@ The optional [print study](./print-study/) shows an illustrated T-shirt, a poste
 For either ink product, download an sRGB test PNG with labeled color patches. The shirt uses the standard 12 × 16 inch front at 150 ppi. Posters use 10 × 10 or 12 × 16 inches at 300 ppi, rotated for landscape. The labels are part of the sample sheet. Check a real sample on the intended product and blank before relying on a close match. The print study runs locally and places no orders.
 
 ## Save a flat composition
+
+Refreshing the same tab restores the current draft, including all print areas, the active side, palette and pins. This working copy lasts for the tab session. Use **Save to account** to keep an online copy available across devices.
 
 Open **Save** in the top bar on desktop or the bottom toolbar on mobile.
 
