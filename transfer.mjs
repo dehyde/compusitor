@@ -22,6 +22,7 @@ export function createTransfer(getState, menus) {
     renderButton = $('fw-preview');
   const hosted = !!document.querySelector('meta[name="compusitor-account"]');
   let session = {},
+    connectionCheck = 0,
     busy = false,
     previewStatus = '',
     version = '',
@@ -41,9 +42,14 @@ export function createTransfer(getState, menus) {
     $('fw-connect').open = false;
   };
   async function readSession() {
-    const response = await fetch(api, { cache: 'no-store' });
-    if (!response.ok) throw Error();
-    return response.json();
+    let response = await fetch(api, { cache: 'no-store' });
+    let data = await response.json();
+    if (response.ok && data.temporary) {
+      // Only the server can read and migrate a verified, unexpired cookie.
+      response = await fetch(api + '?action=persist', { method: 'POST' });
+      data = await response.json();
+    }
+    return response.ok ? data : { unavailable: true, canDisconnect: data.canDisconnect };
   }
   function updatePanel() {
     const d = details(getState().product);
@@ -74,9 +80,10 @@ export function createTransfer(getState, menus) {
       busy,
     );
     $('fw-connect').hidden = !allowed || !session.canConnect || !!session.enabled;
-    $('fw-session').hidden = !session.enabled;
+    $('fw-session').hidden = !session.enabled && !session.canDisconnect;
+    $('fw-store').hidden = !session.enabled;
     $('fw-store').textContent = session.store || 'Connected';
-    $('fw-disconnect').hidden = !session.canConnect;
+    $('fw-disconnect').hidden = !session.canConnect && !session.canDisconnect;
     $('fw-areas').hidden = (!connected && !manual) || choices.length < 2 || !!result?.uploaded;
     $('fw-legend').textContent = manual ? 'Artwork to transfer' : 'Include in this design';
     $('fw-areas').disabled = busy;
@@ -226,18 +233,16 @@ export function createTransfer(getState, menus) {
     updatePanel();
   };
   async function checkConnection() {
-    try {
-      session = await readSession();
-      updatePanel();
-    } catch {
-      session = { unavailable: true };
-      updatePanel();
-    }
+    const check = ++connectionCheck;
+    const next = await readSession().catch(() => ({ unavailable: true }));
+    if (check !== connectionCheck) return;
+    session = next;
+    updatePanel();
   }
   if (hosted) checkConnection();
   function open() {
     clearForm();
-    if (session.unavailable) checkConnection();
+    if (hosted && !busy) checkConnection();
     const d = details(getState().product);
     $('manual-transfer').open =
       !d?.area ||
@@ -247,6 +252,7 @@ export function createTransfer(getState, menus) {
   }
   async function connection(disconnect) {
     if (busy) return;
+    connectionCheck++;
     busy = true;
     updatePanel();
     message.textContent = disconnect ? 'Disconnecting…' : 'Checking shop access…';
@@ -271,19 +277,17 @@ export function createTransfer(getState, menus) {
         message.textContent = data?.error || 'Reopen the signed-in site and try again.';
         return;
       }
-      session = await readSession();
-      if (Boolean(session.enabled) === disconnect) {
-        message.textContent = disconnect
-          ? 'Could not confirm disconnection.'
-          : 'Fourthwall verified your shop, but the session was lost. Allow cookies for this site and reconnect.';
-        return;
-      }
+      const data = await response.json();
+      if (data.enabled !== !disconnect) throw Error();
+      session = { ...data, canConnect: true };
       clearForm();
       result = null;
       previewStatus = '';
       preview.render(details(getState().product), true);
       $('manual-transfer').open = disconnect && manual;
-      message.textContent = disconnect ? 'Shop disconnected.' : '';
+      message.textContent = disconnect
+        ? 'Shop disconnected on all devices.'
+        : 'Shop connected to your account.';
     } catch {
       message.textContent = disconnect
         ? 'Could not confirm disconnection.'

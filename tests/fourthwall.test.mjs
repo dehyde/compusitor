@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { randomBytes } from 'node:crypto';
+import { libraryRequest } from '../account-worker.mjs';
 import { fourthwallRequest } from '../fourthwall-worker.mjs';
 import { storeSlug } from '../fourthwall-session.mjs';
 import { products, selectionFor } from '../products.mjs';
@@ -9,7 +10,28 @@ const origin = 'https://local.test';
 // The mocked login and its follow-up requests share only this test run's credentials.
 const password = crypto.randomUUID();
 const encodedCredentials = btoa('sample:' + password);
-const env = { FOURTHWALL_SESSION_KEY: randomBytes(32).toString('base64') };
+function environment() {
+  const records = new Map();
+  return {
+    FOURTHWALL_SESSION_KEY: randomBytes(32).toString('base64'),
+    BUCKET: {
+      records,
+      get(key) {
+        return records.has(key) ? { json: async () => JSON.parse(records.get(key)) } : null;
+      },
+      put(key, data, options) {
+        if (options?.onlyIf?.etagDoesNotMatch === '*' && records.has(key)) return null;
+        records.set(key, data);
+        return { key };
+      },
+      list({ prefix }) {
+        return {
+          objects: [...records.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key })),
+        };
+      },
+    },
+  };
+}
 function request(action, body, cookie = '', user = 'alice', host = origin) {
   return new Request(host + '/api/fourthwall?action=' + action, {
     method: body ? 'POST' : 'GET',
@@ -22,7 +44,7 @@ function request(action, body, cookie = '', user = 'alice', host = origin) {
     },
   });
 }
-async function login(domain = 'example.fourthwall.com') {
+async function login(domain = 'example.fourthwall.com', env = environment()) {
   const credentials = JSON.stringify({ username: 'sample', password });
   const res = await fourthwallRequest(
     request('connect', credentials),
@@ -38,14 +60,16 @@ async function login(domain = 'example.fourthwall.com') {
       });
     },
   );
-  assert.deepEqual(await res.json(), { enabled: true });
-  const header = res.headers.get('set-cookie');
-  assert.match(header, /Secure; HttpOnly; SameSite=Strict; Path=\/; Max-Age=14400/);
-  assert.ok(!header.includes(password) && !header.includes(encodedCredentials));
-  return header.split(';')[0];
+  assert.deepEqual(await res.json(), { enabled: true, canConnect: true, store: storeSlug(domain) });
+  assert.match(
+    res.headers.get('set-cookie'),
+    /^__Host-compusitor-fw=; Secure; HttpOnly; SameSite=Strict; Path=\/; Max-Age=0$/,
+  );
+  return env;
 }
 
-test('connection errors distinguish shop access, upstream trouble and local session setup without exposing credentials', async () => {
+test('connection errors distinguish shop access, upstream trouble and local storage without exposing credentials', async () => {
+  const env = environment();
   const credentials = JSON.stringify({ username: 'sample', password });
   const attempt = async (reply, status, message, config = env, body = credentials) => {
     const response = await fourthwallRequest(request('connect', body), config, reply);
@@ -70,8 +94,8 @@ test('connection errors distinguish shop access, upstream trouble and local sess
   await attempt(
     () => Response.json({ id: 'shp_1', domain: 'demo.fourthwall.com' }),
     503,
-    /secure session/,
-    { FOURTHWALL_SESSION_KEY: 'invalid' },
+    /encrypted shop connection/,
+    { ...env, FOURTHWALL_SESSION_KEY: 'invalid' },
   );
   await attempt(null, 400, /username/, env, '{}');
   await attempt(null, 400, /username/, env, '{');
@@ -88,21 +112,157 @@ test('connection errors distinguish shop access, upstream trouble and local sess
   assert.equal(calls, 1);
 });
 
-test('interactive shop credentials are sealed to this user and origin, expire and can be cleared', async (t) => {
+test('verified access survives a fresh browser and a month away, scoped to this account and origin', async (t) => {
   assert.equal(storeSlug('https://example.fourthwall.com/'), 'example');
   assert.equal(storeSlug('example.fourthwall.com.evil.test'), undefined);
-  const cookie = await login();
-  const check = async (...args) =>
-    (await fourthwallRequest(request('', undefined, ...args), env)).json();
-  assert.deepEqual(await check(cookie), { enabled: true, canConnect: true, store: 'example' });
-  assert.equal((await check(cookie, 'bob')).enabled, false);
-  assert.equal((await check(cookie, 'alice', 'https://other.test')).enabled, false);
-  assert.equal((await check(cookie.slice(0, -11) + 'B0B')).enabled, false);
-  const out = await fourthwallRequest(request('disconnect', '{}', cookie), env);
+  const env = await login();
+  const later = Date.now() + 31 * 24 * 60 * 60 * 1000;
+  t.mock.method(Date, 'now', () => later);
+  const read = async (...args) => {
+    const response = await libraryRequest(request('', undefined, ...args), env);
+    assert.equal(response.headers.get('cache-control'), 'private, no-store');
+    return response.json();
+  };
+  assert.deepEqual(await read(), { enabled: true, canConnect: true, store: 'example' });
+  assert.equal((await read('', 'bob')).enabled, false);
+  assert.equal((await read('', 'alice', 'https://other.test')).enabled, false);
+  assert.equal((await libraryRequest(request('', undefined, '', ''), env)).status, 401);
+
+  const [[key, record]] = env.BUCKET.records;
+  assert.match(key, /^connections\/fourthwall\/v1\/[0-9a-f]{64}$/);
+  for (const part of ['sample', password, encodedCredentials, 'example'])
+    assert.ok(!record.includes(part));
+  const gallery = await libraryRequest(
+    new Request(origin + '/api/compositions', { headers: request('').headers }),
+    env,
+  );
+  assert.deepEqual((await gallery.json()).entries, []);
+  const offsite = request('disconnect', '{}');
+  offsite.headers.set('origin', 'https://other.test');
+  assert.equal((await libraryRequest(offsite, env)).status, 403);
+  assert.equal((await read()).enabled, true);
+  const out = await libraryRequest(request('disconnect', '{}'), env);
+  assert.equal(out.status, 200);
   assert.match(out.headers.get('set-cookie'), /Max-Age=0/);
-  const expired = Date.now() + 4 * 60 * 60 * 1000 + 1;
-  t.mock.method(Date, 'now', () => expired);
-  assert.equal((await check(cookie)).enabled, false);
+  assert.deepEqual(JSON.parse(env.BUCKET.records.get(key)), { disconnected: true });
+  assert.equal((await read()).enabled, false);
+  await login('replacement.fourthwall.com', env);
+  assert.equal((await read()).store, 'replacement');
+});
+
+test('failed verification or storage never replaces a working connection or confirms a failed disconnect', async () => {
+  const env = await login();
+  const credentials = JSON.stringify({ username: 'sample', password });
+  const replacement = () => Response.json({ id: 'shp_2', domain: 'replacement.fourthwall.com' });
+  const denied = await fourthwallRequest(
+    request('connect', credentials),
+    env,
+    () => new Response(null, { status: 401 }),
+  );
+  assert.equal(denied.status, 403);
+  for (const put of [
+    () => null,
+    () => {
+      throw Error(password);
+    },
+  ]) {
+    const broken = { ...env, BUCKET: { ...env.BUCKET, put } };
+    for (const action of ['connect', 'disconnect']) {
+      const res = await fourthwallRequest(request(action, credentials), broken, replacement);
+      assert.equal(res.status, 503);
+      assert.equal(res.headers.get('set-cookie'), null);
+      assert.ok(!(await res.text()).includes(password));
+    }
+  }
+  assert.equal((await (await fourthwallRequest(request(''), env)).json()).store, 'example');
+  const unavailable = await fourthwallRequest(
+    request('connect', credentials),
+    { ...env, BUCKET: undefined },
+    replacement,
+  );
+  assert.equal(unavailable.status, 503);
+});
+
+test('copied, corrupted or unavailable records fail closed and can still be disconnected', async () => {
+  const env = await login();
+  const [[key, record]] = env.BUCKET.records;
+  const copied = { ...env, BUCKET: { ...env.BUCKET, get: () => env.BUCKET.get(key) } };
+  for (const req of [
+    request('', undefined, '', 'bob'),
+    request('', undefined, '', 'alice', 'https://other.test'),
+  ])
+    assert.equal((await fourthwallRequest(req, copied)).status, 503);
+  const changed = JSON.parse(record);
+  changed.iv = randomBytes(12).toString('base64');
+  env.BUCKET.records.set(key, JSON.stringify(changed));
+  const response = await fourthwallRequest(request(''), env);
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).canDisconnect, true);
+  let calls = 0;
+  const send = await fourthwallRequest(request('preview', '{}'), env, () => calls++);
+  assert.equal(send.status, 503);
+  assert.equal(calls, 0);
+  assert.equal((await fourthwallRequest(request('disconnect', '{}'), env)).status, 200);
+  assert.equal((await (await fourthwallRequest(request(''), env)).json()).enabled, false);
+});
+
+// Reproduce the previous release's wire format with test-only credentials.
+async function oldCookie(env, expires = Date.now() + 60000) {
+  const key = await crypto.subtle.importKey(
+    'raw',
+    Buffer.from(env.FOURTHWALL_SESSION_KEY, 'base64'),
+    'AES-GCM',
+    false,
+    ['encrypt'],
+  );
+  const iv = randomBytes(12);
+  const additionalData = Buffer.from(JSON.stringify([origin, 'alice']));
+  const data = Buffer.from(
+    JSON.stringify({ authorization: 'Basic ' + encodedCredentials, store: 'example', expires }),
+  );
+  const encrypted = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData }, key, data);
+  return (
+    '__Host-compusitor-fw=' +
+    iv.toString('base64') +
+    '.' +
+    Buffer.from(encrypted).toString('base64')
+  );
+}
+
+test('only an active, verified legacy session migrates, and replay cannot restore a disconnected shop', async () => {
+  const env = environment();
+  const cookie = await oldCookie(env);
+  const persist = (...args) => libraryRequest(request('persist', '{}', ...args), env);
+  const before = await libraryRequest(request('persist', undefined, cookie), env);
+  assert.equal((await before.json()).temporary, true);
+  for (const response of [
+    await persist(await oldCookie(env, Date.now() - 1)),
+    await persist(cookie.slice(0, -8) + 'invalid'),
+    await persist(cookie, 'bob'),
+    await persist(cookie, 'alice', 'https://other.test'),
+  ])
+    assert.equal((await response.json()).enabled, false);
+  assert.equal(env.BUCKET.records.size, 0);
+  const saved = await persist(cookie);
+  assert.match(saved.headers.get('set-cookie'), /Max-Age=0/);
+  assert.deepEqual(await saved.json(), { enabled: true, canConnect: true, store: 'example' });
+  assert.equal((await (await libraryRequest(request(''), env)).json()).enabled, true);
+  await libraryRequest(request('disconnect', '{}'), env);
+  assert.equal((await (await persist(cookie)).json()).enabled, false);
+  await login('new.fourthwall.com', env);
+  assert.equal((await (await persist(cookie)).json()).store, 'new');
+});
+
+test('a disconnect wins a race with a legacy import on a second device', async () => {
+  const env = environment();
+  const put = env.BUCKET.put;
+  env.BUCKET.put = async (key, data, options) => {
+    if (options?.onlyIf) await libraryRequest(request('disconnect', '{}'), env);
+    return put(key, data, options);
+  };
+  const response = await libraryRequest(request('persist', '{}', await oldCookie(env)), env);
+  assert.equal((await response.json()).enabled, false);
+  assert.equal((await (await libraryRequest(request(''), env)).json()).enabled, false);
 });
 
 function png(width, height) {
@@ -152,14 +312,14 @@ function api(calls) {
 }
 
 test('only a valid set of distinct print areas can upload, preview renders the whole selection without publishing', async () => {
-  const cookie = await login();
+  const env = await login();
   const bag = selectionFor(products.get('pro_5a05131dbedf41a39b'), {
     area: 'front',
     color: 'Oyster',
   });
   const calls = [];
   const preview = (entries) =>
-    fourthwallRequest(request('preview', files(bag, entries), cookie), env, api(calls));
+    fourthwallRequest(request('preview', files(bag, entries)), env, api(calls));
   const front = ['front', png(1500, 1500)];
   assert.equal((await preview([front, front])).status, 400);
   assert.equal((await preview([front, ['back', png(1500, 1501)]])).status, 400);
@@ -192,7 +352,7 @@ test('create uses the returned customization for the designer and keeps the cap 
   const cap = selectionFor(products.get('pro_BZLENXcESwOWtlGucjyjqg'), { color: 'Denim' });
   const calls = [];
   const body = files(cap, [[cap.area, png(1650, 750)]]);
-  const result = await fourthwallRequest(request('create', body, await login()), env, api(calls));
+  const result = await fourthwallRequest(request('create', body), await login(), api(calls));
   const data = await result.json();
   assert.equal(data.id, 'off_1');
   assert.equal(
@@ -208,7 +368,7 @@ test('create uses the returned customization for the designer and keeps the cap 
 const duffle = selectionFor(products.get('pro_4cb50ea9e50d4f83be'), { area: 'label_inside' });
 
 test('existing sessions use the verified dashboard path for creation, preview and manual placement', async () => {
-  const cookie = await login('example-shop.fourthwall.com');
+  const env = await login('example-shop.fourthwall.com');
   const config = {
     ...env,
     FOURTHWALL_DASHBOARD_SLUGS: JSON.stringify({ 'example-shop': 'studio' }),
@@ -220,7 +380,7 @@ test('existing sessions use the verified dashboard path for creation, preview an
   const calls = [];
   const send = async (action, selection, entries = []) => {
     const res = await fourthwallRequest(
-      request(action, files(selection, entries), cookie),
+      request(action, files(selection, entries)),
       config,
       api(calls),
     );
@@ -242,12 +402,12 @@ test('existing sessions use the verified dashboard path for creation, preview an
     /\/store\/studio\/admin\/v3\/designer\/create-customization\//,
   );
   assert.equal(calls.filter((c) => c === 'products').length, 1);
-  const status = await fourthwallRequest(request('', undefined, cookie), config);
+  const status = await fourthwallRequest(request('', undefined), config);
   assert.equal((await status.json()).store, 'example-shop');
 });
 
 test('other stores keep their exact domain even when it ends in -shop, and bad aliases cannot redirect', async () => {
-  const cookie = await login('other-shop.fourthwall.com');
+  const env = await login('other-shop.fourthwall.com');
   const hat = selectionFor(products.get('pro_6f0c60d31d964328bf'));
   for (const mapping of [
     undefined,
@@ -258,7 +418,7 @@ test('other stores keep their exact domain even when it ends in -shop, and bad a
     '{"other-shop":"https://example.test"}',
   ]) {
     const response = await fourthwallRequest(
-      request('designer', files(hat, []), cookie),
+      request('designer', files(hat, [])),
       { ...env, FOURTHWALL_DASHBOARD_SLUGS: mapping },
       api([]),
     );
@@ -273,8 +433,8 @@ test('only an explicit blank designer request starts the embedded editor for the
   const mug = selectionFor(products.get('pro_6VB0qAOWR42Kwu5TnYEZuw'), { size: '40 oz' });
   const calls = [];
   const res = await fourthwallRequest(
-    request('designer', files(mug, []), await login()),
-    env,
+    request('designer', files(mug, [])),
+    await login(),
     api(calls),
   );
   assert.equal(res.status, 201);
@@ -289,12 +449,12 @@ test('only an explicit blank designer request starts the embedded editor for the
 });
 
 test('an empty sketch is never an automatic designer link even when creation returns a product ID', async () => {
-  const cookie = await login();
+  const env = await login();
   const cap = selectionFor(products.get('pro_BZLENXcESwOWtlGucjyjqg'));
   for (const action of ['preview', 'create']) {
     const send = api([]);
     const response = await fourthwallRequest(
-      request(action, files(cap, [[cap.area, png(1650, 750)]]), cookie),
+      request(action, files(cap, [[cap.area, png(1650, 750)]])),
       env,
       (url, options) =>
         /\/(customizations|products)$/.test(url)
@@ -316,10 +476,10 @@ test('an empty sketch is never an automatic designer link even when creation ret
 test('a manual V3 template still opens the specific template in the connected shop', async () => {
   const hat = selectionFor(products.get('pro_6f0c60d31d964328bf'));
   const calls = [];
-  const cookie = await login();
-  const open = (selection, entries = [], session = cookie) =>
-    fourthwallRequest(request('designer', files(selection, entries), session), env, api(calls));
-  assert.equal((await open(hat, [], '')).status, 403);
+  const env = await login();
+  const open = (selection, entries = [], user = 'alice') =>
+    fourthwallRequest(request('designer', files(selection, entries), '', user), env, api(calls));
+  assert.equal((await open(hat, [], 'visitor')).status, 403);
   assert.equal((await open({ ...hat, size: 'invalid' })).status, 400);
   assert.equal((await open(hat, [[hat.area, png(900, 600)]])).status, 400);
   const link = new URL((await (await open(hat)).json()).editor);
@@ -329,7 +489,7 @@ test('a manual V3 template still opens the specific template in the connected sh
 });
 
 test('manual multi-area uploads save the files without creating a blank designer', async () => {
-  const cookie = await login();
+  const env = await login();
   const calls = [],
     dimensions = [],
     names = [];
@@ -348,17 +508,12 @@ test('manual multi-area uploads save the files without creating a blank designer
   ];
   for (const action of ['create', 'preview']) {
     assert.equal(
-      (await fourthwallRequest(request(action, files(duffle, images), cookie), env, transport))
-        .status,
+      (await fourthwallRequest(request(action, files(duffle, images)), env, transport)).status,
       400,
     );
   }
   assert.equal(calls.length, 0);
-  const res = await fourthwallRequest(
-    request('media', files(duffle, images), cookie),
-    env,
-    transport,
-  );
+  const res = await fourthwallRequest(request('media', files(duffle, images)), env, transport);
   assert.equal(res.status, 201);
   assert.deepEqual(await res.json(), { uploaded: 2 });
   assert.deepEqual(names, ['compusitor-label_inside.png', 'compusitor-front.png']);
@@ -370,12 +525,12 @@ test('manual multi-area uploads save the files without creating a blank designer
 });
 
 test('Throw Blanket library uploads never open a design, even when a later blank sketch fails', async () => {
-  const cookie = await login();
+  const env = await login();
   const blanket = selectionFor(products.get('pro_f4d2c03a52ef440e95'));
   const calls = [],
     mock = api(calls);
   const send = (action, entries) =>
-    fourthwallRequest(request(action, files(blanket, entries), cookie), env, (url, opts) =>
+    fourthwallRequest(request(action, files(blanket, entries)), env, (url, opts) =>
       url.endsWith('customizations') ? new Response(null, { status: 400 }) : mock(url, opts),
     );
   const entries = [[blanket.area, png(4500, 6000)]];
@@ -390,12 +545,12 @@ test('Throw Blanket library uploads never open a design, even when a later blank
 });
 
 test('unauthorized requests and invalid areas or media sizes never spend an upload', async () => {
-  const cookie = await login(),
+  const env = await login(),
     calls = [];
   const front = ['front', png(4000, 4000)];
-  const send = (entries, session = cookie) =>
-    fourthwallRequest(request('media', files(duffle, entries), session), env, api(calls));
-  assert.equal((await send([front], '')).status, 403);
+  const send = (entries, user = 'alice') =>
+    fourthwallRequest(request('media', files(duffle, entries), '', user), env, api(calls));
+  assert.equal((await send([front], 'visitor')).status, 403);
   for (const invalid of [
     front,
     ['sides', png(4000, 4000)],

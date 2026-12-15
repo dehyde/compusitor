@@ -1,15 +1,13 @@
-// Shop-level keys never go into a saved composition or web storage. For
-// interactive connections, bind an encrypted HttpOnly cookie to this Sites
-// identity, origin and expiry. The encryption secret lives only on the Worker.
+// Shop access lives in a separate, encrypted record outside the prints prefix.
+// Only the Sites gateway supplies the signed-in identity. The browser receives
+// the shop name and connection status. Old cookie sessions can migrate once.
 const cookieName = '__Host-compusitor-fw';
-const lifetime = 4 * 60 * 60;
 const encoder = new TextEncoder();
 const encode = (bytes) => btoa(String.fromCharCode(...bytes));
 const decode = (value) => Uint8Array.from(atob(value), (c) => c.charCodeAt(0));
-const cookie = (value, age) =>
-  cookieName + '=' + value + '; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=' + age;
-export const clearSession = () => cookie('', 0);
-export const sessionAvailable = (env) => !!env.FOURTHWALL_SESSION_KEY;
+export const clearSession = () =>
+  cookieName + '=; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=0';
+export const sessionAvailable = (env) => !!(env.FOURTHWALL_SESSION_KEY && env.BUCKET);
 export function storeSlug(domain) {
   if (typeof domain !== 'string') return;
   return /^(?:https:\/\/)?([a-z0-9-]+)(?:\.fourthwall\.com)?\/?$/i
@@ -17,17 +15,59 @@ export function storeSlug(domain) {
     ?.toLowerCase();
 }
 
-async function encryption(request, env, iv) {
+function identity(request) {
+  const user = request.headers.get('oai-authenticated-user-id');
+  if (!user) throw Error();
+  return [new URL(request.url).origin, user];
+}
+
+async function recordKey(request) {
+  const digest = await crypto.subtle.digest(
+    'SHA-256',
+    encoder.encode(JSON.stringify(identity(request))),
+  );
+  const owner = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+  return 'connections/fourthwall/v1/' + owner;
+}
+
+async function encryption(env, iv, binding) {
   const secret = decode(env.FOURTHWALL_SESSION_KEY);
+  if (secret.length !== 32 || iv.length !== 12) throw Error();
   const key = await crypto.subtle.importKey('raw', secret, 'AES-GCM', false, [
     'encrypt',
     'decrypt',
   ]);
-  const identity = [new URL(request.url).origin, request.headers.get('oai-authenticated-user-id')];
   return {
     key,
-    algorithm: { name: 'AES-GCM', iv, additionalData: encoder.encode(JSON.stringify(identity)) },
+    algorithm: { name: 'AES-GCM', iv, additionalData: encoder.encode(binding) },
   };
+}
+
+async function unseal(env, binding, iv, data) {
+  const { key, algorithm } = await encryption(env, decode(iv), binding);
+  const raw = await crypto.subtle.decrypt(algorithm, key, decode(data));
+  return JSON.parse(new TextDecoder().decode(raw));
+}
+
+async function saveConnection(env, path, { authorization, store }, migrating = false) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  // Authenticate the complete object path so a record cannot be copied to
+  // another account, origin, or used interchangeably with a legacy cookie.
+  const { key, algorithm } = await encryption(env, iv, path);
+  const payload = encoder.encode(JSON.stringify({ authorization, store }));
+  const sealed = new Uint8Array(await crypto.subtle.encrypt(algorithm, key, payload));
+  const record = JSON.stringify({ iv: encode(iv), data: encode(sealed) });
+  if (migrating) {
+    // A concurrent disconnect or new connection must win over a stale tab.
+    await env.BUCKET.put(path, record, { onlyIf: { etagDoesNotMatch: '*' } });
+  } else if (!(await env.BUCKET.put(path, record))) throw Error();
+}
+
+export async function disconnect(request, env) {
+  // Replace the ciphertext with a non-secret marker. Even an unexpired cookie
+  // on a second device must never restore a disconnected shop.
+  const path = await recordKey(request);
+  if (!(await env.BUCKET.put(path, JSON.stringify({ disconnected: true })))) throw Error();
 }
 
 export async function connect(request, env, fetcher) {
@@ -78,16 +118,11 @@ export async function connect(request, env, fetcher) {
       error:
         'Fourthwall returned incomplete shop details. Check the shop domain in developer settings.',
     };
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const { key, algorithm } = await encryption(request, env, iv);
-  const payload = JSON.stringify({ authorization, store, expires: Date.now() + lifetime * 1000 });
-  const sealed = new Uint8Array(
-    await crypto.subtle.encrypt(algorithm, key, encoder.encode(payload)),
-  );
-  return { cookie: cookie(encode(iv) + '.' + encode(sealed), lifetime) };
+  await saveConnection(env, await recordKey(request), { authorization, store });
+  return { store };
 }
 
-export async function shopSession(request, env) {
+export function fixedSession(request, env) {
   const user = request.headers.get('oai-authenticated-user-id');
   if (!user) return null;
   if (
@@ -102,7 +137,10 @@ export async function shopSession(request, env) {
       fixed: true,
     };
   }
-  if (!sessionAvailable(env)) return null;
+  return null;
+}
+
+async function legacySession(request, env) {
   try {
     const token = request.headers
       .get('cookie')
@@ -111,11 +149,25 @@ export async function shopSession(request, env) {
     if (!token || token.length > 4096) return null;
     const [iv, data, extra] = token.slice(cookieName.length + 1).split('.');
     if (!iv || !data || extra !== undefined) return null;
-    const { key, algorithm } = await encryption(request, env, decode(iv));
-    const raw = await crypto.subtle.decrypt(algorithm, key, decode(data));
-    const session = JSON.parse(new TextDecoder().decode(raw));
-    return session.expires > Date.now() ? session : null;
+    const session = await unseal(env, JSON.stringify(identity(request)), iv, data);
+    return session.expires > Date.now() ? { ...session, temporary: true } : null;
   } catch {
     return null;
   }
+}
+
+export async function shopSession(request, env, migrate = false) {
+  const path = await recordKey(request);
+  let file = await env.BUCKET.get(path);
+  if (!file) {
+    const previous = await legacySession(request, env);
+    if (!previous || !migrate) return previous;
+    await saveConnection(env, path, previous, true);
+    // A conditional write may have lost a race. Use the authoritative record.
+    file = await env.BUCKET.get(path);
+    if (!file) throw Error();
+  }
+  const record = await file.json();
+  if (record.disconnected === true) return null;
+  return unseal(env, path, record.iv, record.data);
 }

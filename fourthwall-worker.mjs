@@ -2,6 +2,8 @@ import { details, selectionFor } from './products.mjs';
 import {
   clearSession,
   connect,
+  disconnect,
+  fixedSession,
   sessionAvailable,
   shopSession,
   storeSlug,
@@ -159,33 +161,57 @@ export async function fourthwallRequest(request, env, send = fetch) {
   const fetcher = (url, init) => send(url, { ...init, redirect: 'manual' });
   const url = new URL(request.url);
   const user = request.headers.get('oai-authenticated-user-id');
-  const session = await shopSession(request, env);
-  if (request.method === 'GET') {
-    const data = { enabled: !!session };
-    if (user && sessionAvailable(env) && !session?.fixed) data.canConnect = true;
-    if (session?.store) data.store = session.store;
-    return json(data);
-  }
-  if (!user || request.method !== 'POST' || request.headers.get('origin') !== url.origin)
+  const read = request.method === 'GET';
+  if (
+    !user ||
+    (!read && (request.method !== 'POST' || request.headers.get('origin') !== url.origin))
+  )
     return json({ error: 'Unavailable' }, 403);
   const action = url.searchParams.get('action') || 'create';
   const length = Number(request.headers.get('content-length'));
-  if (action === 'disconnect')
-    return json({ enabled: false }, 200, { 'Set-Cookie': clearSession() });
-  if (
-    action === 'connect' &&
-    sessionAvailable(env) &&
-    !session?.fixed &&
-    request.headers.get('content-type') === 'application/json' &&
-    length <= 4096
-  ) {
+  let session = fixedSession(request, env);
+  const canConnect = !session && sessionAvailable(env);
+  const clearCookie = { 'Set-Cookie': clearSession() };
+  if (!read && action === 'disconnect' && !session && env.BUCKET) {
     try {
-      const { cookie, error, status } = await connect(request, env, fetcher);
-      if (error) return json({ error }, status);
-      return json({ enabled: true }, 200, { 'Set-Cookie': cookie });
+      await disconnect(request, env);
+      return json({ enabled: false }, 200, clearCookie);
     } catch {
-      return json({ error: 'Compusitor could not start a secure session. Try again later.' }, 503);
+      return json({ error: 'Could not disconnect your shop. Please try again.' }, 503);
     }
+  }
+  if (!read && action === 'connect' && !session) {
+    if (!canConnect) return json({ error: 'Secure account storage is unavailable.' }, 503);
+    if (request.headers.get('content-type') !== 'application/json' || length > 4096)
+      return json({ error: 'Check the API username and password.' }, 400);
+    try {
+      const { store, error, status } = await connect(request, env, fetcher);
+      if (error) return json({ error }, status);
+      return json({ enabled: true, canConnect: true, store }, 200, clearCookie);
+    } catch {
+      return json({ error: 'Could not save the encrypted shop connection. Try again later.' }, 503);
+    }
+  }
+  const migrate = !read && action === 'persist' && canConnect;
+  if (canConnect) {
+    try {
+      session = await shopSession(request, env, migrate);
+    } catch {
+      return json(
+        {
+          error: 'Could not read your saved shop connection. Try again later.',
+          canDisconnect: true,
+        },
+        503,
+      );
+    }
+  }
+  if (read || migrate) {
+    const data = { enabled: !!session };
+    if (canConnect) data.canConnect = true;
+    if (session?.store) data.store = session.store;
+    if (session?.temporary) data.temporary = true;
+    return json(data, 200, migrate ? clearCookie : {});
   }
   if (!session || !['preview', 'create', 'media', 'designer'].includes(action))
     return json({ error: 'Connect your Fourthwall shop first.' }, 403);
@@ -317,7 +343,13 @@ export async function fourthwallRequest(request, env, send = fetch) {
         429,
       );
     if (error.status === 401 || error.status === 403)
-      return json({ error: 'Fourthwall denied access. Check the connected shop.' }, 403);
+      return json(
+        {
+          error:
+            'Fourthwall denied access. If the API credentials changed, disconnect and reconnect your shop.',
+        },
+        403,
+      );
     if (action === 'designer')
       return json(
         {
