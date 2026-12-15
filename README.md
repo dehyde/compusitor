@@ -8,11 +8,19 @@ From the repository root, run `python3 -m http.server 3000` and visit [localhost
 
 ## Make a composition
 
-**Flat composition** fills a two-dimensional grid with rectangular tiles. Set the number of columns, maximum tile span, and gutter. The maximum span follows the longer grid axis, using the trim dimensions before bleed. Each tile still has to fit on both axes. Mix arcs, spreading arcs, rings, stripes, diagonals, pills, crosses, dots, checkerboards, grids, and four types of waves. On mobile, choose motifs under **Structure**. The bottom row lets you select each wave pattern independently. Saved compositions keep their existing motifs except for Steps. If Steps was the only selection, the playground switches to Round waves.
+Under **Structure → Composition**, choose **Full grid**, **Square** or **Circle**. Full grid keeps the original rectangular layout. Turn on **Fill to the edge** for a print that reaches the trim. Square and Circle leave transparent space around the artwork. The checkerboard is a preview guide. On a colored product you see the surface instead.
+
+**Center** starts at 72% of the shorter print dimension. **Top left** and **Top right** place a 28% logo as viewed on the canvas. For the wearer’s left chest on a front print, use **Top right**. Drag the artwork for a custom position, or use the arrow keys and hold Shift for larger steps. Pin **Placement** to keep it through variations. The placement, size and edge treatment are saved per print area.
+
+- **Clean** makes an exact square or circular cut.
+- **Tiled** follows whole grid cells, redrawing patterns to fit the remaining rectangles.
+- **Scatter** breaks the perimeter into half- and quarter-cell tiles. **Fragmentation** controls how far the breakup reaches into the shape. The seed determines the direction and distribution. The artwork stays opaque wherever it prints.
+
+Set the number of columns, maximum tile span, and gutter. The maximum span follows the longer grid axis. Floating shapes use a square grid. Mix arcs, spreading arcs, rings, stripes, diagonals, pills, crosses, dots, checkerboards, grids, and four types of waves. On mobile, choose motifs under **Structure**. The bottom row lets you select each wave pattern independently. Saved compositions keep their existing motifs except for Steps. If Steps was the only selection, the playground switches to Round waves.
 
 Under **Structure → Stroke weights**, select one weight or mix Fine, Light, Regular, Bold and Heavy. The seed picks a weight for each tile from the selected set. Changing the set keeps the layout, motifs and palette in place. Solid pills retain their shape. New gallery entries and editable SVGs remember the selection. Older saved prints keep their original weights.
 
-Under **Structure**, turn on **Solid gutter & frame** to add a continuous field of ink behind the tiles. Pick a palette swatch to change its color. The **Gutter** slider sets the same width between tiles and around the entire grid. A separate paper margin surrounds the frame. If the chosen sample becomes the paper color, the frame uses ink.
+Under **Structure**, turn on **Solid gutter & frame** to add a continuous field of ink behind the tiles. Pick a palette swatch to change its color. The **Gutter** slider sets the same width between tiles and around the entire grid. Floating frames follow the shape and leave gaps between scattered pieces. If the chosen sample becomes the paper color, the frame uses ink.
 
 **Box Matrix** arranges textured cubes on a three-dimensional lattice. Change the cube count, spacing, face textures, and artboard format. Drag the print horizontally or use the rotation slider to orbit the matrix. Each mode keeps its own seed and structure settings. Generate a variation or enter a seed to recall the layout. Both modes share the artboard format and palette. Undo and redo step through edits. Save a composition to your account to keep it across devices.
 
@@ -44,7 +52,7 @@ The checked-in [public template catalog](https://docs.fourthwall.com/api-referen
 - The SVG and PNG leave the surface transparent, including reversed motifs. The surface uses no thread slot. **Black or white** chooses the higher contrast ink for the selected color.
 - Fourthwall provides at least one usable area on 555 templates. The rest need a size check in the product designer. When an area has no usable dimensions, Compusitor clears the previous size and bleed. A labeled preview follows the listed physical proportions at up to 150 ppi, or uses a neutral 1400 × 1400 square when no proportions are given. Use **Set size** to enter the designer’s measurements. Refer to the [designer overlays](https://help.fourthwall.com/create-and-sell-products/best-practices/design-file-guidelines-and-templates-for-merchandise#visual-template-overlays) for final placement and safe zones.
 - For size-dependent flat designs, we scale from the first size only where the print region and physical trim agree on both axes. When both axes have the same known surplus, half of it on each side is marked as estimated bleed. Other templates use the supplied print dimensions with zero added bleed. The API does not report separate numeric bleed for every product.
-- **Size & bleed** accepts pixels, inches or millimeters. Changing a known product’s dimensions manually creates a custom artboard. Bleed extends the border or reflects the pattern when **Fill to the edge** is on. Very large PNGs depend on your device’s canvas memory. SVG preserves vector geometry.
+- **Size & bleed** accepts pixels, inches or millimeters. Changing a known product’s dimensions manually creates a custom artboard. For Full grid, bleed extends the border or reflects the pattern when **Fill to the edge** is on. For floating shapes, bleed stays transparent. Very large PNGs depend on your device’s canvas memory. SVG preserves vector geometry.
 
 **Preview** shows the active print on a local illustration for supported caps, shirts, totes, mugs and flat prints. For other shapes it shows the artwork alongside the catalog photo. These are placement estimates. The preview excludes bleed and never changes the exported artwork.
 

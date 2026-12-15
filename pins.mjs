@@ -34,7 +34,13 @@ export function setupPins({ getState, change, icon }) {
     };
     return b;
   }
-  for (const input of document.querySelectorAll('#grid-controls input,#palette-ranges input')) {
+  for (const key of ['shape', 'placement', 'edgeStyle']) {
+    const label = $(key + '-label');
+    label.after(make(key, label.textContent));
+  }
+  for (const input of document.querySelectorAll(
+    '#grid-controls input,#shape-ranges input,#palette-ranges input',
+  )) {
     const label = input.parentElement.querySelector('label');
     label.after(make(input.id, label.textContent));
   }

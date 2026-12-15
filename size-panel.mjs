@@ -1,5 +1,6 @@
 import { details, sizeNote } from './products.mjs';
 import { formats } from './geometry.mjs';
+import { isFloating } from './silhouette.mjs';
 import {
   artboardSize,
   ratio,
@@ -138,7 +139,6 @@ export function createSizePanel({ getState, change, mobileLayout, closeEditors }
     if (mm) bleedUnit.value = mm === 3.175 ? 'in' : 'mm';
     apply({ bleedMm: mm });
   };
-  $('edge-to-edge').onchange = (e) => apply({ edgeToEdge: e.target.checked });
   $('restore-bleed').onclick = () => {
     const template = details(getState().product)?.dimensions;
     if (template) apply({ bleedMm: template.bleedMm });
@@ -239,12 +239,13 @@ export function createSizePanel({ getState, change, mobileLayout, closeEditors }
         'aria-pressed',
         String(Math.abs(Number(b.dataset.mm) - state.bleedMm) < 0.00001),
       );
-    $('edge-to-edge').checked = state.edgeToEdge;
-    $('fill-note').textContent = state.edgeToEdge
-      ? state.solidFrame && state.gutter
-        ? 'The frame extends through the bleed.'
-        : 'The pattern fills the trim without stretching. The edges reflect into the bleed.'
-      : 'The paper border extends through the bleed.';
+    $('fill-note').textContent = isFloating(state)
+      ? 'The space around the shape and any bleed stay transparent.'
+      : state.edgeToEdge
+        ? state.solidFrame && state.gutter
+          ? 'The frame extends through the bleed.'
+          : 'The pattern fills the trim without stretching. The edges reflect into the bleed.'
+        : 'The paper border extends through the bleed.';
     $('trim-toggle').hidden = !inset;
     $('file-size').textContent = width + ' × ' + height + ' px · ' + ppi + ' ppi';
     $('size-note').textContent = customBleed

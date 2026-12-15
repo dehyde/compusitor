@@ -3,6 +3,7 @@ import { validArtboard, maxAspectRatio } from './artboard.mjs';
 import { targets } from './print-colors.mjs';
 import { formats } from './geometry.mjs';
 import { motifs, weightLevels } from './flat.mjs';
+import { shapeDefaults, shapes, validPlacement, edges } from './silhouette.mjs';
 
 const maxColumns = 14;
 export const flatRanges = {
@@ -13,6 +14,8 @@ export const flatRanges = {
   count: ['Curve samples', 2, 12, ''],
   shift: ['Sample shift', -100, 100, '%'],
   coverage: ['Accent coverage', 0, 100, '%'],
+  shapeSize: ['Shape size', 12, 94, '%'],
+  scatter: ['Fragmentation', 0, 100, '%'],
 };
 export const metadataId = 'compusitor-flat-v1';
 const libraryKey = 'compusitor-gallery-v1';
@@ -26,6 +29,9 @@ const fields = [
   'trim',
   'bleedMm',
   'edgeToEdge',
+  'shape',
+  'placement',
+  'edgeStyle',
   'motifs',
   'weights',
   'roundWaveStyle',
@@ -67,6 +73,9 @@ export function snapshot(state) {
   if (values.trim === undefined) values.trim = null;
   if (values.bleedMm === undefined) values.bleedMm = 0;
   if (values.edgeToEdge === undefined) values.edgeToEdge = false;
+  for (const [key, value] of Object.entries(shapeDefaults)) {
+    if (values[key] === undefined) values[key] = value;
+  }
   return structuredClone(values);
 }
 
@@ -139,6 +148,9 @@ function readArea(data) {
   }
   const valid =
     typeof s.customSize === 'boolean' &&
+    shapes.includes(s.shape) &&
+    validPlacement(s.placement) &&
+    edges.includes(s.edgeStyle) &&
     (s.paletteSeed === null || inRange(s.paletteSeed, 0, 4294967295)) &&
     Array.isArray(s.pins) &&
     s.pins.length <= 100 &&

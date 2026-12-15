@@ -1,6 +1,7 @@
 import { artboardSize, posterSizes } from '../artboard.mjs';
 import { motifs, renderFlat } from '../flat.mjs';
 import { palettes, outputPalette } from '../palette.mjs';
+import { shapeDefaults } from '../silhouette.mjs';
 
 // A selection of garment colors from the Bella+Canvas 3001 DTG template.
 // A blank's catalog hex represents the fabric, never ink printed onto it.
@@ -17,6 +18,7 @@ export const fabrics = {
 
 export function example(index = 0) {
   return {
+    ...shapeDefaults,
     flatSeed: 60529,
     format: 'Square',
     columns: 6,

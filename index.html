@@ -249,6 +249,75 @@
               <i class="desktop-sliders" data-icon="sliders"></i>
             </div>
             <div id="flat-controls">
+              <div id="composition-controls">
+                <div class="range-label"><span id="shape-label">Composition</span></div>
+                <div class="shape-options" id="shape" role="group" aria-labelledby="shape-label">
+                  <button value="grid">
+                    <svg viewBox="0 0 32 24">
+                      <path
+                        d="M1 2h12v11H1zM15 2h16v5H15zM1 15h12v7H1zM15 9h9v13h-9zM26 9h5v13h-5z"
+                      /></svg
+                    >Full grid
+                  </button>
+                  <button value="square">
+                    <svg viewBox="0 0 32 24">
+                      <path d="M6 2h9v8H6zM17 2h9v13h-9zM6 12h9v10H6zM17 17h9v5h-9z" /></svg
+                    >Square
+                  </button>
+                  <button value="circle">
+                    <svg viewBox="0 0 32 24">
+                      <path
+                        d="M15 2.05A10 10 0 0 0 6.2 10H15ZM17 2.05A10 10 0 0 1 25.54 15H17ZM6 12A10 10 0 0 0 15 21.95V12ZM17 21.95A10 10 0 0 0 24.66 17H17Z"
+                      /></svg
+                    >Circle
+                  </button>
+                </div>
+                <div id="grid-fill">
+                  <label class="frame-toggle"
+                    ><input id="edge-to-edge" type="checkbox" />Fill to the edge</label
+                  >
+                </div>
+                <div id="floating-controls" hidden>
+                  <div class="range-label">
+                    <span id="placement-label">Placement</span
+                    ><output id="placement-hint">Drag on canvas</output>
+                  </div>
+                  <div
+                    class="shape-options"
+                    id="placement"
+                    role="group"
+                    aria-labelledby="placement-label"
+                  >
+                    <button value="left" title="Small logo at the upper left of the canvas">
+                      Top left
+                    </button>
+                    <button value="center" title="Center on the print area">Center</button>
+                    <button
+                      value="right"
+                      title="Upper right of the canvas, over the wearer’s heart on a front print"
+                    >
+                      Top right
+                    </button>
+                  </div>
+                  <div class="range-label"><span id="edgeStyle-label">Edges</span></div>
+                  <div
+                    class="shape-options"
+                    id="edgeStyle"
+                    role="group"
+                    aria-labelledby="edgeStyle-label"
+                  >
+                    <button value="clean" title="Cut a precise outline">Clean</button>
+                    <button value="tiled" title="Step the outline along whole tiles">Tiled</button>
+                    <button
+                      value="scatter"
+                      title="Break the edges into progressively smaller tiles"
+                    >
+                      Scatter
+                    </button>
+                  </div>
+                  <div class="ranges" id="shape-ranges"></div>
+                </div>
+              </div>
               <div class="ranges" id="grid-controls"></div>
               <label class="frame-toggle">
                 <input id="solid-frame" type="checkbox" aria-controls="frame-colors" />
@@ -628,9 +697,6 @@
           <button data-mm="0">None</button><button data-mm="3">3 mm</button>
           <button data-mm="3.175">⅛ in</button><button data-mm="5">5 mm</button>
         </div>
-        <label class="frame-toggle"
-          ><input id="edge-to-edge" type="checkbox" />Fill to the edge</label
-        >
         <p class="size-info" id="fill-note"></p>
         <div class="size-summary">
           <div><strong>Export</strong><span class="mono" id="file-size"></span></div>

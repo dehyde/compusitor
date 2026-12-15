@@ -1,8 +1,9 @@
 import { outputPalette, luminance, productAnchor, productLocks } from './palette.mjs';
 import { motifs, weightLevels, originalWeights, tileSpanLimit } from './flat.mjs';
-import { presets, trimPatch } from './artboard.mjs';
+import { artboardSize, presets, trimPatch } from './artboard.mjs';
 import { randomStream } from './geometry.mjs';
 import { details, selectionPatch, selectionFor } from './products.mjs';
+import { shapes, edges, isFloating } from './silhouette.mjs';
 
 export function variation(state, seed) {
   const random = randomStream(seed),
@@ -66,9 +67,37 @@ export function variation(state, seed) {
       Object.assign(patch, selectionPatch(current, options));
     } else Object.assign(patch, trimPatch(pick(presets)), { bleedMm: 0, customSize: false });
   }
+  // A pinned floating control must stay visible. Use its own random stream
+  // so a shape pin doesn't change the palette or the pattern choices.
+  const layout = randomStream(seed ^ 0x4310abcd);
+  const select = (values) => values[Math.floor(layout() * values.length)];
+  const floatingPin =
+    isFloating(state) && ['placement', 'shapeSize', 'edgeStyle', 'scatter'].some(fixed);
+  if (isFloating(state) || !fixed('edgeToEdge'))
+    put('shape', select(floatingPin ? ['square', 'circle'] : shapes));
+  const floating = isFloating({ ...state, ...patch });
+  if (floating) {
+    put('placement', select(['center', 'center', 'center', 'center', 'left', 'right']));
+    const position = patch.placement ?? state.placement;
+    let size =
+      position === 'center' ? 52 + Math.floor(layout() * 40) : 22 + Math.floor(layout() * 17);
+    if (Array.isArray(position)) {
+      // Preserve a pinned manual center by limiting the new footprint.
+      const [x, y] = position;
+      const { w, h } = artboardSize({ ...state, ...patch });
+      const room = Math.min(w * x, w * (1 - x), h * y, h * (1 - y));
+      const max = Math.min(94, Math.floor((200 * room) / Math.min(w, h) - 2));
+      size = Math.max(12, Math.floor(max * (0.56 + layout() * 0.44)));
+    }
+    put('shapeSize', size);
+    put('edgeStyle', fixed('scatter') && state.edgeStyle === 'scatter' ? 'scatter' : select(edges));
+    if ((patch.edgeStyle ?? state.edgeStyle) === 'scatter')
+      put('scatter', 20 + Math.floor(layout() * 81));
+  }
   // Draw against the new grid, including a newly selected print area.
   put('span', 1 + Math.floor(spanRoll * tileSpanLimit({ ...state, ...patch })));
-  put('edgeToEdge', random() < 0.5);
+  const fill = random() < 0.5;
+  if (!floating) put('edgeToEdge', fill);
   if (!fixed('palette')) {
     put('space', pick(['rgb', 'hsl', 'lab']));
     put('shift', Math.round((random() - 0.5) * 145));

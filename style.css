@@ -995,6 +995,85 @@ input[type='color']::-webkit-color-swatch {
   cursor: default;
   touch-action: auto;
 }
+#print.transparent-sheet {
+  background: repeating-conic-gradient(#f0f1ed 0 25%, white 0 50%) 50% / 18px 18px;
+}
+#print.movable {
+  cursor: grab;
+  touch-action: none;
+}
+#print.movable.dragging {
+  cursor: grabbing;
+}
+#print.movable:focus-visible {
+  outline: 2px solid #596f45;
+  outline-offset: 3px;
+}
+#placement-hint {
+  font:
+    550 11px Nunito,
+    sans-serif;
+}
+#composition-controls {
+  border-bottom: 1px solid var(--rule);
+  margin-bottom: 10px;
+  padding-bottom: 10px;
+}
+#composition-controls .range-label {
+  justify-content: flex-start;
+}
+.shape-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  margin-top: 4px;
+}
+.shape-options button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--rule);
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 680;
+  min-height: 33px;
+  padding: 4px 1px;
+  color: var(--sub);
+}
+.shape-options button:hover {
+  background: #f5f7f1;
+}
+.shape-options button[aria-pressed='true'] {
+  background: #e6efcf;
+  border-color: #b7c8a1;
+  color: #27341d;
+}
+#shape button {
+  flex-direction: column;
+  padding: 7px 0 6px;
+  gap: 4px;
+}
+#shape svg {
+  width: 30px;
+  height: 23px;
+  fill: currentColor;
+}
+#floating-controls > .range-label,
+#shape-ranges {
+  margin-top: 8px;
+}
+#grid-fill .pin-line {
+  margin-top: 4px;
+  justify-content: flex-start;
+}
+#grid-fill .frame-toggle {
+  min-height: 28px;
+}
+@media (pointer: coarse) {
+  .shape-options button {
+    min-height: 38px;
+  }
+}
 
 .frame-toggle {
   display: flex;

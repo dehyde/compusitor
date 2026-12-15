@@ -1,6 +1,8 @@
 import { createProductPanel } from './product-panel.mjs';
 import { details, methodName } from './products.mjs';
 import { variation } from './variation.mjs';
+import { shapeDefaults, isFloating, shapeGrid, moveShape } from './silhouette.mjs';
+import { artboardSize } from './artboard.mjs';
 import { setupPins } from './pins.mjs';
 import { materialDots } from './print-colors.mjs';
 import { createSizePanel } from './size-panel.mjs';
@@ -31,6 +33,7 @@ import { createCurveEditor } from './curve-editor.mjs';
 const $ = (id) => document.getElementById(id);
 const storageKey = 'box-matrix-playground-v1';
 const defaults = {
+  ...shapeDefaults,
   mode: 'flat',
   colorMode: 'pure',
   colorTarget: 'screen',
@@ -254,7 +257,49 @@ function setupRanges(parent, keys) {
     $(key).addEventListener('blur', commit);
   }
 }
+setupRanges('shape-ranges', ['shapeSize', 'scatter']);
 setupRanges('grid-controls', ['columns', 'span', 'gutter', 'coverage']);
+const shapeKeys = ['shape', 'placement', 'edgeStyle'];
+for (const key of shapeKeys) {
+  $(key).onclick = (event) => {
+    const value = event.target.closest('button')?.value;
+    if (!value || value === state[key]) return;
+    const patch = { [key]: value };
+    // Side presets start at a chest-logo size. Preserve a custom logo size
+    // when moving between sides, and always honor a pinned size.
+    if (key === 'placement' && !state.pins.includes('shapeSize')) {
+      if (value === 'center') patch.shapeSize = shapeDefaults.shapeSize;
+      else if (
+        state.placement === 'center' ||
+        (Array.isArray(state.placement) && state.shapeSize > 45)
+      )
+        patch.shapeSize = 28;
+    }
+    change(patch);
+  };
+}
+$('edge-to-edge').onchange = (e) => change({ edgeToEdge: e.target.checked });
+function drawComposition() {
+  const floating = isFloating(state);
+  $('grid-fill').hidden = floating;
+  $('edge-to-edge').checked = state.edgeToEdge;
+  $('floating-controls').hidden = !floating;
+  if (floating) {
+    const { w, h } = artboardSize(state);
+    const { left, top, side } = shapeGrid(w, h, state);
+    $('placement-hint').textContent = Array.isArray(state.placement)
+      ? 'X ' +
+        Math.round(((left + side / 2) * 100) / w) +
+        '% · Y ' +
+        Math.round(((top + side / 2) * 100) / h) +
+        '%'
+      : 'Drag on canvas';
+  }
+  $('scatter').parentElement.hidden = state.edgeStyle !== 'scatter';
+  for (const key of shapeKeys)
+    for (const button of $(key).children)
+      button.setAttribute('aria-pressed', String(button.value === state[key]));
+}
 setupRanges('geometry-controls', ['cubes', 'spacing', 'angle']);
 setupRanges('palette-ranges', ['count', 'shift']);
 function setupChoices(key, choices, attribute, hint) {
@@ -367,16 +412,35 @@ function drawFrame(colors, base) {
 let drag;
 const print = $('print');
 print.onpointerdown = (e) => {
-  if (state.mode !== 'cube' || e.button !== 0 || !e.isPrimary) return;
-  drag = { id: e.pointerId, x: e.clientX, angle: state.angle };
+  if (e.button !== 0 || !e.isPrimary) return;
+  if (state.mode === 'flat') {
+    if (!isFloating(state)) return;
+    const size = artboardSize(state);
+    const box = print.getBoundingClientRect();
+    const grid = shapeGrid(size.w, size.h, state);
+    const scale = size.width / box.width;
+    const x = (e.clientX - box.left) * scale - size.inset - grid.left;
+    const y = (e.clientY - box.top) * scale - size.inset - grid.top;
+    const padding = 8 * scale;
+    if (Math.min(x, y, grid.side - x, grid.side - y) < -padding) return;
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, size, scale, settings: { ...state } };
+  } else drag = { id: e.pointerId, x: e.clientX, angle: state.angle };
   print.setPointerCapture(e.pointerId);
 };
 print.onpointermove = (e) => {
   if (!drag || drag.id !== e.pointerId) return;
-  const delta = Math.round((e.clientX - drag.x) * 0.6);
-  if (!delta && !pending) return;
-  begin();
-  state.angle = (((drag.angle + delta) % 360) + 360) % 360;
+  if (drag.size) {
+    const dx = e.clientX - drag.x,
+      dy = e.clientY - drag.y;
+    if (!pending && Math.hypot(dx, dy) < 2) return;
+    begin();
+    state.placement = moveShape(drag.settings, drag.size, dx * drag.scale, dy * drag.scale);
+  } else {
+    const delta = Math.round((e.clientX - drag.x) * 0.6);
+    if (!delta && !pending) return;
+    begin();
+    state.angle = (((drag.angle + delta) % 360) + 360) % 360;
+  }
   print.classList.add('dragging');
   draw();
 };
@@ -390,6 +454,17 @@ function endDrag() {
 print.onlostpointercapture = endDrag;
 print.onpointerup = endDrag;
 print.onpointercancel = endDrag;
+print.onkeydown = (e) => {
+  if (state.mode !== 'flat' || !isFloating(state) || drag) return;
+  const direction = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[
+    e.key
+  ];
+  if (!direction) return;
+  e.preventDefault();
+  const size = artboardSize(state);
+  const step = Math.min(size.w, size.h) * (e.shiftKey ? 0.05 : 0.005);
+  change({ placement: moveShape(state, size, direction[0] * step, direction[1] * step) });
+};
 
 const dialog = $('palette-dialog');
 const mobileLayout = matchMedia('(max-width: 720px), (max-height: 500px) and (pointer: coarse)');
@@ -679,6 +754,7 @@ function draw() {
   }
   const flat = state.mode === 'flat';
   $('flat-controls').hidden = !flat;
+  if (flat) drawComposition();
   $('cube-controls').hidden = flat;
   const name = flat ? 'Memphis Patterns' : 'Box Matrix Patterns';
   const mark = flat ? './memphis.svg' : './favicon.svg';
@@ -711,6 +787,10 @@ function draw() {
   print.dataset.mode = state.mode;
   const render = flat ? renderFlat : renderPrint;
   const output = outputPalette(state, dialog.open && flat);
+  const movable = flat && isFloating(state);
+  print.classList.toggle('transparent-sheet', movable && !output.anchor);
+  print.classList.toggle('movable', movable);
+  print.tabIndex = movable ? 0 : -1;
   const { colors, base } = output;
   print.innerHTML = render({ ...state, ...base }, colors);
   if (flat) {
@@ -721,7 +801,11 @@ function draw() {
     print.firstElementChild.prepend(metadata);
   }
   savePanel.update();
-  print.title = flat ? '' : 'Drag horizontally to rotate';
+  print.title = movable
+    ? 'Drag to position, or use the arrow keys. Hold Shift for larger steps.'
+    : flat
+      ? ''
+      : 'Drag horizontally to rotate';
   drawPalette(output);
   updateHistory();
 }
