@@ -48,6 +48,10 @@ Open **Screen** above the canvas to choose a category, product type and product 
 
 Product tiles show the full photo above the product name, print method and color options. Select a photo or name to choose it. Expand the text below to read Fourthwall’s description or key features without changing your design. Search also finds details such as **snapback** in those descriptions. **Hats & caps** under both **Apparel** and **Accessories** shows the full headwear selection. Each production method has its own entry.
 
+Use **Filter & sort** beside search to narrow the current catalog level by gender and age, brand, size, print method and base cost. The product tiers still apply. Sort by name, starting cost, matching color count or number of print areas. Remove individual filters above the results, or reset them together in **Filter & sort**. Moving to a different level clears these filters.
+
+Prices come from Fourthwall’s catalog snapshot in USD. They exclude shipping, taxes and extra print areas. A size has to fit both cost limits to count. Tiles show the range for matching sizes, and sorting uses the lowest matching cost. Expand a tile for individual prices and print areas. **Gender & age** uses explicit wording in names and descriptions and the Kids Clothing category. Products without a label appear under **Unspecified**.
+
 Choose **Screen** for an aspect ratio or **Custom** for exact dimensions. Browsing the catalog leaves the current artwork in place until you choose a product.
 
 Each printable surface has its own preview above the canvas. Select a preview to edit it, or use the arrows to move between areas. The first time you choose a product, each surface starts with your artwork fitted to that area.

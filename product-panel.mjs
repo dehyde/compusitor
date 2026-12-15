@@ -1,4 +1,5 @@
 import { createProductPicker } from './product-picker.mjs';
+import { usd } from './catalog-filters.mjs';
 import {
   products,
   selectionFor,
@@ -266,12 +267,15 @@ export function createProductPanel({
     lastSelection = key;
     $('product-name').textContent = item.name;
     const art = productArtwork(state);
+    const cents = item.baseCosts[product.size];
+    const cost = cents == null ? '' : usd(cents) + ' base cost';
     $('transfer-detail').textContent = [
       methodName(technique),
       sizes.length > 1 || !/^one size$/i.test(product.size) ? product.size : '',
       region?.name,
       item.colors.length > 1 || background ? color?.name : '',
       art.width + ' × ' + art.height + (art.provisional ? ' px artwork' : ' px'),
+      cost,
     ]
       .filter(Boolean)
       .join(' · ');
@@ -290,6 +294,7 @@ export function createProductPanel({
     $('fixed-ratio').textContent = ratio(w, h);
     $('product-method').textContent = [
       methodName(technique),
+      cost,
       sizes.length === 1 && !/^one size$/i.test(product.size) ? product.size : '',
       item.colors.length === 1 && background ? color.name : '',
     ]

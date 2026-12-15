@@ -526,16 +526,86 @@
           <button id="tier-apply" class="primary">Apply filters</button>
         </div>
       </section>
+      <form id="refine-panel" aria-labelledby="refine-title" autocomplete="off" hidden>
+        <div class="tier-heading">
+          <button
+            type="button"
+            id="refine-back"
+            data-icon="down"
+            aria-label="Back to catalog"
+          ></button>
+          <strong id="refine-title">Filter &amp; sort</strong>
+          <span id="refine-count" role="status"></span>
+        </div>
+        <div class="refine-fields">
+          <label
+            >Sort by
+            <select name="sort">
+              <option value="">Recommended</option>
+              <option value="cost-asc">Cost · Low to high</option>
+              <option value="cost-desc">Cost · High to low</option>
+              <option value="name-asc">Name · A–Z</option>
+              <option value="name-desc">Name · Z–A</option>
+              <option value="colors">Most colors</option>
+              <option value="areas">Most print areas</option>
+            </select>
+          </label>
+          <label>Gender &amp; age<select name="audience"></select></label>
+          <label>Brand<select name="brand"></select></label>
+          <label>Size<select name="size"></select></label>
+          <label>Print method<select id="method" name="method"></select></label>
+          <fieldset>
+            <legend>Base cost (USD)</legend>
+            <label
+              ><span>$</span
+              ><input
+                type="number"
+                name="min"
+                min="0"
+                step="0.01"
+                inputmode="decimal"
+                placeholder="Min"
+                aria-label="Minimum base cost in USD"
+            /></label>
+            <span>–</span>
+            <label
+              ><span>$</span
+              ><input
+                type="number"
+                name="max"
+                min="0"
+                step="0.01"
+                inputmode="decimal"
+                placeholder="Max"
+                aria-label="Maximum base cost in USD"
+            /></label>
+          </fieldset>
+          <p>
+            Costs exclude shipping, taxes and extra print areas. Sorting uses the lowest cost among
+            matching sizes.
+          </p>
+          <p id="audience-note">
+            Gender and age come from Fourthwall’s product names, descriptions and kids’ category.
+          </p>
+        </div>
+        <div class="tier-footer">
+          <button type="button" id="refine-reset">Reset filters &amp; sort</button>
+          <button type="submit" id="refine-apply" class="primary">Show products</button>
+        </div>
+      </form>
       <div class="catalog-filters">
         <input
           id="product-search"
           type="search"
           aria-label="Search products"
-          placeholder="Search products or brands"
+          placeholder="Search"
           autocomplete="off"
         />
         <span id="product-count" role="status"></span>
-        <select id="method" aria-label="Print method" hidden></select>
+        <button id="refine-toggle" aria-controls="refine-panel" aria-expanded="false">
+          <i data-icon="filter"></i>Filter &amp; sort
+        </button>
+        <div id="active-filters" aria-label="Applied filters" role="group" hidden></div>
       </div>
       <div class="catalog-window">
         <div id="catalog-pages">

@@ -201,6 +201,7 @@ const iconPaths = {
   open: '<path d="M3 18V5h7l2 3h8v3M3 19l3-8h16l-3 8Z"/>',
   download: '<path d="M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4"/>',
   down: '<path d="m6 9 6 6 6-6"/>',
+  filter: '<path d="M3 5h18l-7 8v5l-4 2v-7Z"/>',
   arrow: '<path d="M4 12h15m-6-6 6 6-6 6"/>',
   close: '<path d="m6 6 12 12M18 6 6 18"/>',
   shuffle:

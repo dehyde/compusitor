@@ -1,5 +1,14 @@
 import { products, productSupport, methodName } from './products.mjs';
 import { artboardSize, matchingPreset } from './artboard.mjs';
+import {
+  audienceOf,
+  audiences,
+  costLabel,
+  createCatalogFilters,
+  matchingSelection,
+  productCount,
+  usd,
+} from './catalog-filters.mjs';
 
 const $ = (id) => document.getElementById(id);
 export const tiers = {
@@ -91,6 +100,8 @@ export function matchesProduct(item, terms) {
   // so searching for "hat" doesn't pick up every occurrence of "that".
   let words;
   return terms.every((term) => {
+    const gender = term.match(/^(men|women|unisex)(?:['’]?s)?$/);
+    if (gender) return audienceOf(item) === gender[1];
     if (title.includes(term)) return true;
     if (term.length < 3) return false;
     words ??= new Set(
@@ -159,7 +170,6 @@ export function createProductPicker({
   const triggers = [$('family'), $('subcategory'), $('product-choice')];
   const crumbs = [...path.querySelectorAll('[data-depth]')];
   const search = $('product-search'),
-    method = $('method'),
     list = $('catalog');
   const scroll = panel.querySelector('.product-scroll');
   const tierButton = $('tier-toggle'),
@@ -177,6 +187,18 @@ export function createProductPicker({
   let scope = catalog,
     filtered = [],
     shown = 0;
+  const refinements = createCatalogFilters({
+    candidates() {
+      const query = search.value.toLowerCase().trim();
+      if (!query) return scope;
+      const terms = query.split(/\s+/);
+      return scope.filter((item) => matchesProduct(item, terms));
+    },
+    refresh: filter,
+    position: menus.position,
+    icon,
+    methodName,
+  });
 
   // Show catalog-wide counts once per template, even for cross-listed hats.
   const checks = tierKeys.map((key) => {
@@ -307,27 +329,16 @@ export function createProductPicker({
     button.setAttribute('aria-pressed', String((parent ? current.split('/')[0] : current) === key));
     return button;
   }
-  function methodOptions() {
-    const previous = method.value;
-    const keys = [...new Set(scope.map((p) => p.method))].sort();
-    method.replaceChildren(
-      new Option('All methods', ''),
-      ...keys.map((key) => new Option(methodName(key), key)),
-    );
-    if (keys.includes(previous)) method.value = previous;
-  }
   function page(index) {
     [...pages.children].forEach((section, i) => {
       section.inert = i !== index;
     });
     pages.style.transform = 'translateX(' + -100 * index + '%)';
-    method.hidden = index !== 2 || method.options.length <= 2;
     menus.position();
   }
   function navigate(to) {
     depth = to;
     search.value = '';
-    method.value = '';
     $('catalog-back').hidden = !depth;
     const labels = [depth ? 'All' : 'All products', department, familyName(family)];
     crumbs.forEach((button, i) => {
@@ -367,12 +378,12 @@ export function createProductPicker({
       const keys = visibleFamilies(department);
       $('family-list').replaceChildren(...keys.map((key) => branch(key)));
     }
-    methodOptions();
+    refinements.setScope(scope, [null, department, family][depth]);
     filter();
   }
 
   function revealChoice() {
-    const level = pages.children[depth];
+    const level = pages.querySelector('.catalog-page:not([inert])');
     const active = level.querySelector('[aria-pressed="true"]');
     if (active) level.scrollTop = active.offsetTop - (level.clientHeight - active.offsetHeight) / 2;
     else level.scrollTop = 0;
@@ -381,7 +392,8 @@ export function createProductPicker({
   function appendPage() {
     // A product type is a single scrollable grid. Only broad search results
     // need pagination. The images themselves load as they approach the viewport.
-    for (const item of filtered.slice(shown, depth === 2 ? filtered.length : shown + 24)) {
+    for (const hit of filtered.slice(shown, depth === 2 ? filtered.length : shown + 24)) {
+      const { item, colors, audience } = hit;
       const tile = document.createElement('div');
       tile.className = 'product-tile';
       const button = document.createElement('button');
@@ -392,19 +404,29 @@ export function createProductPicker({
       caption.className = 'product-caption';
       caption.textContent = item.name;
       const technique = methodName(item.method);
-      const variants = !item.colors.length
+      const variants = !colors.length
         ? 'Unavailable'
-        : item.colors.length === 1
-          ? item.colors[0].name
-          : item.colors.length + ' colors';
+        : colors.length === 1
+          ? colors[0].name
+          : colors.length + ' colors';
       label.textContent =
         technique.toLowerCase() === variants.toLowerCase()
           ? technique
           : technique + ' · ' + variants;
-      if (!item.colors.length) label.textContent = technique;
+      if (!colors.length) label.textContent = technique;
+      if (audience !== 'unspecified') label.textContent += ' · ' + audiences[audience];
       const { tier } = productSupport(item);
       button.dataset.tier = tier;
       button.title = supportText(item);
+      if (hit.sizes.length) {
+        const cost = document.createElement('span');
+        cost.className = 'product-cost';
+        const price = document.createElement('strong');
+        price.textContent = costLabel(hit);
+        cost.append(price, ' Base cost');
+        cost.title = 'USD for matching sizes, excluding shipping, taxes and extra print areas';
+        caption.append(cost);
+      }
       caption.append(label);
       // The default filter already labels all these products Full. Show
       // support on individual tiles when the selection includes other tiers.
@@ -416,13 +438,30 @@ export function createProductPicker({
       }
       button.append(thumb(item, true), caption);
       tile.append(button);
-      if (item.description) {
+      if (item.description || hit.sizes.length) {
         // Let people read the entire description without choosing the product.
         const description = document.createElement('button');
         description.className = 'product-description';
         description.setAttribute('aria-expanded', 'false');
         const copy = document.createElement('span');
-        copy.textContent = item.description;
+        copy.className = 'product-copy';
+        copy.textContent = item.description || 'Product details';
+        const details = document.createElement('span');
+        details.className = 'product-details';
+        const costs = new Map();
+        for (const size of hit.sizes) {
+          const cents = item.baseCosts[size];
+          if (!costs.has(cents)) costs.set(cents, []);
+          costs.get(cents).push(size);
+        }
+        details.textContent = [
+          item.brand,
+          ...[...costs].map(([cents, sizes]) => usd(cents) + ' · ' + sizes.join(', ')),
+          item.areas.length ? 'Print areas · ' + item.areas.map((a) => a.name).join(', ') : '',
+        ]
+          .filter(Boolean)
+          .join('\n');
+        copy.append(details);
         description.innerHTML = icon('down');
         description.prepend(copy);
         tile.append(description);
@@ -434,30 +473,23 @@ export function createProductPicker({
   }
 
   function filter() {
-    const query = search.value.toLowerCase().trim();
-    if (depth < 2 && !query && scope.length) {
-      $('product-count').textContent = scope.length + ' products';
-      method.value = '';
+    if (depth < 2 && !search.value.trim() && !refinements.active() && scope.length) {
+      $('product-count').textContent = productCount(scope.length);
       page(depth);
       return;
     }
-    const terms = query.split(/\s+/);
-    filtered = scope.filter((item) => {
-      if (method.value && item.method !== method.value) return false;
-      return matchesProduct(item, terms);
-    });
+    filtered = refinements.results();
     scroll.scrollTop = 0;
     list.replaceChildren();
-    $('product-count').textContent =
-      filtered.length + ' product' + (filtered.length === 1 ? '' : 's');
+    $('product-count').textContent = productCount(filtered.length);
     if (!filtered.length)
-      list.textContent = 'No products match here. Change the tiers or try a different search.';
+      list.textContent = 'No matches. Try changing your filters, search or product tiers.';
     shown = 0;
     appendPage();
     page(2);
   }
   $('more-products').onclick = appendPage;
-  search.oninput = method.onchange = filter;
+  search.oninput = filter;
 
   function open(level, fromSend = false, filters = preference) {
     const anchor = fromSend ? $('send') : triggers[level];
@@ -470,6 +502,7 @@ export function createProductPicker({
     family = selectedFamily;
     department = family.split('/')[0];
     sendAfterSelection = fromSend;
+    refinements.close();
     tierPanel.hidden = true;
     tierButton.setAttribute('aria-expanded', 'false');
     enabled = filters;
@@ -546,11 +579,12 @@ export function createProductPicker({
     if (!id) return;
     const existing = getState().product;
     menus.close();
-    const item = products.get(id);
+    const hit = filtered.find((result) => result.item.id === id);
+    const { item } = hit;
     // Keep the breadcrumb on the route the user followed for cross-listed hats.
     chosenPath =
       depth && item.category.endsWith('/Hats') ? { id, family: department + '/Hats' } : null;
-    choose(item, existing?.id === id ? existing : {});
+    choose(item, matchingSelection(hit, existing?.id === id ? existing : {}));
     if (sendAfterSelection) send();
     else triggers[2].focus({ preventScroll: true });
   };

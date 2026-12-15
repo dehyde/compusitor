@@ -20,6 +20,7 @@ for (const name of [
   'app.mjs',
   'draft.mjs',
   'catalog.mjs',
+  'catalog-filters.mjs',
   'products.mjs',
   'knit-guides.mjs',
   'safe-guides.mjs',
