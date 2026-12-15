@@ -13,7 +13,7 @@ export function createCurveEditor({ getSettings, edit, commit, cancel }) {
   const byId = (id) => document.getElementById(id);
   const plot = byId('plot-wrap');
   const handles = byId('plot-handles');
-  const camera = homeCamera();
+  const camera = { ...homeCamera(), x: 0, y: 0 };
   const fingers = new Map();
   let gesture = null;
   let pinch = null;
@@ -42,19 +42,48 @@ export function createCurveEditor({ getSettings, edit, commit, cancel }) {
     });
     byId('gamut-note').hidden = !scene.clipped;
     byId('zoom-out').disabled = camera.zoom <= 0.1;
-    byId('zoom-in').disabled = camera.zoom >= 3;
+    byId('zoom-in').disabled = camera.zoom >= 8;
+    byId('reset-view').textContent = Math.round(camera.zoom * 100) + '% ↺';
   }
-  function zoom(value) {
-    camera.zoom = clamp(value, 0.1, 3);
+  function offset(x, y) {
+    const r = plot.getBoundingClientRect();
+    return [
+      ((x - r.left - r.width / 2) * plotSize.width) / r.width,
+      ((y - r.top - r.height / 2) * plotSize.height) / r.height,
+    ];
+  }
+  function midpoint() {
+    const [a, b] = fingers.values();
+    return offset((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+  }
+  function zoom(value, at = [0, 0], anchor = at, start = camera) {
+    const next = clamp(value, 0.1, 8),
+      ratio = next / start.zoom;
+    camera.x = at[0] + (start.x - anchor[0]) * ratio;
+    camera.y = at[1] + (start.y - anchor[1]) * ratio;
+    camera.zoom = next;
     render();
   }
   function home() {
-    Object.assign(camera, homeCamera());
+    Object.assign(camera, homeCamera(), { x: 0, y: 0 });
     render();
   }
   byId('zoom-out').onclick = () => zoom(camera.zoom / 1.35);
   byId('zoom-in').onclick = () => zoom(camera.zoom * 1.35);
   byId('reset-view').onclick = home;
+  plot.addEventListener(
+    'wheel',
+    (e) => {
+      e.preventDefault();
+      if (gesture || pinch) return;
+      const delta = e.deltaY * (e.deltaMode ? 16 : 1);
+      zoom(
+        camera.zoom * Math.exp(-delta * (e.ctrlKey ? 0.01 : 0.002)),
+        offset(e.clientX, e.clientY),
+      );
+    },
+    { passive: false },
+  );
 
   function finish(revert) {
     const active = gesture;
@@ -85,7 +114,7 @@ export function createCurveEditor({ getSettings, edit, commit, cancel }) {
       plot.setPointerCapture(e.pointerId);
       if (!pinch) {
         finish(true);
-        pinch = { distance: fingerDistance(), zoom: camera.zoom };
+        pinch = { distance: fingerDistance(), start: { ...camera }, center: midpoint() };
       }
       return;
     }
@@ -98,6 +127,7 @@ export function createCurveEditor({ getSettings, edit, commit, cancel }) {
       x: e.clientX,
       y: e.clientY,
       moved: false,
+      pan: e.shiftKey,
       camera: { ...camera },
       grab: point ? grabPoint(getSettings(), camera, Number(point.dataset.point)) : null,
     };
@@ -107,7 +137,12 @@ export function createCurveEditor({ getSettings, edit, commit, cancel }) {
     if (fingers.has(e.pointerId)) fingers.set(e.pointerId, [e.clientX, e.clientY]);
     if (pinch) {
       if (fingers.size === 2 && !pinch.waiting)
-        zoom((pinch.zoom * fingerDistance()) / pinch.distance);
+        zoom(
+          (pinch.start.zoom * fingerDistance()) / pinch.distance,
+          midpoint(),
+          pinch.center,
+          pinch.start,
+        );
       return;
     }
     if (!gesture || gesture.id !== e.pointerId) return;
@@ -130,7 +165,11 @@ export function createCurveEditor({ getSettings, edit, commit, cancel }) {
       edit(dragPoint(grab, dx * ratio, dy * ratio));
     } else {
       Object.assign(camera, gesture.camera);
-      orbit(camera, dx, dy);
+      if (gesture.pan) {
+        const ratio = plotSize.width / plot.getBoundingClientRect().width;
+        camera.x += dx * ratio;
+        camera.y += dy * ratio;
+      } else orbit(camera, dx, dy);
       render();
     }
   });
@@ -151,6 +190,11 @@ export function createCurveEditor({ getSettings, edit, commit, cancel }) {
         e.preventDefault();
         finish(true);
       }
+      return;
+    }
+    if (['+', '=', '-', '_'].includes(e.key) && !e.ctrlKey && !e.metaKey) {
+      e.preventDefault();
+      zoom(camera.zoom * ('+='.includes(e.key) ? 1.35 : 1 / 1.35));
       return;
     }
     const direction = arrowOffsets[e.key];

@@ -1,3 +1,4 @@
+import { details } from './products.mjs';
 import { randomStream } from './geometry.mjs';
 import { artboardSize, svgSheet } from './artboard.mjs';
 
@@ -399,7 +400,10 @@ export function renderFlat(settings, colors) {
     const motif = settings.motifs[Math.floor(random() * settings.motifs.length)];
     const accent = accents[Math.floor(random() * accents.length)];
     const tint = random() * 100 < settings.coverage;
-    const light = tint && accent && accent !== frameColor ? accent : paper;
+    const light =
+      tint && accent && accent !== frameColor && !(settings.product && accent === ink)
+        ? accent
+        : paper;
     // Keep a light ground against the ink frame, like wireFillGrid.
     // Still consume the same random values so the layout stays fixed.
     const reverse = random() < 0.4 && frameColor !== ink;
@@ -427,10 +431,30 @@ export function renderFlat(settings, colors) {
   });
   const background = settings.edgeToEdge && framed ? frameColor : paper;
   const body = `<rect width="100%" height="100%" fill="${background}"/>${frame}${art.join('')}`;
+  // Omit the substrate from the ink layer. A transparent fill alone would
+  // reveal the solid ink beneath inverted motifs instead of the product.
+  let drawing = body;
+  if (details(settings.product)?.background) {
+    const stencil = body.replace(
+      /(fill|stroke)="(#[a-f0-9]{6})"/gi,
+      (_, key, value) =>
+        key + '="' + (value.toUpperCase() === paper.toUpperCase() ? 'black' : 'white') + '"',
+    );
+    drawing =
+      '<defs><mask id="substrate" maskUnits="userSpaceOnUse" x="0" y="0" width="' +
+      width +
+      '" height="' +
+      height +
+      '">' +
+      stencil +
+      '</mask></defs><g mask="url(#substrate)">' +
+      body +
+      '</g>';
+  }
   return svgSheet(
     size,
-    body,
-    background,
+    drawing,
+    details(settings.product)?.background && background === paper ? 'none' : background,
     settings.edgeToEdge && !framed,
     'Memphis flat composition, seed ' + flatSeed,
   );

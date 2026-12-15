@@ -1,6 +1,6 @@
 # Composition playground
 
-A browser remake of Tom Bar-Gal’s `Memphis_patterns` and `boxMatrixPatterns` Processing sketches. The playground opens on a flat Memphis print. It runs locally in the browser and has no build step or network dependencies.
+A browser remake of Tom Bar-Gal’s `Memphis_patterns` and `boxMatrixPatterns` Processing sketches. The playground opens on a flat Memphis print. The editor runs without a build step. Product photos use Fourthwall’s CDN. Account saves use the [private hosted playground](https://compusitor.atommic.chatgpt.site/).
 
 ## Run
 
@@ -14,13 +14,32 @@ Under **Structure → Stroke weights**, select one weight or mix Fine, Light, Re
 
 Under **Structure**, turn on **Solid gutter & frame** to add a continuous field of ink behind the tiles. Pick a palette swatch to change its color. The **Gutter** slider sets the same width between tiles and around the entire grid. A separate paper margin surrounds the frame. If the chosen sample becomes the paper color, the frame uses ink.
 
-**Box Matrix** arranges textured cubes on a three-dimensional lattice. Change the cube count, spacing, face textures, and artboard format. Drag the print horizontally or use the rotation slider to orbit the matrix. Each mode keeps its own seed and structure settings. Generate a variation or enter a seed to recall the layout. Both modes share the artboard format and palette. Undo and redo step through edits. The browser remembers the last composition on this device.
+**Box Matrix** arranges textured cubes on a three-dimensional lattice. Change the cube count, spacing, face textures, and artboard format. Drag the print horizontally or use the rotation slider to orbit the matrix. Each mode keeps its own seed and structure settings. Generate a variation or enter a seed to recall the layout. Both modes share the artboard format and palette. Undo and redo step through edits. Save a composition to your account to keep it across devices.
 
 On mobile, the bottom toolbar opens structure and color sheets while the composition remains visible. The desktop layout keeps the controls beside the artboard.
 
-**Color Coordinates** provides a rotatable color space. Drag its endpoints and Bézier handles, including outside the space, to shape the palette. Use the RGB, HSL, or Lab buttons to choose the drawing space. Pinch or use the zoom buttons to inspect the curve. The sample count and weight control determine the colors used by both generators.
+**Color Coordinates** provides a rotatable color space. Drag its endpoints and Bézier handles, including outside the space, to shape the palette. Use the RGB, HSL, or Lab buttons to choose the drawing space. Pinch, scroll, press + or −, or use the zoom buttons to inspect the curve from 10% to 800%. Shift-drag to pan. Select the percentage or press Home to reset the view. The sample count and weight control determine the colors used by both generators.
 
 Light and dark can be pure black and white, the curve endpoints, a deterministic pair of sampled colors, or the darkest and brightest sampled colors by relative luminance. Random palette colors change with the composition seed. Existing saved custom ink and paper colors remain available as Saved custom colors.
+
+## Variations and pins
+
+Use **Generate variation** in the header to draw a new layout and vary grid dimensions, tile span, gutter, frame, ink coverage, stroke weights, motifs, edge fill, curve points, color space, sample count, bias and base colors. **Undo** restores the whole previous state. The seed reproduces a layout for the current controls. To preserve every choice, save the composition.
+
+The pin beside a control keeps its current value through variations. Pin a single motif or stroke weight on or off, or pin the whole selection. Pin the palette together or keep individual control points. Unpinning one member of a pinned group keeps its siblings fixed. You can still edit pinned settings manually. Output is pinned initially. Unpin it to explore screen ratios or available sizes, areas and colors of the chosen product. The product itself stays selected.
+
+## Fourthwall
+
+Start with **Screen**, choose **Custom** for an exact artboard, or choose a product family. The catalog supports search by name and brand, family and method filters, and product thumbnails. Select a product to see its print areas, available colors and the sizes offered for each color. The product button reopens these options. Size and print area determine the artboard and color limits together. A garment size alone does not define a print rectangle.
+
+The checked-in [public template catalog](https://docs.fourthwall.com/api-reference/platform/product-templates/list-product-templates-paged) includes 679 templates across 52 categories, with 4,112 color variants available at capture. Inventory and the product list may change. Run `python3 scripts/build-catalog.py` to refresh the data using Python 3 and curl. No shop credentials are needed to read the public catalog.
+
+- For fixed-color products, the canvas uses the manufacturer’s hex as a background. The SVG and PNG leave the paper areas transparent, including reversed motifs. In pure black and white mode, dark blanks use light ink. Frame colors, mug interiors and trim stay separate from the printable surface.
+- Fourthwall provides at least one usable area on 555 templates. The rest need a size check in the product designer. Compusitor keeps your artboard when dimensions are unavailable and clears the old bleed. It flags these selections. Refer to the [designer overlays](https://help.fourthwall.com/create-and-sell-products/best-practices/design-file-guidelines-and-templates-for-merchandise#visual-template-overlays) for final placement and safe zones.
+- For size-dependent flat designs, we scale from the first size only where the print region and physical trim agree on both axes. When both axes have the same known surplus, half of it on each side is marked as estimated bleed. Other templates use the supplied print dimensions with zero added bleed. The API does not report separate numeric bleed for every product.
+- **Size & bleed** accepts pixels, inches or millimeters. Changing a known product’s dimensions manually creates a custom artboard. Bleed extends the border or reflects the pattern when **Fill to the edge** is on. The dashed trim guide is excluded from files. Very large PNGs depend on your device’s canvas memory. SVG preserves vector geometry.
+
+**Send to Fourthwall** opens product selection or reviews the chosen variant. Download the file and open that template for manual upload. An optional single-shop connection supports hidden products on compatible regions. On an authenticated private deployment, configure `FOURTHWALL_OWNER_ID` for the owning Sites user and set `FOURTHWALL_API_USERNAME` and `FOURTHWALL_API_PASSWORD` as server-only Platform API credentials. The separate draft button uses [Fourthwall’s upload and design workflow](https://docs.fourthwall.com/guides/create-design-products) with the current size, color and region and `publishOnCreate: false`. It never orders merchandise. Check the dashboard after an uncertain result before resending.
 
 ## Color limits for flat prints
 
@@ -31,7 +50,7 @@ Open **Colors** on mobile or **Edit color curve** on desktop. The live counts co
 - **Embroidery** selects up to six threads from the 15 hex labels in [Fourthwall’s embroidery guide](https://help.fourthwall.com/create-and-sell-products/best-practices/embroidery-best-practices#thread-color-limitations).
 - **Knitwear** selects up to four yarns from [Fourthwall’s chart](https://help.fourthwall.com/create-and-sell-products/best-practices/knitwear-best-practices#yarn-color-options). We converted the chart from Display P3 to sRGB and took the median of each swatch center. These values estimate the on-screen chart. Yarn texture, lighting and the actual yarn can change the result. Use the same four colors for the base and trim.
 
-Counts cover unique palette colors, including ink and paper, so the limits still hold when a variation uses different accents. The selected limit travels with the gallery entry and editable SVG. Existing compositions open in Screen mode.
+The material bank shows all 36 yarns or 15 threads with the current selection outlined. If both base colors collapse to one material, the product preview chooses a contrasting swatch within the limit. Counts cover unique palette colors, including ink and paper, so the limits still hold when a variation uses different accents. The selected limit travels with the gallery entry and editable SVG. Existing compositions open in Screen mode.
 
 For threads and yarns the algorithm minimizes the sum of nearest CIE Lab distances over the available subsets. Each distinct requested color gets equal weight. An assigned color within ΔE76 ≤ 5 counts as close. This is a design tolerance chosen for this tool. It is not a Fourthwall quality standard. Two nearby colors may merge.
 
@@ -39,21 +58,21 @@ The CMYK guide uses a different check. We soft-proofed all 8-bit sRGB values thr
 
 ### Checking a physical sample
 
-Fourthwall recommends [sRGB artwork](https://help.fourthwall.com/create-and-sell-products/best-practices/design-file-guidelines-and-templates-for-merchandise#color-profiles-by-print-technique). Its [print quality guide](https://help.fourthwall.com/frequently-asked-questions/shipping-and-orders/print-quality-control-standards#color-match-expectations-by-print-method) describes differences between DTG, DTFx and sublimation. The app flags CIE Lab chroma above 60 for a reminder about bright colors on dark shirts. This is a heuristic. No product-specific ICC output profiles were found in the public guides or the six catalog templates reviewed.
+Fourthwall recommends [sRGB artwork](https://help.fourthwall.com/create-and-sell-products/best-practices/design-file-guidelines-and-templates-for-merchandise#color-profiles-by-print-technique). Its [print quality guide](https://help.fourthwall.com/frequently-asked-questions/shipping-and-orders/print-quality-control-standards#color-match-expectations-by-print-method) describes differences between DTG, DTFx and sublimation. The app flags CIE Lab chroma above 60 for a reminder about bright colors on dark shirts. This is a heuristic. No product-specific ICC output profiles were found in the public guides or the public template data.
 
-The optional [print study](./print-study/) shows an illustrated T-shirt, a poster and textile detail views. It reads the current flat print from the same browser or opens an editable SVG. It analyzes only the paints used by that composition. Fabric colors and sizes come from the public [Bella+Canvas 3001 DTG template](https://api.fourthwall.com/open-api/v1.0/product-templates/pro_k66ZW4fsRm6c2def3itltA) and [matte poster template](https://api.fourthwall.com/open-api/v1.0/product-templates/pro_15bc29bc8a324d449d). The T-shirt view lets fabric show through wherever the paper color was used.
+The optional [print study](./print-study/) shows an illustrated T-shirt, a poster and textile detail views. It reads recent account saves on the private site or opens an editable SVG. Older local designs can still be read in their original browser. It analyzes only the paints used by that composition. Fabric colors and sizes come from the public [Bella+Canvas 3001 DTG template](https://api.fourthwall.com/open-api/v1.0/product-templates/pro_k66ZW4fsRm6c2def3itltA) and [matte poster template](https://api.fourthwall.com/open-api/v1.0/product-templates/pro_15bc29bc8a324d449d). The T-shirt view lets fabric show through wherever the paper color was used.
 
-For either ink product, download an sRGB test PNG with labeled color patches. The shirt uses the standard 12 × 16 inch front at 150 ppi. Posters use 10 × 10 or 12 × 16 inches at 300 ppi, rotated for landscape. The labels are part of the sample sheet. Check a real sample on the intended product and blank before relying on a close match. No artwork is uploaded or orders placed by the app.
+For either ink product, download an sRGB test PNG with labeled color patches. The shirt uses the standard 12 × 16 inch front at 150 ppi. Posters use 10 × 10 or 12 × 16 inches at 300 ppi, rotated for landscape. The labels are part of the sample sheet. Check a real sample on the intended product and blank before relying on a close match. The print study runs locally and places no orders.
 
 ## Save a flat composition
 
 Open **Save** in the top bar on desktop or the bottom toolbar on mobile.
 
-- Give the composition a name or use its seed. Select **Save** to add a new snapshot to the gallery in this browser. Select a thumbnail to reopen it. You can undo opening a composition.
+- Give the composition a name or use its seed. Select **Save to account** to add an editable snapshot to your private online library. Select a thumbnail to reopen it. You can undo opening a composition.
 - Use **Save SVG** to keep an editable copy outside this browser. On any device, choose **Open SVG** in the same panel. The playground reads the settings embedded in new Memphis SVGs and redraws the seed, tiles, frame and palette. Older SVGs without settings remain usable as vector images.
 - Use **Save PNG** for an image at the artboard dimensions. Phones that support file sharing offer **Save or share**. You can also touch and hold the preview while the panel is open.
 
-The gallery is local to this site and browser. Clearing site data removes it. **Export** also downloads PNGs and SVGs, including editable settings in flat SVGs.
+The deployed Sites worker uses a private R2 bucket bound as `BUCKET` and the verified Sites identity on each request. Run `node scripts/build-site.mjs` from the Sites checkout with esbuild installed and the platform’s hosting configuration present. Only deploy behind the authenticating gateway. The static edition opens the hosted site with the composition in a URL fragment for confirmation. Previous browser saves are read-only. Open a legacy print and save it to the account to migrate it. **Export** also downloads PNGs and SVGs, including editable settings in flat SVGs.
 
 ## How the patterns fit
 

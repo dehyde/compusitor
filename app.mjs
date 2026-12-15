@@ -1,3 +1,8 @@
+import { createProductPanel } from './product-panel.mjs';
+import { details, methodName } from './products.mjs';
+import { variation } from './variation.mjs';
+import { setupPins } from './pins.mjs';
+import { materialDots } from './print-colors.mjs';
 import { createSizePanel } from './size-panel.mjs';
 import { textures, renderPrint } from './geometry.mjs';
 import {
@@ -43,6 +48,10 @@ const defaults = {
   textures: [...textures],
   format: 'Landscape',
   trim: null,
+  product: null,
+  pins: ['output'],
+  paletteSeed: null,
+  customSize: false,
   bleedMm: 0,
   edgeToEdge: false,
   stops: [...palettes[0].stops],
@@ -121,15 +130,9 @@ function commit() {
     undo.push(pending);
     if (undo.length > 80) undo.shift();
     redo.length = 0;
-    save();
   }
   pending = null;
   updateHistory();
-}
-function save() {
-  try {
-    localStorage.setItem(storageKey, JSON.stringify(state));
-  } catch {}
 }
 function change(patch) {
   begin();
@@ -142,7 +145,6 @@ function history(from, to) {
   if (!from.length) return;
   to.push(state);
   state = from.pop();
-  save();
   draw();
 }
 function updateHistory() {
@@ -151,6 +153,8 @@ function updateHistory() {
 }
 
 const iconPaths = {
+  pin: '<path d="M8 3h8l-1 7 4 4v1H5v-1l4-4-1-7Zm4 12v6"/>',
+  bag: '<path d="M5 7h14l1 14H4L5 7Zm4 1V6a3 3 0 0 1 6 0v2"/>',
   flat: '<rect x="3" y="3" width="18" height="18" rx="1"/><path d="M3 13h18M13 3v10m-6 0v8"/>',
   cube: '<path d="m12 2 9 5v10l-9 5-9-5V7Zm0 10 9-5m-9 5L3 7m9 5v10"/>',
   Rings: '<circle cx="12" cy="12" r="7" stroke-width="4"/>',
@@ -237,7 +241,7 @@ function setupRanges(parent, keys) {
     $(key).addEventListener('blur', commit);
   }
 }
-setupRanges('grid-controls', ['columns', 'span', 'gutter']);
+setupRanges('grid-controls', ['columns', 'span', 'gutter', 'coverage']);
 setupRanges('geometry-controls', ['cubes', 'spacing', 'angle']);
 setupRanges('palette-ranges', ['count', 'shift']);
 function setupChoices(key, choices, attribute, hint) {
@@ -291,21 +295,14 @@ $('generate').onclick = () => {
   const key = seedKey();
   const seed =
     (state[key] + 1 + (crypto.getRandomValues(new Uint32Array(1))[0] % 4294967295)) >>> 0;
-  change(
-    state.mode === 'flat'
-      ? {
-          flatSeed: seed,
-          roundWaveStyle: defaults.roundWaveStyle,
-          weights: state.weights ?? defaults.weights,
-        }
-      : { seed },
-  );
+  change(state.mode === 'flat' ? variation(state, seed) : { seed });
 };
 $('undo').onclick = () => history(undo, redo);
 $('redo').onclick = () => history(redo, undo);
 $('seed').onchange = () => {
   const raw = $('seed').value.trim();
-  if (/^\d{1,10}$/.test(raw) && Number(raw) <= 4294967295) change({ [seedKey()]: Number(raw) });
+  if (/^\d{1,10}$/.test(raw) && Number(raw) <= 4294967295)
+    change({ [seedKey()]: Number(raw), paletteSeed: null });
   else {
     $('seed').value = state[seedKey()];
     announce('Enter a seed from 0 to 4294967295.');
@@ -390,11 +387,27 @@ function closeStructure() {
 function closeColors() {
   if (dialog.open) dialog.close();
 }
+const renderPins = setupPins({ getState: () => state, change, icon });
+const productPanel = createProductPanel({
+  getState: () => state,
+  change,
+  mobileLayout,
+  openSize: () => sizePanel.open(),
+  closeEditors() {
+    sizePanel.close();
+    savePanel.close();
+    closeStructure();
+    closeColors();
+    commit();
+  },
+});
 const sizePanel = createSizePanel({
+  products: productPanel,
   getState: () => state,
   change,
   mobileLayout,
   closeEditors() {
+    productPanel.close();
     savePanel.close();
     closeStructure();
     closeColors();
@@ -405,6 +418,7 @@ const savePanel = createSavePanel({
   getState: () => state,
   load: change,
   closeEditors: () => {
+    productPanel.close();
     sizePanel.close();
     closeStructure();
     closeColors();
@@ -414,12 +428,13 @@ const savePanel = createSavePanel({
   icon,
   announce,
 });
-$('mobile-generate').onclick = () => $('generate').click();
+
 $('mobile-structure').onclick = () => {
   if (document.body.classList.contains('structure-open')) {
     closeStructure();
     return;
   }
+  productPanel.close();
   sizePanel.close();
   savePanel.close();
   closeColors();
@@ -435,6 +450,7 @@ $('mobile-colors').onclick = () => {
   $('edit-palette').click();
 };
 $('edit-palette').onclick = () => {
+  productPanel.close();
   sizePanel.close();
   savePanel.close();
   closeStructure();
@@ -464,6 +480,7 @@ dialog.addEventListener('close', () => {
   commit();
 });
 mobileLayout.addEventListener('change', () => {
+  productPanel.close();
   sizePanel.close();
   savePanel.close();
   closeColors();
@@ -512,9 +529,28 @@ function updateLimits({ matches, target, requested }, colors) {
     $('color-mode').options[0].textContent = 'Pure black & white';
     return;
   }
+  const product = details(state.product);
   const total = matches.wanted.length;
+  $('color-mode').disabled = product?.method === 'LASER_ETCHED';
+  $('material-bank').hidden = !['thread', 'knit'].includes(target);
+  if (!$('material-bank').hidden) {
+    const picked = new Set(colors);
+    $('material-bank').innerHTML = materialDots[target]
+      .map(
+        (c) =>
+          '<span class="' +
+          (picked.has(c) ? 'picked' : '') +
+          '" title="' +
+          c +
+          '" style="background:' +
+          c +
+          '"></span>',
+      )
+      .join('');
+  }
   for (const btn of limits.children) {
     const key = btn.dataset.target;
+    btn.disabled = Boolean(product) && key !== target;
     btn.setAttribute('aria-pressed', String(key === target));
     const n = matches.counts[key];
     btn.lastElementChild.textContent = key === 'screen' ? 'Original' : n + '/' + total + ' close';
@@ -552,7 +588,14 @@ function updateLimits({ matches, target, requested }, colors) {
       ? 'One fewer color. '
       : merges + ' fewer colors. '
     : '';
-  writeLimit('product-advice', changeNote + notes[target]);
+  writeLimit(
+    'product-advice',
+    (product ? methodName(product.method) + ' · ' : '') +
+      changeNote +
+      (product?.method === 'LASER_ETCHED'
+        ? 'Single-color artwork for laser etching.'
+        : notes[target]),
+  );
   $('color-mode').options[0].textContent =
     target === 'screen' ? 'Pure black & white' : 'Nearest black & white';
   $('dialog-swatches').classList.toggle('limited', target !== 'screen');
@@ -576,7 +619,10 @@ function drawPalette(output = outputPalette(state, dialog.open && state.mode ===
   $('space-label').textContent =
     (state.space === 'lab' ? 'Lab' : state.space.toUpperCase()) + ' · ' + state.count + ' samples';
   const colors = [ink, ...samples, paper];
-  const strip = colors
+  const display = colors.slice();
+  if (state.mode === 'flat' && details(state.product)?.background)
+    display[display.length - 1] = details(state.product).background;
+  const strip = display
     .map((c) => '<span style="background-color:' + c + '" title="' + c + '"></span>')
     .join('');
   $('swatches').innerHTML = strip;
@@ -623,17 +669,19 @@ function draw() {
   }
   for (const btn of $('modes').children)
     btn.setAttribute('aria-pressed', String(state.mode === btn.dataset.mode));
-  for (const btn of $('weights').children)
+  for (const btn of $('weights').querySelectorAll('[data-weight]'))
     btn.setAttribute(
       'aria-pressed',
       String((state.weights ?? originalWeights).includes(Number(btn.dataset.weight))),
     );
-  for (const btn of $('motifs').children)
+  for (const btn of $('motifs').querySelectorAll('[data-motif]'))
     btn.setAttribute('aria-pressed', String(state.motifs.includes(btn.dataset.motif)));
   for (const btn of $('textures').children)
     btn.setAttribute('aria-pressed', String(state.textures.includes(btn.dataset.texture)));
   $('seed').value = state[seedKey()];
+  productPanel.render();
   sizePanel.render();
+  renderPins();
   print.dataset.mode = state.mode;
   const render = flat ? renderFlat : renderPrint;
   const output = outputPalette(state, dialog.open && flat);
@@ -692,4 +740,18 @@ exportOptions.onclick = async (e) => {
     announce('The image could not be exported. Please try again.');
   }
 };
+let received = null;
+if (location.hash.startsWith('#composition=')) {
+  try {
+    const value = JSON.parse(decodeURIComponent(location.hash.slice('#composition='.length)));
+    const print = readSnapshot(value.settings);
+    if (typeof value.name !== 'string' || value.name.length > 60) throw Error();
+    state = { ...state, ...print, mode: 'flat' };
+    received = value.name;
+  } catch {
+    announce('Could not open that print. Try Open SVG.');
+  }
+  window.history.replaceState(null, '', location.pathname + location.search);
+}
 draw();
+if (received !== null) savePanel.receivePrint(received);

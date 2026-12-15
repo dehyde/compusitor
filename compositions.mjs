@@ -1,3 +1,4 @@
+import { products, selectionFor, details } from './products.mjs';
 import { validArtboard } from './artboard.mjs';
 import { targets } from './print-colors.mjs';
 import { formats } from './geometry.mjs';
@@ -16,6 +17,10 @@ const libraryKey = 'compusitor-gallery-v1';
 const fields = [
   'flatSeed',
   'format',
+  'product',
+  'pins',
+  'paletteSeed',
+  'customSize',
   'trim',
   'bleedMm',
   'edgeToEdge',
@@ -53,6 +58,10 @@ export function isFreeHandle(point, i) {
 export function snapshot(state) {
   const values = Object.fromEntries(fields.map((key) => [key, state[key]]));
   if (values.colorTarget === undefined) values.colorTarget = 'screen';
+  if (values.paletteSeed === undefined) values.paletteSeed = null;
+  if (values.customSize === undefined) values.customSize = false;
+  if (values.product === undefined) values.product = null;
+  if (values.pins === undefined) values.pins = ['output'];
   if (values.trim === undefined) values.trim = null;
   if (values.bleedMm === undefined) values.bleedMm = 0;
   if (values.edgeToEdge === undefined) values.edgeToEdge = false;
@@ -66,7 +75,23 @@ export function readSnapshot(data) {
   if (s.roundWaveStyle === 'bands') s.roundWaveStyle = 'concentric';
   // Unversioned weights preserve the three original levels and fixed marks.
   if (s.weights === undefined) s.weights = null;
+  if (s.product !== null) {
+    const item = products.get(s.product.id);
+    if (!item) throw Error('Unknown product');
+    const clean = selectionFor(item, s.product);
+    if (
+      Object.keys(clean).some((k) => clean[k] !== s.product[k]) ||
+      details(clean).target !== s.colorTarget
+    )
+      throw Error('Invalid product option');
+    s.product = clean;
+  }
   const valid =
+    typeof s.customSize === 'boolean' &&
+    (s.paletteSeed === null || inRange(s.paletteSeed, 0, 4294967295)) &&
+    Array.isArray(s.pins) &&
+    s.pins.length <= 100 &&
+    s.pins.every((key) => typeof key === 'string' && /^[a-z0-9 :_-]{1,45}$/i.test(key)) &&
     inRange(s.flatSeed, 0, 4294967295) &&
     typeof s.format === 'string' &&
     Object.hasOwn(formats, s.format) &&

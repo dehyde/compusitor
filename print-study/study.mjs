@@ -1,3 +1,4 @@
+import { listPrints } from '../account.mjs';
 import { metadataId, readSnapshot } from '../compositions.mjs';
 import { artboardSize } from '../artboard.mjs';
 import { palettes } from '../palette.mjs';
@@ -266,3 +267,14 @@ $('download').onclick = async () => {
   }
 };
 refreshArt();
+
+if (document.querySelector('meta[name="compusitor-account"]')) {
+  listPrints()
+    .then(({ entries }) => {
+      for (const entry of entries) addDesign(entry.name, entry.settings);
+    })
+    .catch(() => {
+      write('status', 'The account library is unavailable. You can still open a saved SVG.');
+      show('status', true);
+    });
+}

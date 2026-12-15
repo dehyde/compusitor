@@ -1,3 +1,4 @@
+import { details } from './products.mjs';
 import { matchMaterials, materialDots } from './print-colors.mjs';
 import {
   fromHex,
@@ -37,13 +38,33 @@ export function outputPalette(settings, compare = false) {
   const colors = sampleColors(settings);
   const base = baseColors({ ...settings, mode: settings.mode ?? 'flat' }, colors);
   const target = settings.mode === 'cube' ? 'screen' : (settings.colorTarget ?? 'screen');
+  const product = settings.mode === 'cube' ? null : details(settings.product);
+  if (product?.background && settings.colorMode === 'pure') {
+    const [r, g, b] = product.background
+      .slice(1)
+      .match(/../g)
+      .map((c) => parseInt(c, 16));
+    if (r * 299 + g * 587 + b * 114 < 128000) [base.ink, base.paper] = [base.paper, base.ink];
+  }
+  if (product?.method === 'LASER_ETCHED') colors.fill(base.ink);
   const requested = [base.ink, ...colors, base.paper];
   const matches = compare || target !== 'screen' ? matchMaterials(requested) : null;
   if (target === 'screen') return { colors, base, target, requested, matches };
   const fit = (c) => matches[target].get(c.toUpperCase());
+  const mapped = colors.map(fit);
+  const fitted = { ink: fit(base.ink), paper: fit(base.paper) };
+  // A tiny gamut can merge the two anchors, erasing a whole composition.
+  // Retain the snapped colors, using a contrasting material within the budget.
+  if (product && fitted.ink === fitted.paper) {
+    const chosen = new Set([...mapped, fitted.paper]);
+    const bank = chosen.size < (target === 'knit' ? 4 : 6) ? materialDots[target] : [...chosen];
+    const contrast = (c) => Math.abs(luminance(c) - luminance(product.background ?? fitted.paper));
+    const candidates = bank.filter((c) => c !== fitted.paper);
+    fitted.ink = candidates.sort((a, b) => contrast(b) - contrast(a))[0] ?? fitted.ink;
+  }
   return {
-    colors: colors.map(fit),
-    base: { ink: fit(base.ink), paper: fit(base.paper) },
+    colors: mapped,
+    base: fitted,
     target,
     requested,
     matches,
@@ -51,7 +72,12 @@ export function outputPalette(settings, compare = false) {
 }
 
 function plotTransform(camera) {
-  return cameraTransform(camera, plotSize.width / 2, plotSize.height / 2, 53);
+  return cameraTransform(
+    camera,
+    plotSize.width / 2 + (camera.x ?? 0),
+    plotSize.height / 2 + (camera.y ?? 0),
+    53,
+  );
 }
 function positions(settings) {
   const space = spaces[settings.space];
@@ -146,17 +172,19 @@ export function baseColors(settings, colors) {
   if (settings.colorMode === 'endpoints') return { ink: colors[0], paper: colors.at(-1) };
   if (settings.colorMode === 'random') {
     // The selected pair changes with the composition seed, never with a redraw.
-    const seed = settings.mode === 'flat' ? settings.flatSeed : settings.seed;
+    const seed =
+      settings.mode === 'flat' ? (settings.paletteSeed ?? settings.flatSeed) : settings.seed;
     const first = (Math.imul(seed ^ (seed >>> 16), 2654435761) >>> 0) % colors.length;
     const second = (first + 1 + ((seed >>> 3) % (colors.length - 1))) % colors.length;
     return { ink: colors[first], paper: colors[second] };
   }
-  const lightness = (color) => {
-    const [r, g, b] = fromHex(color).map((c) =>
-      c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4,
-    );
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  };
-  const sorted = [...colors].sort((a, b) => lightness(a) - lightness(b));
+  const sorted = [...colors].sort((a, b) => luminance(a) - luminance(b));
   return { ink: sorted[0], paper: sorted.at(-1) };
+}
+
+export function luminance(color) {
+  const [r, g, b] = fromHex(color).map((c) =>
+    c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4,
+  );
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }

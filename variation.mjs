@@ -1,0 +1,105 @@
+import { outputPalette, luminance } from './palette.mjs';
+import { motifs, weightLevels, originalWeights } from './flat.mjs';
+import { presets, trimPatch } from './artboard.mjs';
+import { randomStream } from './geometry.mjs';
+import { details, productPatch, selectionFor } from './products.mjs';
+
+export function variation(state, seed) {
+  const random = randomStream(seed),
+    pick = (items) => items[Math.floor(random() * items.length)];
+  const fixed = (key) => state.pins.includes(key);
+  const patch = {
+    paletteSeed:
+      fixed('palette') || fixed('colorMode') ? (state.paletteSeed ?? state.flatSeed) : null,
+  };
+  const put = (key, val) => {
+    if (!fixed(key)) patch[key] = val;
+  };
+  function choices(key, options, enabled, density) {
+    if (fixed(key)) return;
+    const unlocked = options.filter((v) => !fixed(key + ':' + v));
+    if (!unlocked.length) return;
+    const on = options.filter((v) =>
+      unlocked.includes(v) ? random() < density : enabled.includes(v),
+    );
+    if (!on.length) on.push(pick(unlocked));
+    if (on.length === enabled.length && on.every((v) => enabled.includes(v))) {
+      const other = unlocked.filter((v) => !on.includes(v) || on.length > 1);
+      if (other.length) {
+        const v = pick(other);
+        if (on.includes(v)) on.splice(on.indexOf(v), 1);
+        else on.push(v);
+      }
+    }
+    patch[key] = options.filter((v) => on.includes(v));
+  }
+  put('flatSeed', seed);
+  put('columns', 3 + Math.floor(random() * 12));
+  put('span', 1 + Math.floor(random() * 5));
+  put('gutter', Math.round(random() ** 1.5 * 23));
+  put('solidFrame', random() < 0.52);
+  if ((patch.solidFrame ?? state.solidFrame) && patch.gutter === 0) patch.gutter = 3;
+  put('coverage', Math.floor(random() * 88) + 8);
+  choices('motifs', motifs, state.motifs, 0.27 + random() * 0.55);
+  choices('weights', weightLevels, state.weights ?? originalWeights, 0.3 + random() * 0.5);
+  if (patch.motifs && !fixed('motifs:Round waves')) patch.roundWaveStyle = 'symmetric';
+  if (!fixed('output')) {
+    const item = details(state.product)?.item;
+    if (item) {
+      const current = state.product;
+      const color = pick(
+        item.colors.filter(
+          (c) =>
+            (!fixed('productColor') || current.color === c.name) &&
+            (!fixed('productSize') || c.sizes.includes(current.size)),
+        ),
+      );
+      const areas = item.areas.filter(
+        (a) => !fixed('palette') || a.method === details(current).method,
+      );
+      const options = selectionFor(item, {
+        area: fixed('productArea') ? current.area : pick(areas)?.key,
+        color: color?.name,
+        size: fixed('productSize') ? current.size : pick(color?.sizes ?? []),
+      });
+      if (options.area === current.area && options.size === current.size) patch.product = options;
+      else Object.assign(patch, productPatch(options));
+    } else Object.assign(patch, trimPatch(pick(presets)), { bleedMm: 0 });
+    patch.customSize = false;
+  }
+  put('edgeToEdge', random() < 0.5);
+  if (!fixed('palette')) {
+    put('space', pick(['rgb', 'hsl', 'lab']));
+    put('shift', Math.round((random() - 0.5) * 145));
+    put(
+      'count',
+      Math.max(fixed('frameIndex') ? state.frameIndex : 2, 2 + Math.floor(random() * 9)),
+    );
+    if (details(patch.product ?? state.product)?.method !== 'LASER_ETCHED')
+      put('colorMode', pick(['pure', 'endpoints', 'luminance', 'random']));
+    if (!fixed('stops')) {
+      patch.stops = state.stops.map((color, i) =>
+        fixed('stop:' + i)
+          ? color
+          : '#' +
+            Math.floor(random() * 16777216)
+              .toString(16)
+              .padStart(6, '0')
+              .toUpperCase(),
+      );
+      patch.freeHandles = state.freeHandles.map((v, i) => (fixed('stop:' + i) ? v : null));
+    }
+  }
+  put('frameIndex', Math.floor(random() * ((patch.count ?? state.count) + 1)));
+  // Preserve pinned choices. For unlocked neutrals, prefer a legible
+  // pair over a sample pair that collapses on the selected substrate.
+  if (!fixed('palette') && !fixed('colorMode')) {
+    const current = { ...state, ...patch };
+    const { base } = outputPalette(current);
+    const ground = details(current.product)?.background ?? base.paper;
+    const a = luminance(base.ink) + 0.05,
+      b = luminance(ground) + 0.05;
+    if (Math.max(a, b) / Math.min(a, b) < 2.5) patch.colorMode = 'pure';
+  }
+  return patch;
+}

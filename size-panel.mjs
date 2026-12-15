@@ -1,19 +1,27 @@
+import { details, sizeNote } from './products.mjs';
 import { formats } from './geometry.mjs';
-import { artboardSize, matchingPreset, presets, trimPatch, validArtboard } from './artboard.mjs';
+import {
+  artboardSize,
+  ratio,
+  matchingPreset,
+  presets,
+  trimPatch,
+  validArtboard,
+} from './artboard.mjs';
 
 const $ = (id) => document.getElementById(id);
 const decimal = (number) => Number(number.toFixed(4));
 const factor = (unit, ppi) => (unit === 'in' ? ppi : unit === 'mm' ? ppi / 25.4 : 1);
 const mmPerUnit = (unit, ppi) => (unit === 'mm' ? 1 : unit === 'in' ? 25.4 : 25.4 / ppi);
 
-export function createSizePanel({ getState, change, mobileLayout, closeEditors }) {
+export function createSizePanel({ getState, change, mobileLayout, closeEditors, products }) {
   const panel = $('size-dialog');
   const picker = $('format');
   const preset = $('size-preset');
   const units = $('trim-unit');
   const bleedUnit = $('bleed-unit');
   const fields = [$('trim-width'), $('trim-height'), $('print-ppi'), $('bleed')];
-  let onFlat;
+  let currentMenu;
   function populate(select, flat) {
     select.replaceChildren();
     if (!flat) {
@@ -29,6 +37,7 @@ export function createSizePanel({ getState, change, mobileLayout, closeEditors }
       }
       group.append(new Option(p.name, p.id));
     }
+    select.add(new Option('Fourthwall…', 'catalog'));
     select.add(new Option('Custom…', 'custom'));
   }
   populate(preset, true);
@@ -62,11 +71,16 @@ export function createSizePanel({ getState, change, mobileLayout, closeEditors }
   };
 
   function apply(patch) {
+    if (patch.trim !== undefined && details(getState().product)?.dimensions) {
+      patch.product = null;
+      patch.colorTarget = 'screen';
+      patch.bleedMm = 0;
+    }
     if (!validArtboard({ ...getState(), ...patch })) {
       render();
       if (!panel.open) open();
       $('size-error').textContent =
-        'Use positive dimensions up to 16,384 px, a ratio between 1∶4 and 4∶1, and 1–1200 ppi. Bleed can cover up to half the short side.';
+        'Use positive dimensions up to 16,384 px, a ratio between 1∶9 and 9∶1, and 1–1200 ppi. Bleed can cover up to half the short side.';
       $('size-error').hidden = false;
       $('size-error').scrollIntoView({ block: 'nearest' });
       return;
@@ -78,6 +92,12 @@ export function createSizePanel({ getState, change, mobileLayout, closeEditors }
   function choose(e) {
     const id = e.target.value;
     if (getState().mode === 'cube') return change({ format: id });
+    if (id === 'catalog') {
+      render();
+      return products.open(true);
+    }
+    if (id.startsWith('area:')) return products.update({ area: id.slice(5) });
+    if (id.startsWith('size:')) return products.update({ size: id.slice(5) });
     if (id === 'custom') {
       if (!panel.open) open();
       render();
@@ -87,7 +107,7 @@ export function createSizePanel({ getState, change, mobileLayout, closeEditors }
     }
     const next = presets.find((p) => p.id === id);
     units.value = next.group === 'Aspect ratios' ? 'px' : 'in';
-    apply(trimPatch(next));
+    apply({ ...trimPatch(next), customSize: false });
   }
   picker.onchange = preset.onchange = choose;
   $('swap-size').onclick = () => {
@@ -109,7 +129,7 @@ export function createSizePanel({ getState, change, mobileLayout, closeEditors }
       const px = Math.round(value * factor(units.value, ppi));
       const width = input.id === 'trim-width' ? px : Math.round(w * scale);
       const height = input.id === 'trim-height' ? px : Math.round(h * scale);
-      apply(trimPatch({ width, height, ppi: nextPpi }));
+      apply({ ...trimPatch({ width, height, ppi: nextPpi }), customSize: true });
     };
   }
   $('bleed-choices').onclick = (e) => {
@@ -124,9 +144,38 @@ export function createSizePanel({ getState, change, mobileLayout, closeEditors }
   function render() {
     const state = getState();
     const flat = state.mode === 'flat';
-    if (onFlat !== flat) {
-      populate(picker, flat);
-      onFlat = flat;
+    const selected = flat ? details(state.product) : null;
+    const menu = flat ? JSON.stringify(state.product) : 'cube';
+    if (currentMenu !== menu) {
+      currentMenu = menu;
+      for (const select of [picker, preset]) {
+        if (!selected) {
+          populate(select, flat);
+          continue;
+        }
+        select.replaceChildren();
+        const { item, color, area } = selected;
+        if (color && color.sizes.length > 1 && color.sizes.some((s) => s.includes(' x '))) {
+          const group = document.createElement('optgroup');
+          group.label = 'Product size';
+          for (const s of color.sizes) group.append(new Option(s, 'size:' + s));
+          select.append(group);
+        }
+        if (area) {
+          const group = document.createElement('optgroup');
+          group.label = 'Print area';
+          for (const a of item.areas) {
+            const label = a.dimensions
+              ? ratio(a.dimensions[0], a.dimensions[1]) + ' · ' + a.name
+              : a.name + ' · Designer';
+            group.append(new Option(label, 'area:' + a.key));
+          }
+          select.append(group);
+        } else select.add(new Option('Check designer', 'area:'));
+        select.add(new Option('Change product…', 'catalog'));
+        select.add(new Option('Custom…', 'custom'));
+      }
+      if (selected) units.value = 'px';
     }
     const size = artboardSize(state);
     const { w, h, ppi, width, height, inset } = size;
@@ -148,8 +197,15 @@ export function createSizePanel({ getState, change, mobileLayout, closeEditors }
       return;
     }
     for (const select of [picker, preset]) {
-      select.options[select.options.length - 1].text = match ? 'Custom…' : label;
-      select.value = match?.id ?? 'custom';
+      if (selected) {
+        const productSize = 'size:' + state.product.size;
+        select.value = select.options[0].value.startsWith('size:')
+          ? productSize
+          : 'area:' + state.product.area;
+      } else {
+        select.options[select.options.length - 1].text = match ? 'Custom…' : label;
+        select.value = match?.id ?? 'custom';
+      }
     }
     $('swap-size').disabled = w === h;
     const unit = factor(units.value, ppi);
@@ -170,9 +226,12 @@ export function createSizePanel({ getState, change, mobileLayout, closeEditors }
       : 'The paper border extends through the bleed.';
     $('trim-toggle').hidden = !inset;
     $('file-size').textContent = width + ' × ' + height + ' px · ' + ppi + ' ppi';
-    $('size-note').textContent = inset
-      ? 'Trim to ' + w + ' × ' + h + ' px. The dashed line stays out of exports.'
-      : 'Check the product template before adding bleed. Some print areas already include it.';
+    $('size-note').textContent =
+      selected && !inset
+        ? sizeNote(selected)
+        : inset
+          ? 'Trim to ' + w + ' × ' + h + ' px. The dashed line stays out of exports.'
+          : 'Check the product template before adding bleed. Some print areas already include it.';
   }
-  return { render, close };
+  return { render, close, open };
 }

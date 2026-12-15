@@ -22,7 +22,7 @@ export function validArtboard(s) {
       ppi < 1 ||
       ppi > 1200 ||
       Math.min(width, height) < 1 ||
-      Math.max(width, height) > 4 * Math.min(width, height)
+      Math.max(width, height) > 9 * Math.min(width, height)
     )
       return false;
   }
@@ -30,14 +30,13 @@ export function validArtboard(s) {
   return Math.max(width, height) <= 16384 && inset <= Math.min(w, h) / 2;
 }
 
-function ratio(w, h) {
+export function ratio(w, h) {
   const gcd = (a, b) => (b ? gcd(b, a % b) : a);
   const unit = gcd(w, h);
   return w / unit + '∶' + h / unit;
 }
 
-// Fourthwall Enhanced Matte Paper Poster, plus standard front and default
-// mug print areas. Each variant's designer overlay determines its own bleed.
+// Reference poster sizes for the standalone print study.
 export const posterSizes = [
   [5, 7],
   [8, 10],
@@ -71,14 +70,6 @@ for (const [w, h] of [
   add('Aspect ratios', ratio(w, h), w, h);
   add('Aspect ratios', ratio(h, w), h, w);
 }
-for (const [w, h] of posterSizes)
-  add('Fourthwall · Matte posters', 'Poster ' + w + ' × ' + h + ' in', w * 300, h * 300);
-add('Fourthwall · Print areas', 'Shirt 12 × 16 in', 1800, 2400, 150);
-add('Fourthwall · Print areas', 'Shirt 15 × 18 in', 2250, 2700, 150);
-add('Fourthwall · Print areas', 'Mug 9 × 3.5 in', 2700, 1050);
-add('Fourthwall · Print areas', 'Cap 5.9 × 2 in', 1770, 600);
-add('Fourthwall · Print areas', 'Cap 4 × 2 in', 1200, 600);
-
 export function matchingPreset({ w, h, ppi }) {
   return presets.find((p) => p.width === w && p.height === h && p.ppi === ppi);
 }

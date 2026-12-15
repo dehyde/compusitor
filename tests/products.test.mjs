@@ -1,0 +1,209 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { products, selectionFor, details, productPatch } from '../products.mjs';
+import { artboardSize, validArtboard } from '../artboard.mjs';
+import { example } from '../print-study/materials.mjs';
+import { readSnapshot } from '../compositions.mjs';
+import { variation } from '../variation.mjs';
+import { renderFlat } from '../flat.mjs';
+import { outputPalette } from '../palette.mjs';
+import { fourthwallRequest } from '../fourthwall-worker.mjs';
+
+const product = (name, opts) =>
+  selectionFor(
+    [...products.values()].find((p) => p.name === name),
+    opts,
+  );
+const settings = (name, opts) =>
+  readSnapshot({ ...example(), ...productPatch(product(name, opts)) });
+
+test('all published templates, color-specific sizes and print regions fit the editor', () => {
+  assert.ok(products.size > 600);
+  assert.ok([...products.values()].filter((p) => p.category === 'Accessories/Bags').length >= 20);
+  for (const item of products.values()) {
+    assert.equal(new Set(item.colors.map((c) => c.name)).size, item.colors.length);
+    assert.equal(new Set(item.areas.map((a) => a.key)).size, item.areas.length);
+    for (const color of item.colors) {
+      assert.match(color.hex, /^#[0-9a-f]{6}$/i);
+      for (const size of color.sizes) {
+        const selected = selectionFor(item, { size, color: color.name });
+        assert.deepEqual([selected.color, selected.size], [color.name, size]);
+      }
+    }
+    for (const area of item.areas) {
+      for (const size of item.colors[0]?.sizes ?? ['']) {
+        const selection = selectionFor(item, { area: area.key, size });
+        const patch = productPatch(selection);
+        const current = readSnapshot({ ...example(), ...patch });
+        assert.ok(validArtboard(current));
+        assert.deepEqual(current.product, selection);
+        assert.equal(
+          current.colorTarget,
+          area.method === 'EMBROIDERY' ? 'thread' : area.method === 'KNITTING' ? 'knit' : 'screen',
+        );
+      }
+    }
+  }
+});
+test('poster sizes and equal trim allowances are derived in both directions without double bleed', () => {
+  const poster = settings('Enhanced Matte Paper Poster', { size: '12" x 16"' });
+  assert.deepEqual(poster.trim, { width: 3600, height: 4800, ppi: 300 });
+  assert.equal(poster.bleedMm, 0);
+  const sign = settings('Plastic Yard Sign', { size: '18 x 24' });
+  assert.equal(sign.bleedMm, 6.35);
+  assert.equal(artboardSize(sign).width, 5550);
+  assert.equal(artboardSize(sign).height, 7350);
+  const rotated = settings('Plastic Yard Sign', { size: '24 x 18' });
+  assert.equal(artboardSize(rotated).height, 5550);
+  assert.equal(artboardSize(rotated).width, 7350);
+  const next = productPatch(product('All-Over Print Backpack'));
+  assert.equal(next.bleedMm, 0);
+  assert.equal(details(next.product).dimensions, null);
+});
+test('catalog colors are validated, stay separate from painted ink and preserve material limits', () => {
+  const state = settings('Comfort Colors Rope Cap', { color: 'Moss' });
+  assert.equal(details(state.product).background, '#515c52');
+  assert.equal(state.trim.width, 1770);
+  const { colors, base } = outputPalette({
+    ...state,
+    stops: Array(4).fill('#123456'),
+    colorMode: 'endpoints',
+  });
+  assert.notEqual(base.paper, base.ink);
+  const svg = renderFlat({ ...state, ...base }, colors);
+  assert.match(svg, /mask="url\(#substrate\)"/);
+  assert.doesNotMatch(svg, /#515c52/i);
+  assert.equal(details(product('Ceramic Mug with Color Inside')).background, null);
+  assert.throws(() => readSnapshot({ ...state, product: { ...state.product, color: 'bad' } }));
+  assert.throws(() => readSnapshot({ ...state, product: { ...state.product, area: 'bogus' } }));
+  assert.throws(() => readSnapshot({ ...state, colorTarget: 'screen' }));
+  const knit = settings('Knitted Blanket');
+  assert.equal(knit.trim.width, 530);
+  assert.equal(knit.colorTarget, 'knit');
+  assert.equal(details(knit.product).background, null);
+  const palette = outputPalette(knit);
+  assert.ok(new Set([...palette.colors, palette.base.ink, palette.base.paper]).size <= 4);
+});
+test('Generate obeys individual on and off pins, whole palette and output, even with a random base pair', () => {
+  const s = readSnapshot({
+    ...settings('Comfort Colors Rope Cap'),
+    colorMode: 'random',
+    pins: ['weights:4', 'weights:1', 'motifs:Arcs', 'motifs:Waves', 'output', 'columns', 'palette'],
+  });
+  for (let i = 0; i < 25; i++) {
+    const next = readSnapshot({ ...s, ...variation(s, i) });
+    assert.ok(next.motifs.includes('Arcs') && !next.motifs.includes('Waves'));
+    assert.ok(next.weights.includes(4) && !next.weights.includes(1));
+    assert.equal(next.columns, s.columns);
+    assert.equal(next.flatSeed, i);
+    assert.deepEqual(outputPalette(next), outputPalette(s));
+    assert.deepEqual(next.product, s.product);
+    assert.deepEqual(next.trim, s.trim);
+  }
+});
+test('variation explores all groups and respects pinned curve points and group selections', () => {
+  const state = readSnapshot({ ...example(), pins: ['output', 'stop:1'] });
+  const changed = new Set();
+  for (let i = 0; i < 50; i++) {
+    const next = readSnapshot({ ...state, ...variation(state, 200 + i) });
+    assert.equal(state.stops[1], next.stops[1]);
+    for (const key of Object.keys(state))
+      if (JSON.stringify(state[key]) !== JSON.stringify(next[key])) changed.add(key);
+  }
+  for (const key of [
+    'flatSeed',
+    'columns',
+    'span',
+    'gutter',
+    'coverage',
+    'solidFrame',
+    'frameIndex',
+    'motifs',
+    'weights',
+    'count',
+    'shift',
+    'space',
+    'colorMode',
+    'stops',
+    'edgeToEdge',
+  ])
+    assert.ok(changed.has(key), key);
+  const fixed = { ...state, pins: ['flatSeed', 'motifs', 'weights', 'output', 'stops'] };
+  const next = { ...fixed, ...variation(fixed, 121) };
+  for (const key of fixed.pins) assert.deepEqual(next[key], fixed[key]);
+});
+
+test('server transfer requires the connected owner and uses one hidden product, one variant and one placement', async () => {
+  const selection = product('Econscious Organic Cotton Tote', { color: 'Oyster', area: 'front' });
+  const env = {
+    FOURTHWALL_OWNER_ID: 'owner',
+    FOURTHWALL_API_USERNAME: 'name',
+    FOURTHWALL_API_PASSWORD: 'test',
+  };
+  const bytes = new Uint8Array(50);
+  [0x89504e47, 0x0d0a1a0a, 13, 0x49484452, 1500, 1500].forEach((v, i) =>
+    new DataView(bytes.buffer).setUint32(i * 4, v),
+  );
+  const req = (user = 'owner', origin = 'https://local.test') =>
+    new Request('https://local.test/api/fourthwall', {
+      method: 'POST',
+      body: bytes,
+      headers: {
+        origin,
+        'oai-authenticated-user-id': user,
+        'content-type': 'image/png',
+        'x-composition': encodeURIComponent(JSON.stringify(selection)),
+      },
+    });
+  const calls = [];
+  const stub = async (url, init) => {
+    calls.push(url);
+    if (url.endsWith('upload-url'))
+      return Response.json({
+        uploadUrl: 'https://storage.googleapis.com/fixture',
+        fileUrl: 'https://cdn.fourthwall.com/fixture',
+      });
+    if (url.endsWith('/fixture')) {
+      assert.equal(init.headers['x-goog-content-length-range'], '0,50');
+      assert.equal(init.headers.Authorization, undefined);
+      return new Response();
+    }
+    if (url.endsWith('/images')) return Response.json({ id: 'img_test' });
+    assert.ok(url.endsWith('/products'));
+    const body = JSON.parse(init.body);
+    assert.equal(body.publishOnCreate, false);
+    assert.deepEqual(body.colors, ['Oyster']);
+    assert.deepEqual(body.sizes, [selection.size]);
+    assert.equal(body.regions[0].region, 'front');
+    return Response.json({ productId: 'hidden' });
+  };
+  assert.equal((await fourthwallRequest(req(), {}, stub)).status, 403);
+  assert.equal((await fourthwallRequest(req('visitor'), env, stub)).status, 403);
+  assert.equal(
+    (await fourthwallRequest(req('owner', 'https://third.test'), env, stub)).status,
+    403,
+  );
+  assert.equal(calls.length, 0);
+  assert.equal((await fourthwallRequest(req(), env, stub)).status, 201);
+  assert.equal(calls.length, 4);
+  bytes[19] = 0;
+  assert.equal((await fourthwallRequest(req(), env, stub)).status, 400);
+  assert.equal(calls.length, 4);
+});
+
+test('only vary unpinned product attributes and avoid resetting a manual bleed when switching garment color', () => {
+  const s = {
+    ...settings('Econscious Organic Cotton Tote'),
+    pins: ['productArea', 'productSize'],
+    bleedMm: 1,
+  };
+  const colors = new Set();
+  for (let i = 0; i < 20; i++) {
+    const next = readSnapshot({ ...s, ...variation(s, i) });
+    assert.equal(next.product.area, s.product.area);
+    assert.equal(next.product.size, s.product.size);
+    assert.equal(next.bleedMm, 1);
+    colors.add(next.product.color);
+  }
+  assert.ok(colors.size > 1);
+});

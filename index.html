@@ -24,6 +24,14 @@
         </div>
         <div class="mast-actions">
           <button
+            class="primary"
+            id="generate"
+            title="Generate variation"
+            aria-label="Generate variation"
+          >
+            <i data-icon="shuffle"></i><span>Generate variation</span>
+          </button>
+          <button
             type="button"
             class="icon-btn"
             id="undo"
@@ -45,6 +53,7 @@
           <button
             type="button"
             id="save"
+            title="Save to account"
             class="plain-btn"
             aria-controls="save-dialog"
             aria-haspopup="dialog"
@@ -81,7 +90,19 @@
             </button>
           </div>
         </div>
-        <button class="primary" id="generate"><i data-icon="shuffle"></i>Generate variation</button>
+        <div id="product-actions">
+          <select id="family" aria-label="Product family">
+            <option value="screen">Screen</option>
+            <option value="custom">Custom</option>
+          </select>
+          <button id="product-choice" class="plain-btn" aria-haspopup="dialog">
+            <span id="product-dot"></span><span id="product-label">Choose product</span
+            ><i data-icon="down"></i>
+          </button>
+          <button class="primary" id="send">
+            <span>Send to Fourthwall</span><i data-icon="arrow"></i>
+          </button>
+        </div>
       </div>
       <div class="workspace">
         <section class="artboard" aria-labelledby="artboard-title">
@@ -178,7 +199,14 @@
       </div>
     </main>
     <nav class="mobile-toolbar" aria-label="Composition tools">
-      <button id="mobile-generate" type="button"><i data-icon="shuffle"></i>Generate</button>
+      <button
+        id="mobile-product"
+        type="button"
+        aria-controls="product-dialog"
+        aria-expanded="false"
+      >
+        <i data-icon="bag"></i>Product
+      </button>
       <button
         id="mobile-structure"
         type="button"
@@ -190,13 +218,87 @@
       <button id="mobile-colors" type="button" aria-controls="palette-dialog" aria-expanded="false">
         <i data-icon="curve"></i>Colors
       </button>
-      <button id="mobile-save" type="button" aria-controls="save-dialog" aria-expanded="false">
+      <button
+        id="mobile-save"
+        title="Save to account"
+        type="button"
+        aria-controls="save-dialog"
+        aria-expanded="false"
+      >
         <i data-icon="bookmark"></i>Save
       </button>
     </nav>
+    <dialog id="product-dialog" aria-labelledby="product-heading">
+      <div class="dialog-head">
+        <h2 id="product-heading">Fourthwall</h2>
+        <button
+          id="close-product"
+          class="icon-btn"
+          aria-label="Close product settings"
+          data-icon="close"
+        ></button>
+      </div>
+      <div id="browse-products">
+        <div class="catalog-filters">
+          <select id="category" aria-label="Fourthwall family">
+            <option value="">All families</option>
+          </select>
+          <select id="method" aria-label="Print method">
+            <option value="">All methods</option>
+          </select>
+          <input
+            id="product-search"
+            type="search"
+            aria-label="Search products"
+            placeholder="Search products or brands"
+            autocomplete="off"
+          />
+          <span id="product-count" role="status"></span>
+        </div>
+        <div class="product-scroll">
+          <div id="catalog"></div>
+          <button class="plain-btn" id="more-products">More products</button>
+        </div>
+      </div>
+      <div id="product-detail" class="dialog-body" hidden>
+        <div class="selected-product">
+          <div id="product-thumb"></div>
+          <div><strong id="product-name"></strong><small id="product-method"></small></div>
+          <button id="change-product">Change</button>
+        </div>
+        <div class="variant-fields">
+          <label>Product size<select id="product-size"></select></label>
+          <label>Print area<select id="area"></select></label>
+        </div>
+        <div id="product-background">
+          <div class="color-caption">
+            <strong id="color-label">Background</strong><span id="color-value"></span>
+          </div>
+          <div id="variants" role="group" aria-label="Fourthwall colors"></div>
+        </div>
+        <div class="product-proof">
+          <strong id="product-pixels"></strong>
+          <p id="product-note"></p>
+        </div>
+        <div id="transfer" hidden>
+          <p id="send-note"></p>
+          <button id="send-draft" class="primary" hidden>Create hidden Fourthwall product</button>
+          <div class="transfer-buttons">
+            <button class="plain-btn" id="download-product">
+              <i data-icon="download"></i>Download PNG
+            </button>
+            <a id="product-link" class="primary" target="_blank" rel="noopener noreferrer"
+              >Open Fourthwall</a
+            >
+          </div>
+          <p id="transfer-status" role="status"></p>
+        </div>
+        <button id="apply-product" class="primary done">Done</button>
+      </div>
+    </dialog>
     <dialog id="save-dialog" aria-labelledby="save-heading">
       <div class="dialog-head">
-        <h2 id="save-heading">Save composition</h2>
+        <h2 id="save-heading">Save to account</h2>
         <button
           type="button"
           class="icon-btn"
@@ -215,7 +317,7 @@
             maxlength="60"
             autocomplete="off"
           />
-          <button type="submit" class="primary"><i data-icon="bookmark"></i>Save</button>
+          <button id="save-submit" type="submit" class="primary">Save to account</button>
         </form>
         <div class="save-files">
           <button class="plain-btn" id="save-image">
@@ -225,13 +327,17 @@
         </div>
         <p id="save-status" role="status"></p>
         <div class="library-head">
-          <h3>Saved in this browser</h3>
+          <h3 id="library-title">Account library</h3>
           <button id="open-svg"><i data-icon="open"></i>Open SVG</button>
           <input type="file" accept=".svg,image/svg+xml" id="svg-file" hidden />
         </div>
         <div id="library"></div>
+        <button id="more-prints" class="plain-btn" hidden>Load more</button>
+        <button id="retry-prints" class="plain-btn" hidden>Retry library</button>
         <p class="library-hint">
-          Save an SVG to reopen and edit it on another device.
+          <span id="save-hint"
+            >Your saved prints are private and available wherever you sign in.</span
+          >
           <span id="press-hint" hidden
             >Touch and hold the artwork above for more image options.</span
           >
@@ -331,7 +437,9 @@
             <div class="view-tools" role="group" aria-label="Camera controls">
               <button type="button" id="zoom-out" title="Zoom out" aria-label="Zoom out">−</button>
               <button type="button" id="zoom-in" title="Zoom in" aria-label="Zoom in">+</button>
-              <button type="button" id="reset-view">Reset view</button>
+              <button type="button" id="reset-view" aria-label="Reset view" title="Reset view">
+                100%
+              </button>
             </div>
           </div>
           <div
@@ -339,7 +447,7 @@
             id="plot-wrap"
             role="group"
             tabindex="0"
-            aria-label="Color space. Arrow keys rotate the view. Home resets it."
+            aria-label="Color space. Arrow keys rotate the view. Plus and minus zoom. Home resets the view."
             aria-describedby="plot-hint"
           >
             <div id="plot"></div>
@@ -347,12 +455,18 @@
           </div>
         </div>
         <p class="plot-hint" id="plot-hint">
-          Drag the background to rotate, or drag a point to edit the curve. Pinch to zoom.
+          Drag the background to rotate, or drag a point to edit the curve. Pinch or scroll to zoom.
+          Shift-drag to pan.
         </p>
         <p class="gamut-note" id="gamut-note" hidden>
           The curve extends beyond sRGB. Displayed colors use the nearest channel values.
         </p>
         <p id="product-advice"></p>
+        <div id="material-bank" hidden></div>
+        <div class="curve-pins">
+          <span>Curve points</span>
+          <div id="point-pins"></div>
+        </div>
         <div class="ranges" id="palette-ranges"></div>
         <label class="control-row color-mode"
           >Light &amp; dark
