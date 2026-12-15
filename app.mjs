@@ -24,6 +24,7 @@ import {
   snapshot,
   readSnapshot,
   selectProduct,
+  syncAreaPins,
   isColorMode,
   isFreeHandle,
 } from './compositions.mjs';
@@ -360,7 +361,13 @@ $('redo').onclick = () => history(redo, undo);
 $('seed').onchange = () => {
   const raw = $('seed').value.trim();
   if (/^\d{1,10}$/.test(raw) && Number(raw) <= 4294967295)
-    change({ [seedKey()]: Number(raw), paletteSeed: null });
+    change({
+      [seedKey()]: Number(raw),
+      paletteSeed:
+        state.pins.includes('palette') || state.pins.includes('colorMode')
+          ? (state.paletteSeed ?? state.flatSeed)
+          : null,
+    });
   else {
     $('seed').value = state[seedKey()];
     announce('Enter a seed from 0 to 4294967295.');
@@ -781,6 +788,9 @@ function drawPalette(output = outputPalette(state, dialog.open && state.mode ===
   $('color-mode').value = state.colorMode;
 }
 function draw() {
+  // Continuous edits (sliders, dragging and curve points) also update previews,
+  // saves and print files before the next area switch.
+  syncAreaPins(state);
   for (const [key, [, min, max, suffix]] of Object.entries(ranges)) {
     if (!$(key)) continue;
     const input = $(key);

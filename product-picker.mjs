@@ -1,0 +1,328 @@
+import { products, details, hasAutomaticPlacement, methodName } from './products.mjs';
+import { artboardSize, matchingPreset } from './artboard.mjs';
+
+const $ = (id) => document.getElementById(id);
+const catalog = Array.from(products.values()).sort((a, b) => a.name.localeCompare(b.name));
+const families = [...new Set(catalog.map((p) => p.category))].sort();
+const byFamily = new Map(
+  families.map((name) => [name, catalog.filter((p) => p.category === name)]),
+);
+function familyName(key) {
+  if (key === 'screen') return 'Screen';
+  if (key === 'custom') return 'Custom';
+  const name = key.split('/')[1];
+  return name === 'Hats' ? 'Hats & caps' : (name ?? 'Other accessories');
+}
+
+const departments = new Map();
+for (const family of families) {
+  const parent = family.split('/')[0];
+  if (!departments.has(parent)) departments.set(parent, []);
+  departments.get(parent).push(family);
+}
+const featured = {
+  Accessories: 'Hats',
+  Apparel: 'T-Shirts',
+  Drinkware: 'Coffee Mugs',
+  'Home & Living': 'Candles',
+};
+
+function thumb(item) {
+  const box = document.createElement('span');
+  box.className = 'thumbnail';
+  box.textContent = item.name.slice(0, 1);
+  if (item.thumbnail) {
+    const img = new Image();
+    img.alt = '';
+    img.loading = 'lazy';
+    img.referrerPolicy = 'no-referrer';
+    img.onerror = () => img.remove();
+    img.src = item.thumbnail;
+    box.append(img);
+  }
+  return box;
+}
+
+// Browsing changes only the path in this dropdown. Commit the selection once
+// the user chooses a template, so cancelling leaves every print area intact.
+export function createProductPicker({
+  getState,
+  change,
+  closeEditors,
+  mobileLayout,
+  openSize,
+  icon,
+  menus,
+  choose,
+  send,
+}) {
+  const panel = $('catalog-menu'),
+    path = $('catalog-path'),
+    pages = $('catalog-pages');
+  const triggers = [$('family'), $('subcategory'), $('product-choice')];
+  const crumbs = [...path.querySelectorAll('[data-depth]')];
+  const search = $('product-search'),
+    method = $('method'),
+    list = $('catalog');
+  const scroll = panel.querySelector('.product-scroll');
+  let selected = '',
+    depth = 0,
+    department = '',
+    family = '',
+    sendAfterSelection = false;
+  let scope = catalog,
+    filtered = [],
+    shown = 0;
+
+  function canvasIcon(key) {
+    const el = document.createElement('span');
+    el.className = 'thumbnail';
+    el.innerHTML = icon(key === 'custom' ? 'frame' : 'ratio');
+    return el;
+  }
+  function render(state, detail) {
+    const custom = state.customSize || (state.trim && !matchingPreset(artboardSize(state)));
+    const item = detail?.item;
+    const key = item?.id ?? (custom ? 'custom' : 'screen');
+    $('canvas-header').dataset.view = item ? 'product' : key;
+    $('format-picker').hidden = !!item || key === 'custom';
+    if (selected === key) return;
+    selected = key;
+    const labels = item
+      ? [item.category.split('/')[0], familyName(item.category), item.name]
+      : [familyName(key)];
+    const names = ['Category', 'Product type', 'Product'];
+    triggers.forEach((button, index) => {
+      button.hidden = !labels[index];
+      if (button.hidden) return;
+      button.title = names[index] + ' · ' + labels[index];
+      button.setAttribute('aria-label', button.title);
+      button.querySelector('[id$="-label"]').textContent = labels[index];
+    });
+    $('family-thumb').hidden = !!item;
+    if (item) {
+      $('product-thumb').hidden = false;
+      $('product-thumb').replaceChildren(thumb(item));
+    } else $('family-thumb').replaceChildren(canvasIcon(key));
+  }
+  function branch(key, parent = false) {
+    const button = document.createElement('button');
+    const label = document.createElement('span');
+    const group = byFamily.get(parent ? key + '/' + featured[key] : key);
+    const sample =
+      group?.find((x) => x.thumbnail && x.colors.length && x.areas.length) ?? group?.[0];
+    if (parent) button.dataset.department = key;
+    else button.dataset.family = key;
+    label.textContent = parent ? key : familyName(key);
+    button.append(sample ? thumb(sample) : canvasIcon(key), label);
+    if (parent || group) {
+      const count = document.createElement('small');
+      const length = parent ? departments.get(key).length : group.length;
+      const unit = parent ? 'type' : 'product';
+      count.textContent = length + ' ' + unit + (length === 1 ? '' : 's');
+      label.append(count);
+      const arrow = document.createElement('i');
+      arrow.innerHTML = icon('down');
+      button.append(arrow);
+    }
+    const current = products.get(selected)?.category ?? selected;
+    button.setAttribute('aria-pressed', String((parent ? current.split('/')[0] : current) === key));
+    return button;
+  }
+  function methodOptions() {
+    const keys = [...new Set(scope.map((p) => p.method))].sort();
+    method.replaceChildren(
+      new Option('All methods', ''),
+      ...keys.map((key) => new Option(methodName(key), key)),
+    );
+    method.hidden = keys.length <= 1;
+  }
+  function page(index) {
+    [...pages.children].forEach((section, i) => {
+      section.inert = i !== index;
+    });
+    pages.style.transform = 'translateX(' + -100 * index + '%)';
+    $('product-filters').hidden = index !== 2;
+    menus.position();
+  }
+  function navigate(to) {
+    depth = to;
+    search.value = '';
+    $('automatic-only').checked = false;
+    $('catalog-back').hidden = !depth;
+    const labels = [depth ? 'All' : 'All products', department, familyName(family)];
+    crumbs.forEach((button, i) => {
+      button.hidden = i > depth;
+      button.textContent = labels[i];
+      button.disabled = i === depth;
+      if (i === depth) button.setAttribute('aria-current', 'page');
+      else button.removeAttribute('aria-current');
+    });
+    if (depth === 0) {
+      scope = catalog;
+      const buttons = [...departments.keys()].map((key) => branch(key, true));
+      if (!sendAfterSelection) buttons.unshift(branch('screen'), branch('custom'));
+      $('category-list').replaceChildren(...buttons);
+    } else if (depth === 1) {
+      const keys = departments.get(department);
+      scope = keys.flatMap((key) => byFamily.get(key));
+      $('family-list').replaceChildren(...keys.map((key) => branch(key)));
+    } else scope = byFamily.get(family);
+    methodOptions();
+    filter();
+    // Avoid popping up the mobile keyboard when drilling into a level.
+    if (!panel.hidden) {
+      revealChoice();
+      panel.focus({ preventScroll: true });
+    }
+  }
+
+  function revealChoice() {
+    const level = pages.children[depth];
+    const active = level.querySelector('[aria-pressed="true"]');
+    if (active) level.scrollTop = active.offsetTop - (level.clientHeight - active.offsetHeight) / 2;
+    else level.scrollTop = 0;
+  }
+
+  function appendPage() {
+    // A product type is a single scrollable list. Only broad search results
+    // need pagination. The images themselves load as they approach the viewport.
+    for (const item of filtered.slice(shown, depth === 2 ? filtered.length : shown + 24)) {
+      const button = document.createElement('button');
+      const caption = document.createElement('span'),
+        label = document.createElement('small');
+      button.dataset.product = item.id;
+      button.setAttribute('aria-pressed', String(item.id === getState().product?.id));
+      caption.textContent = item.name;
+      const technique = methodName(item.method);
+      const variants = !item.colors.length
+        ? 'Unavailable'
+        : item.colors.length === 1
+          ? item.colors[0].name
+          : item.colors.length + ' colors';
+      label.textContent =
+        technique.toLowerCase() === variants.toLowerCase()
+          ? technique
+          : technique + ' · ' + variants;
+      if (!hasAutomaticPlacement(item)) {
+        label.textContent =
+          technique + (item.desktopDesigner ? ' · Manual on desktop' : ' · Manual placement');
+        if (!item.colors.length) label.textContent = 'Unavailable';
+      }
+      caption.append(label);
+      button.append(thumb(item), caption);
+      list.append(button);
+    }
+    shown = list.children.length;
+    $('more-products').hidden = shown >= filtered.length;
+  }
+
+  function filter() {
+    const query = search.value.toLowerCase().trim();
+    if (depth < 2 && !query) {
+      $('product-count').textContent = scope.length + ' products';
+      method.value = '';
+      $('automatic-only').checked = false;
+      page(depth);
+      return;
+    }
+    const terms = query.split(/\s+/);
+    filtered = scope.filter((item) => {
+      if ($('automatic-only').checked && !hasAutomaticPlacement(item)) return false;
+      if (method.value && item.method !== method.value) return false;
+      const words = [
+        item.category,
+        item.name,
+        item.brand,
+        methodName(item.method),
+        item.category.endsWith('Hats') ? 'caps' : '',
+      ]
+        .join(' ')
+        .toLowerCase();
+      return terms.every((t) => words.includes(t));
+    });
+    scroll.scrollTop = 0;
+    list.replaceChildren();
+    $('product-count').textContent =
+      filtered.length + ' product' + (filtered.length === 1 ? '' : 's');
+    if (!filtered.length) list.textContent = 'No matching products. Try a different search.';
+    shown = 0;
+    appendPage();
+    page(2);
+  }
+  $('more-products').onclick = appendPage;
+  search.oninput = method.onchange = $('automatic-only').onchange = filter;
+
+  function open(level, fromSend = false) {
+    const anchor = fromSend ? $('send') : triggers[level];
+    if (anchor.getAttribute('aria-expanded') === 'true') {
+      menus.close(true);
+      return;
+    }
+    closeEditors();
+    menus.close();
+    const current = details(getState().product)?.item;
+    family = current?.category ?? '';
+    department = family.split('/')[0];
+    sendAfterSelection = fromSend;
+    navigate(level);
+    menus.show(panel, anchor);
+    revealChoice();
+    (mobileLayout.matches ? panel : search).focus({ preventScroll: true });
+  }
+  triggers.forEach((button, level) => {
+    button.onclick = () => open(level);
+  });
+  path.onclick = (e) => {
+    const button = e.target.closest('button');
+    if (button) navigate(button.id === 'catalog-back' ? depth - 1 : Number(button.dataset.depth));
+  };
+  panel.onkeydown = (e) => {
+    if (e.key === 'ArrowLeft' && depth && !e.target.matches('input,select')) {
+      e.preventDefault();
+      navigate(depth - 1);
+    }
+    if (e.key === 'ArrowRight' && e.target.matches('[data-department],#family-list button')) {
+      e.preventDefault();
+      e.target.click();
+    }
+  };
+  $('category-list').onclick = (e) => {
+    const button = e.target.closest('button');
+    if (!button) return;
+    if (button.dataset.department) {
+      department = button.dataset.department;
+      navigate(1);
+      return;
+    }
+    const value = button.dataset.family;
+    menus.close(true);
+    const state = getState();
+    const { w, h, ppi } = artboardSize(state);
+    if (value !== selected || value === 'custom')
+      change({
+        product: null,
+        colorTarget: 'screen',
+        customSize: value === 'custom',
+        trim: value === 'custom' ? { width: w, height: h, ppi } : null,
+        bleedMm: 0,
+      });
+    if (value === 'custom') openSize();
+  };
+  $('family-list').onclick = (e) => {
+    const key = e.target.closest('[data-family]')?.dataset.family;
+    if (!key) return;
+    family = key;
+    navigate(2);
+  };
+  list.onclick = (e) => {
+    const id = e.target.closest('[data-product]')?.dataset.product;
+    if (!id) return;
+    const existing = getState().product;
+    menus.close();
+    choose(products.get(id), existing?.id === id ? existing : {});
+    if (sendAfterSelection) send();
+    else triggers[2].focus({ preventScroll: true });
+  };
+  return { render, openForSend: () => open(0, true) };
+}

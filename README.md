@@ -24,7 +24,7 @@ Under **Structure**, turn on **Solid gutter & frame** to add a continuous field 
 
 **Box Matrix** arranges textured cubes on a three-dimensional lattice. Change the cube count, spacing, face textures, and artboard format. Drag the print horizontally or use the rotation slider to orbit the matrix. Each mode keeps its own seed and structure settings. Generate a variation or enter a seed to recall the layout. Both modes share the artboard format and palette. Undo and redo step through edits. Save a composition to your account to keep it across devices.
 
-On mobile, the bottom toolbar opens structure and color sheets while the composition remains visible. The desktop layout keeps the controls beside the artboard.
+On mobile, the bottom toolbar opens structure and color sheets while the composition remains visible. On desktop, scroll the column on the right from **Structure** to **Color Coordinates**. The artboard and header stay in place.
 
 **Color Coordinates** provides a rotatable color space. Drag its endpoints and Bézier handles, including outside the space, to shape the palette. Use the RGB, HSL, or Lab buttons to choose the drawing space. Pinch, scroll, press + or −, or use the zoom buttons to inspect the curve from 10% to 800%. Shift-drag to pan. Select the percentage or press Home to reset the view. The sample count and weight control determine the colors used by both generators.
 
@@ -38,9 +38,13 @@ The pin beside a control keeps its current value through variations. Pin a singl
 
 ## Fourthwall
 
-Choose **Screen** for an aspect ratio, **Custom** for an exact artboard or a Fourthwall family from the photo menu. Choosing a family filters **Choose product**. If the family has just one product, it is selected immediately. Use the larger product photos, search by brand or name, and filter by print method. Controls with no alternatives stay out of the way.
+Open **Screen** above the canvas to choose a category, product type and product in one menu. For example, open **Apparel → Long Sleeve Tees** to see matching products. Each part of the resulting breadcrumb reopens that level. Use the back arrow or the path inside the menu to move up, or press Escape to cancel. Search by brand or product within the current level. Size and color have their own controls beside the breadcrumb.
 
-Each printable surface has its own preview above the canvas. Select a preview to edit it, or use the arrows to move between areas. The first time you choose a product, each surface starts with your artwork fitted to that area. Each keeps its own seed, motifs, weights, palette and bleed. Use **Save to account** to keep the whole product. **Export** and individual image downloads use the active surface.
+Choose **Screen** for an aspect ratio or **Custom** for exact dimensions. Browsing the catalog leaves the current artwork in place until you choose a product.
+
+Each printable surface has its own preview above the canvas. Select a preview to edit it, or use the arrows to move between areas. The first time you choose a product, each surface starts with your artwork fitted to that area.
+
+**Pins apply to every print area of the product.** Pin the palette on the front to use the same colors on the back and sleeves. Edits to a pinned setting update every area immediately. Unpin it on any side to resume independent editing from the shared value. Unpinned settings stay local. Each area retains its own dimensions, bleed and print limits, so the same curve may produce different swatches for embroidery and printed ink. Use **Save to account** to keep the whole product. **Export** and individual image downloads use the active surface.
 
 The physical size and blank color apply across the product. For products sold by dimensions, the size menu pairs each size with its ratio. Choose once for both sides. When print areas have different proportions, their tabs show the individual ratios. Garment sizes keep the print ratio supplied for the selected area. Changes to physical size reload the template dimensions and bleed. A color-only change preserves manual bleed.
 

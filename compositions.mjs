@@ -2,7 +2,7 @@ import { products, selectionFor, details, selectionPatch } from './products.mjs'
 import { validArtboard, maxAspectRatio } from './artboard.mjs';
 import { targets } from './print-colors.mjs';
 import { formats } from './geometry.mjs';
-import { motifs, weightLevels } from './flat.mjs';
+import { motifs, weightLevels, originalWeights } from './flat.mjs';
 import { shapeDefaults, shapes, validPlacement, edges } from './silhouette.mjs';
 
 const maxColumns = 14;
@@ -109,8 +109,71 @@ export function readSnapshot(data) {
   return current;
 }
 
-// The physical product (color and size) is shared. Each printable surface
-// owns its own artwork, palette, bleed and other editing controls.
+// Only user-pinnable design controls travel across print areas. Output pins
+// control variation, never the physical dimensions or method of another side.
+const sharedFields = [
+  ...Object.keys(flatRanges),
+  'flatSeed',
+  'edgeToEdge',
+  'shape',
+  'placement',
+  'edgeStyle',
+  'solidFrame',
+  'frameIndex',
+  'space',
+  'colorMode',
+];
+export function syncAreaPins(source, areas = source.otherAreas) {
+  if (!areas?.length) return;
+  const pins = new Set(source.pins);
+  const shared = { pins: source.pins };
+  for (const key of sharedFields) if (pins.has(key)) shared[key] = source[key];
+  if (pins.has('palette')) {
+    for (const key of ['space', 'shift', 'count', 'colorMode']) shared[key] = source[key];
+  }
+  if (pins.has('palette') || pins.has('colorMode')) {
+    shared.ink = source.ink;
+    shared.paper = source.paper;
+    // Random ink and paper must be independent of each area's layout seed.
+    shared.paletteSeed =
+      source.paletteSeed ?? (source.colorMode === 'random' ? source.flatSeed : null);
+  }
+  if (pins.has('motifs') || pins.has('motifs:Round waves'))
+    shared.roundWaveStyle = source.roundWaveStyle;
+  for (const key of ['motifs', 'weights']) {
+    if (pins.has(key)) shared[key] = source[key];
+  }
+  const choices = [
+    ['motifs', motifs],
+    ['weights', weightLevels],
+  ].filter(([key]) => !pins.has(key) && source.pins.some((pin) => pin.startsWith(key + ':')));
+  for (const area of areas) {
+    Object.assign(area, structuredClone(shared));
+    for (let i = 0; i < 4; i++) {
+      if (pins.has('palette') || pins.has('stops') || pins.has('stop:' + i)) {
+        area.stops[i] = source.stops[i];
+        area.freeHandles[i] = structuredClone(source.freeHandles[i]);
+      }
+    }
+    for (const [key, values] of choices) {
+      const active = source[key] ?? originalWeights;
+      const local = area[key] ?? originalWeights;
+      // Motif order is part of the seeded print. Leave the local order intact
+      // and append any newly enabled choices. Weights are always ascending.
+      const changed = values.filter(
+        (value) => pins.has(key + ':' + value) && active.includes(value) !== local.includes(value),
+      );
+      if (!changed.length) continue;
+      const next = local.filter((value) => !changed.includes(value));
+      next.push(...changed.filter((value) => active.includes(value)));
+      if (!next.length) next.push(active[0]);
+      area[key] = key === 'weights' ? next.sort((a, b) => a - b) : next;
+    }
+    if (pins.has('frameIndex')) area.count = Math.max(area.count, area.frameIndex);
+    else area.frameIndex = Math.min(area.frameIndex, area.count);
+  }
+}
+
 export function selectProduct(state, product) {
   if (!product)
     return { product: null, otherAreas: [], ...(state.product ? { colorTarget: 'screen' } : {}) };
@@ -126,7 +189,9 @@ export function selectProduct(state, product) {
     return { ...structuredClone(from), ...selectionPatch(from.product, { ...product, area }) };
   };
   const otherAreas = item.areas.filter((a) => a.key !== product.area).map((a) => designFor(a.key));
-  return { ...designFor(product.area), otherAreas };
+  const selected = designFor(product.area);
+  if (previous.size) syncAreaPins(current, [selected, ...otherAreas]);
+  return { ...selected, otherAreas };
 }
 
 function readArea(data) {

@@ -152,7 +152,7 @@ test('new settings are validated and legacy prints retain the entire grid', () =
     assert.throws(() => readSnapshot({ ...old, ...patch }));
 });
 
-test('per-area placement and pins survive product switches, randomization and saves', () => {
+test('pinned placement follows the product through area switches, randomization and saves', () => {
   const front = selectProduct(
     example(),
     selectionFor(products.get('pro_5a05131dbedf41a39b'), { area: 'front' }),
@@ -166,7 +166,9 @@ test('per-area placement and pins survive product switches, randomization and sa
     pins: ['shape', 'placement', 'shapeSize', 'edgeStyle', 'scatter', 'output'],
   });
   const back = selectProduct(front, { ...front.product, area: 'back' });
-  assert.equal(back.shape, 'grid');
+  assert.equal(back.shape, 'square');
+  assert.deepEqual(back.placement, front.placement);
+  assert.deepEqual(back.pins, front.pins);
   const reopened = readSnapshot(JSON.parse(JSON.stringify(back)));
   const restored = selectProduct(reopened, front.product);
   assert.deepEqual(restored.placement, front.placement);

@@ -30,6 +30,7 @@ export function setupPins({ getState, change, icon }) {
       }
       if (pins.has(key)) pins.delete(key);
       else pins.add(key);
+      for (const child of groups[key] ?? []) pins.delete(child);
       change({ pins: [...pins] });
     };
     return b;
@@ -99,7 +100,12 @@ export function setupPins({ getState, change, icon }) {
       const message = locked
         ? state.product.color + ' is locked to the product. Change it in the product color menu.'
         : '';
-      b.title = message || 'Keep ' + label + ' when generating a variation';
+      const scope = state.otherAreas.length ? ' across all print areas' : '';
+      b.title =
+        message ||
+        (effective
+          ? 'Unpin ' + label + scope
+          : 'Keep ' + label + scope + ' when generating a variation');
       b.setAttribute('aria-label', message || 'Pin ' + label);
       b.setAttribute('aria-pressed', String(effective));
       if (key.startsWith('stop:')) b.style.setProperty('--point', stops[Number(key.at(-1))]);

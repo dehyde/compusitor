@@ -114,29 +114,38 @@
       <div class="workspace">
         <section class="artboard" aria-label="Artboard">
           <div class="bar" id="canvas-header">
-            <div id="product-actions">
+            <nav id="product-actions" aria-label="Product selection">
               <button
                 id="family"
                 class="plain-btn"
                 aria-haspopup="dialog"
-                aria-controls="family-menu"
+                aria-controls="catalog-menu"
                 aria-expanded="false"
               >
-                <span id="family-thumb"></span><span id="family-label">Screen</span
-                ><i data-icon="down"></i>
+                <span id="family-thumb"></span><span id="family-label">Screen</span>
+                <i data-icon="down"></i>
               </button>
-              <span id="single-product" hidden></span>
+              <button
+                id="subcategory"
+                aria-haspopup="dialog"
+                aria-controls="catalog-menu"
+                aria-expanded="false"
+                hidden
+              >
+                <span id="subcategory-label"></span><i data-icon="down"></i>
+              </button>
               <button
                 id="product-choice"
                 class="plain-btn"
                 aria-haspopup="dialog"
                 aria-controls="catalog-menu"
                 aria-expanded="false"
+                hidden
               >
                 <span id="product-thumb" hidden></span><span id="product-label">Choose product</span
                 ><i data-icon="down"></i>
               </button>
-            </div>
+            </nav>
             <h2 id="artboard-title"><i data-icon="frame"></i>Artboard</h2>
             <div id="product-options" hidden>
               <div id="size-options" class="variant-option">
@@ -236,7 +245,7 @@
             </button>
           </div>
         </section>
-        <aside class="controls" aria-label="Composition controls">
+        <aside class="controls" aria-label="Composition controls" tabindex="0">
           <section class="card" id="structure-panel">
             <div class="card-head">
               <h2>Structure</h2>
@@ -399,52 +408,43 @@
     </nav>
     <div
       class="canvas-menu"
-      id="family-menu"
-      role="dialog"
-      tabindex="-1"
-      aria-label="Product family"
-      hidden
-    >
-      <input
-        id="family-search"
-        aria-label="Find a family"
-        type="search"
-        autocomplete="off"
-        placeholder="Find a family"
-      />
-      <div id="family-list"></div>
-      <p id="family-empty" hidden>No matching families.</p>
-    </div>
-    <div
-      class="canvas-menu"
       id="catalog-menu"
       tabindex="-1"
       role="dialog"
       aria-label="Choose a Fourthwall product"
       hidden
     >
+      <nav id="catalog-path" aria-label="Catalog breadcrumb">
+        <button id="catalog-back" data-icon="down" aria-label="Back one level"></button>
+        <button data-depth="0">All</button>
+        <button data-depth="1"></button>
+        <button data-depth="2"></button>
+      </nav>
       <div class="catalog-filters">
-        <select id="category" aria-label="Fourthwall family">
-          <option value="">All families</option>
-        </select>
-        <select id="method" aria-label="Print method">
-          <option value="">All methods</option>
-        </select>
         <input
           id="product-search"
           type="search"
           aria-label="Search products"
-          placeholder="Product or brand"
+          placeholder="Search products or brands"
           autocomplete="off"
         />
         <span id="product-count" role="status"></span>
-        <label id="auto-filter"
-          ><input type="checkbox" id="automatic-only" />Automatic placement only</label
-        >
+        <div id="product-filters" hidden>
+          <select id="method" aria-label="Print method"></select>
+          <label id="auto-filter"
+            ><input type="checkbox" id="automatic-only" />Automatic placement only</label
+          >
+        </div>
       </div>
-      <div class="product-scroll">
-        <div id="catalog"></div>
-        <button class="plain-btn" id="more-products">More products</button>
+      <div class="catalog-window">
+        <div id="catalog-pages">
+          <div class="catalog-page" id="category-list"></div>
+          <div class="catalog-page" id="family-list"></div>
+          <div class="catalog-page product-scroll">
+            <div id="catalog"></div>
+            <button class="plain-btn" id="more-products">More products</button>
+          </div>
+        </div>
       </div>
     </div>
     <div

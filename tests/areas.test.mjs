@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readSnapshot, selectProduct, snapshot } from '../compositions.mjs';
+import { outputPalette } from '../palette.mjs';
+import { variation } from '../variation.mjs';
+import { readSnapshot, selectProduct, snapshot, syncAreaPins } from '../compositions.mjs';
 import { areaFormats, products, selectionFor, details, templateURL } from '../products.mjs';
 import { example } from '../print-study/materials.mjs';
 import { artboardSize } from '../artboard.mjs';
@@ -110,5 +112,114 @@ test('multiple images are stored intact with one named ZIP entry per area', asyn
       await entry.blob.text(),
     );
     i += 46 + length;
+  }
+});
+
+test('a pinned palette follows the whole product, including edits and random neutrals', () => {
+  const front = select(example(), cap);
+  front.otherAreas[0].flatSeed = 11;
+  front.otherAreas[0].frameIndex = 5;
+  Object.assign(front, {
+    pins: ['output', 'palette', 'gutter'],
+    gutter: 9,
+    colorMode: 'random',
+    shift: -37,
+    count: 3,
+    space: 'lab',
+    stops: ['#804050', '#158056', '#189321', '#446653'],
+    freeHandles: [null, { space: 'lab', position: [1.5, 0.1, -1.2] }, null, null],
+  });
+  const key = front.otherAreas[0].product.area;
+  const back = area(front, key);
+  assert.equal(back.flatSeed, 11);
+  assert.equal(back.frameIndex, 3);
+  assert.deepEqual(outputPalette(back), outputPalette(front));
+  assert.deepEqual(back.pins, front.pins);
+  back.stops[0] = '#CD7E88';
+  back.freeHandles[1].position[0] = 1.87;
+  back.gutter = 11;
+  assert.equal(front.freeHandles[1].position[0], 1.5);
+  const next = readSnapshot(area(back, front.product.area));
+  for (const side of [next, ...next.otherAreas]) {
+    assert.deepEqual(side.stops, back.stops);
+    assert.equal(side.gutter, 11);
+    assert.deepEqual(outputPalette({ ...side, ...variation(side, 71) }), outputPalette(back));
+  }
+  next.pins = ['output'];
+  const unlocked = area(next, key);
+  assert.deepEqual(unlocked.pins, ['output']);
+  assert.notDeepEqual(variation(unlocked, 81).stops, next.stops);
+  unlocked.stops[0] = '#AAAAAA';
+  assert.equal(area(unlocked, next.product.area).stops[0], '#CD7E88');
+});
+
+test('point, motif and weight pins copy only their selected members, including off states', () => {
+  const s = select(example(), sign);
+  s.pins = ['output', 'stop:1', 'motifs:Arcs', 'motifs:Waves', 'weights:1', 'weights:2'];
+  s.weights = [1, 4];
+  s.stops[1] = '#6789AC';
+  s.freeHandles[1] = { space: 'rgb', position: [1.4, 0, 0.1] };
+  Object.assign(s.otherAreas[0], { weights: [2, 5], motifs: ['Waves', 'Dots'] });
+  s.otherAreas[0].stops[0] = '#ABAFAB';
+  const back = area(s, 'back');
+  assert.deepEqual(back.weights, [1, 5]);
+  assert.deepEqual(new Set(back.motifs), new Set(['Arcs', 'Dots']));
+  assert.deepEqual(back.freeHandles[1], s.freeHandles[1]);
+  assert.equal(back.stops[1], s.stops[1]);
+  assert.equal(back.stops[0], '#ABAFAB');
+  s.otherAreas[0].weights = [2];
+  s.otherAreas[0].motifs = ['Waves'];
+  s.pins = ['weights:2', 'motifs:Waves'];
+  const clean = readSnapshot(area(s, 'back'));
+  assert.ok(!clean.weights.includes(2));
+  assert.ok(!clean.motifs.includes('Waves'));
+});
+
+test('shared curve uses each area’s own production profile and template', () => {
+  const item = [...products.values()].find(
+    (p) =>
+      p.areas.some((a) => a.method === 'EMBROIDERY') && p.areas.some((a) => a.method === 'DTG'),
+  );
+  const front = select(example(), item, { area: item.areas.find((a) => a.method === 'DTG').key });
+  front.pins = ['palette', 'output', 'columns'];
+  front.columns = 11;
+  front.stops[0] = '#457689';
+  front.bleedMm = 2;
+  const stitched = readSnapshot(area(front, item.areas.find((a) => a.method === 'EMBROIDERY').key));
+  assert.equal(stitched.colorTarget, 'thread');
+  assert.equal(stitched.columns, 11);
+  assert.deepEqual(stitched.stops, front.stops);
+  assert.equal(stitched.bleedMm, 0);
+  assert.equal(area(stitched, front.product.area).colorTarget, 'print');
+});
+
+test('live edits reach inactive artwork before switching or saving without disturbing unpinned controls', () => {
+  const s = select(example(), cap);
+  const other = s.otherAreas[0];
+  other.flatSeed = 55;
+  other.motifs = ['Dots', 'Arcs', 'Stripes'];
+  other.weights = [1, 3];
+  s.pins = ['output', 'motifs:Arcs', 'weights', 'shape', 'placement', 'edgeStyle', 'count'];
+  s.shape = 'square';
+  s.placement = [0.2, 0.23];
+  s.count = 4;
+  syncAreaPins(s);
+  assert.equal(other.flatSeed, 55);
+  assert.deepEqual(other.motifs, ['Dots', 'Arcs', 'Stripes']);
+  assert.deepEqual(other.weights, s.weights);
+  assert.equal(other.shape, 'square');
+  assert.deepEqual(other.placement, s.placement);
+  assert.equal(other.count, 4);
+  s.placement[0] = 0.7;
+  assert.equal(other.placement[0], 0.2);
+  s.pins = ['output', 'placement', 'motifs'];
+  s.count = 3;
+  syncAreaPins(s);
+  const saved = readSnapshot(s);
+  for (const side of saved.otherAreas) {
+    assert.deepEqual(side.pins, s.pins);
+    assert.deepEqual(side.motifs, s.motifs);
+    assert.equal(side.placement[0], 0.7);
+    assert.equal(side.count, 4);
   }
 });

@@ -21,6 +21,7 @@ for (const name of [
   'catalog.mjs',
   'products.mjs',
   'product-panel.mjs',
+  'product-picker.mjs',
   'product-preview.mjs',
   'transfer.mjs',
   'area-tray.mjs',
