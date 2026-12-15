@@ -2,7 +2,7 @@ import { outputPalette, luminance } from './palette.mjs';
 import { motifs, weightLevels, originalWeights } from './flat.mjs';
 import { presets, trimPatch } from './artboard.mjs';
 import { randomStream } from './geometry.mjs';
-import { details, productPatch, selectionFor } from './products.mjs';
+import { details, selectionPatch, selectionFor } from './products.mjs';
 
 export function variation(state, seed) {
   const random = randomStream(seed),
@@ -62,10 +62,8 @@ export function variation(state, seed) {
         color: color?.name,
         size: fixed('productSize') ? current.size : pick(color?.sizes ?? []),
       });
-      if (options.area === current.area && options.size === current.size) patch.product = options;
-      else Object.assign(patch, productPatch(options));
-    } else Object.assign(patch, trimPatch(pick(presets)), { bleedMm: 0 });
-    patch.customSize = false;
+      Object.assign(patch, selectionPatch(current, options));
+    } else Object.assign(patch, trimPatch(pick(presets)), { bleedMm: 0, customSize: false });
   }
   put('edgeToEdge', random() < 0.5);
   if (!fixed('palette')) {

@@ -70,10 +70,15 @@ export function areaSize(area, sizes, size) {
 
 function priority(area, product) {
   const main = ['front', 'embroidery_front', 'default', 'front_large'].indexOf(area.key);
-  // Prefer the face of the item over an inside label, even when its
-  // dimensions are only visible in the designer.
-  const rank = main >= 0 ? main : /front/.test(area.key) ? 4 : /label/.test(area.key) ? 25 : 6;
-  return (area.method === product.method ? 0 : 10) + rank + (area.dimensions ? 0 : 5);
+  // A label called “Outside Front” isn't the front of the garment.
+  // Prefer an area with known dimensions over one with no template.
+  const rank = main >= 0 ? main : /front/.test(area.key) ? 4 : 6;
+  return (
+    (/label/.test(area.key) ? 100 : 0) +
+    (area.dimensions ? 0 : 30) +
+    (area.method === product.method ? 0 : 10) +
+    rank
+  );
 }
 
 export function selectionFor(item, opts = {}) {
@@ -107,20 +112,55 @@ export function details(product) {
   return { item, color, area, method, target, dimensions, background, trimOnly };
 }
 
+// A blank print region must never inherit another product's pixels. Use the
+// listed physical ratio for provisional work, or a neutral square if there
+// isn't one. This is a preview size, never a verified printable region.
+export function previewTrim(size) {
+  const inches = dimensionsInches(size);
+  if (inches) {
+    const [w, h] = inches;
+    // Keep the physical size intact at a practical preview resolution.
+    if (w > 0 && h > 0 && Math.max(w, h) <= 9 * Math.min(w, h)) {
+      const ppi = Math.min(150, Math.floor(16384 / Math.max(w, h)));
+      if (ppi > 0) return { width: Math.round(w * ppi), height: Math.round(h * ppi), ppi };
+    }
+  }
+  return { width: 1400, height: 1400, ppi: 300 };
+}
+
 export function productPatch(product) {
   const { target, dimensions, method } = details(product);
-  const patch = { product, colorTarget: target, bleedMm: 0, customSize: false };
-  if (dimensions) {
-    const { width, height, ppi, bleedMm } = dimensions;
-    Object.assign(patch, { trim: { width, height, ppi }, bleedMm });
-  }
+  const { width, height, ppi, bleedMm = 0 } = dimensions ?? previewTrim(product.size);
+  const patch = {
+    product,
+    colorTarget: target,
+    bleedMm,
+    trim: { width, height, ppi },
+    customSize: false,
+  };
   if (method === 'LASER_ETCHED') patch.colorMode = 'pure';
   return patch;
 }
 
-export function sizeNote(detail) {
-  if (!detail.dimensions)
-    return 'Fourthwall gives no usable size for this selection. Check the template in its designer and set the dimensions here.';
+// Changes of product, placement or size always load all template values as
+// one undoable edit. A fabric-only change leaves custom bleed untouched.
+export function selectionPatch(previous, product) {
+  const sameArea =
+    previous?.id === product.id && previous.area === product.area && previous.size === product.size;
+  return sameArea ? { product } : productPatch(product);
+}
+
+export function sizeNote(detail, state) {
+  if (!detail.dimensions) {
+    if (state.customSize)
+      return 'Using your custom dimensions. Check size and bleed in the Fourthwall designer.';
+    return (
+      (dimensionsInches(state.product.size)
+        ? 'Preview based on the listed product size. '
+        : 'Square preview only. ') +
+      'Fourthwall doesn’t list the print area. Confirm size and bleed in its designer.'
+    );
+  }
   if (detail.dimensions.estimated)
     return 'Estimated bleed from the difference between the print area and finished size. Verify the trim in Fourthwall.';
   return 'Using the Fourthwall print area. No separate bleed is specified. Check the safe zone in its designer.';

@@ -1,7 +1,7 @@
 import {
   products,
   selectionFor,
-  productPatch,
+  selectionPatch,
   details,
   methodName,
   sizeNote,
@@ -117,6 +117,12 @@ export function createProductPanel({ getState, change, closeEditors, mobileLayou
     filter();
     render();
   };
+  function positionSend() {
+    const target = mobileLayout.matches ? $('canvas-header') : document.querySelector('.intro');
+    target.append($('send'));
+  }
+  positionSend();
+  mobileLayout.addEventListener('change', positionSend);
   function close() {
     if (panel.open) panel.close();
   }
@@ -156,7 +162,7 @@ export function createProductPanel({ getState, change, closeEditors, mobileLayou
     if (
       panel.open &&
       !panel.contains(e.target) &&
-      !e.target.closest('#product-actions,#mobile-product,#generate,#undo,#redo') &&
+      !e.target.closest('#canvas-header,#send,#mobile-product,#generate,#undo,#redo') &&
       !mobileLayout.matches
     )
       close();
@@ -185,12 +191,7 @@ export function createProductPanel({ getState, change, closeEditors, mobileLayou
   function choose(item, opts) {
     const product = selectionFor(item, opts);
     browsing = false;
-    const existing = getState().product;
-    const sameArea =
-      existing?.id === product.id &&
-      existing.area === product.area &&
-      existing.size === product.size;
-    change(sameArea ? { product } : productPatch(product));
+    change(selectionPatch(getState().product, product));
   }
   list.onclick = (e) => {
     const id = e.target.closest('[data-product]')?.dataset.product;
@@ -263,7 +264,8 @@ export function createProductPanel({ getState, change, closeEditors, mobileLayou
       product = state.product,
       d = details(product),
       flat = state.mode === 'flat';
-    $('product-actions').hidden = $('mobile-product').hidden = !flat;
+    $('product-actions').hidden = $('mobile-product').hidden = $('send').hidden = !flat;
+    $('artboard-title').hidden = flat;
     if (!flat) {
       close();
       return;
@@ -274,9 +276,19 @@ export function createProductPanel({ getState, change, closeEditors, mobileLayou
       panel.open && browsing && category.value
         ? category.value
         : (d?.item.category ?? (custom ? 'custom' : 'screen'));
-    $('product-label').textContent = d?.item.name ?? 'Choose product';
-    $('product-choice').title = d?.item.name ?? 'Choose a Fourthwall product';
-    $('product-dot').hidden = !d?.color;
+    const picking = panel.open && browsing && category.value !== d?.item.category;
+    $('product-label').textContent = picking
+      ? 'Choose product'
+      : (d?.item.name ?? 'Choose product');
+    $('product-choice').setAttribute('aria-expanded', String(panel.open));
+    $('product-choice').setAttribute(
+      'aria-label',
+      d ? 'Product settings for ' + d.item.name : 'Choose a Fourthwall product',
+    );
+    $('product-choice').title = d
+      ? 'Product settings · ' + d.item.name
+      : 'Choose a Fourthwall product';
+    $('product-dot').hidden = picking || !d?.color;
     $('product-dot').style.background = d?.color?.hex ?? '';
     $('print').style.backgroundColor = d?.background ?? '';
     if (!panel.open) return;
@@ -337,6 +349,7 @@ export function createProductPanel({ getState, change, closeEditors, mobileLayou
         b.setAttribute('aria-pressed', String(b.dataset.color === color.name));
     }
     $('product-pixels').textContent =
+      (!d.dimensions && !state.customSize ? 'Preview · ' : '') +
       width +
       ' × ' +
       height +
@@ -347,7 +360,9 @@ export function createProductPanel({ getState, change, closeEditors, mobileLayou
     const note =
       d.dimensions && Math.abs(state.bleedMm - d.dimensions.bleedMm) > 0.0001
         ? 'Custom bleed applied. Check the final size in the Fourthwall designer.'
-        : sizeNote(d);
+        : sizeNote(d, state);
+    $('set-product-size').hidden = !!d.dimensions;
+    $('set-product-size').onclick = openSize;
     $('product-note').textContent =
       (!color ? 'No available variants. ' : '') +
       (background ? 'The product shows through transparent areas in the file. ' : '') +

@@ -1,4 +1,4 @@
-import { details, sizeNote } from './products.mjs';
+import { details, sizeNote, areaSize, previewTrim } from './products.mjs';
 import { formats } from './geometry.mjs';
 import {
   artboardSize,
@@ -40,7 +40,34 @@ export function createSizePanel({ getState, change, mobileLayout, closeEditors, 
     select.add(new Option('Fourthwall…', 'catalog'));
     select.add(new Option('Custom…', 'custom'));
   }
-  populate(preset, true);
+  function productOptions(select, selected, product) {
+    select.replaceChildren();
+    const { item, color, area } = selected;
+    const sizes = color?.sizes ?? [];
+    const physical = sizes.some((s) => s.includes(' x '));
+    const sizeGroup = document.createElement('optgroup');
+    sizeGroup.label = 'Product size';
+    for (const s of sizes) {
+      const d = areaSize(area, sizes, s) ?? previewTrim(s);
+      const label = physical
+        ? ratio(d.width, d.height) + ' · ' + s.replaceAll('"', '').replace(' x ', ' × ')
+        : s;
+      sizeGroup.append(new Option(label, 'size:' + s));
+    }
+    const areas = document.createElement('optgroup');
+    areas.label = 'Print area';
+    for (const a of item.areas) {
+      const d = areaSize(a, sizes, product.size);
+      const label = d ? ratio(d.width, d.height) + ' · ' + a.name : a.name + ' · Preview';
+      areas.append(new Option(label, 'area:' + a.key));
+    }
+    if (!area) areas.append(new Option('Preview · Set size', 'area:'));
+    if (physical) select.append(sizeGroup);
+    if (!physical || item.areas.length > 1) select.append(areas);
+    if (!physical && sizes.length > 1) select.append(sizeGroup);
+    select.add(new Option('Change product…', 'catalog'));
+    select.add(new Option('Custom…', 'custom'));
+  }
 
   function close() {
     if (panel.open) panel.close();
@@ -153,27 +180,7 @@ export function createSizePanel({ getState, change, mobileLayout, closeEditors, 
           populate(select, flat);
           continue;
         }
-        select.replaceChildren();
-        const { item, color, area } = selected;
-        if (color && color.sizes.length > 1 && color.sizes.some((s) => s.includes(' x '))) {
-          const group = document.createElement('optgroup');
-          group.label = 'Product size';
-          for (const s of color.sizes) group.append(new Option(s, 'size:' + s));
-          select.append(group);
-        }
-        if (area) {
-          const group = document.createElement('optgroup');
-          group.label = 'Print area';
-          for (const a of item.areas) {
-            const label = a.dimensions
-              ? ratio(a.dimensions[0], a.dimensions[1]) + ' · ' + a.name
-              : a.name + ' · Designer';
-            group.append(new Option(label, 'area:' + a.key));
-          }
-          select.append(group);
-        } else select.add(new Option('Check designer', 'area:'));
-        select.add(new Option('Change product…', 'catalog'));
-        select.add(new Option('Custom…', 'custom'));
+        productOptions(select, selected, state.product);
       }
       if (selected) units.value = 'px';
     }
@@ -190,7 +197,30 @@ export function createSizePanel({ getState, change, mobileLayout, closeEditors, 
     print.style.setProperty('--cut-y', (100 * inset) / height + '%');
     print.classList.toggle('cut-guide', !!inset && $('show-trim').checked);
     $('open-size').hidden = !flat;
-    $('dimensions').textContent = width + ' × ' + height + ' px' + (inset ? ' incl. bleed' : '');
+    const provisional = selected && !selected.dimensions && !state.customSize;
+    $('dimensions').textContent =
+      (provisional ? 'Preview · ' : '') +
+      width +
+      ' × ' +
+      height +
+      ' px' +
+      (inset ? ' · ' + decimal(state.bleedMm) + ' mm bleed' : '');
+    $('open-size').title =
+      (provisional ? 'Preview · ' : '') +
+      w +
+      ' × ' +
+      h +
+      ' px · ' +
+      ppi +
+      ' ppi · ' +
+      (inset ? decimal(state.bleedMm) + ' mm bleed' : 'No added bleed');
+    $('open-size').classList.toggle('needs-size', Boolean(provisional));
+    $('size-action').textContent = provisional ? 'Set size' : 'Size';
+    $('open-size').setAttribute(
+      'aria-label',
+      provisional ? 'Set size and bleed' : 'Size and bleed',
+    );
+    $('open-size').querySelector('.size-suffix').hidden = Boolean(provisional);
     if (!flat) {
       close();
       picker.value = state.format;
@@ -202,9 +232,23 @@ export function createSizePanel({ getState, change, mobileLayout, closeEditors, 
         select.value = select.options[0].value.startsWith('size:')
           ? productSize
           : 'area:' + state.product.area;
+        const active = select.selectedOptions[0];
+        const summary = [ratio(w, h)];
+        if (provisional) summary.push('Preview');
+        if (state.product.size && state.product.size.toLowerCase() !== 'one size')
+          summary.push(state.product.size.replaceAll('"', '').replace(' x ', ' × '));
+        if (selected.area && selected.area.name !== 'Default') summary.push(selected.area.name);
+        // Keep the closed picker legible on narrow screens. The full
+        // description stays available in the size sheet and tooltip.
+        if (active) active.text = (select === picker ? summary.slice(0, 2) : summary).join(' · ');
+        select.title = summary.join(' · ') + ' · ' + $('open-size').title;
       } else {
-        select.options[select.options.length - 1].text = match ? 'Custom…' : label;
-        select.value = match?.id ?? 'custom';
+        const predefined = state.customSize ? null : match;
+        select.options[select.options.length - 1].text = predefined
+          ? 'Custom…'
+          : ratio(w, h) + ' · ' + label;
+        select.value = predefined?.id ?? 'custom';
+        select.title = select.selectedOptions[0]?.text ?? '';
       }
     }
     $('swap-size').disabled = w === h;
@@ -228,9 +272,14 @@ export function createSizePanel({ getState, change, mobileLayout, closeEditors, 
     $('file-size').textContent = width + ' × ' + height + ' px · ' + ppi + ' ppi';
     $('size-note').textContent =
       selected && !inset
-        ? sizeNote(selected)
+        ? sizeNote(selected, state)
         : inset
-          ? 'Trim to ' + w + ' × ' + h + ' px. The dashed line stays out of exports.'
+          ? (selected?.dimensions?.estimated ? sizeNote(selected, state) + ' ' : '') +
+            'Trim to ' +
+            w +
+            ' × ' +
+            h +
+            ' px. The dashed line stays out of exports.'
           : 'Check the product template before adding bleed. Some print areas already include it.';
   }
   return { render, close, open };

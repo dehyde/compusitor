@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { products, selectionFor, details, productPatch } from '../products.mjs';
+import { products, selectionFor, details, productPatch, selectionPatch } from '../products.mjs';
 import { artboardSize, validArtboard } from '../artboard.mjs';
 import { example } from '../print-study/materials.mjs';
 import { readSnapshot } from '../compositions.mjs';
@@ -23,6 +23,9 @@ test('all published templates, color-specific sizes and print regions fit the ed
   for (const item of products.values()) {
     assert.equal(new Set(item.colors.map((c) => c.name)).size, item.colors.length);
     assert.equal(new Set(item.areas.map((a) => a.key)).size, item.areas.length);
+    if (item.areas.some((a) => a.dimensions && !a.key.includes('label'))) {
+      assert.ok(details(selectionFor(item)).dimensions, item.name);
+    }
     for (const color of item.colors) {
       assert.match(color.hex, /^#[0-9a-f]{6}$/i);
       for (const size of color.sizes) {
@@ -34,7 +37,17 @@ test('all published templates, color-specific sizes and print regions fit the ed
       for (const size of item.colors[0]?.sizes ?? ['']) {
         const selection = selectionFor(item, { area: area.key, size });
         const patch = productPatch(selection);
-        const current = readSnapshot({ ...example(), ...patch });
+        const current = readSnapshot({
+          ...example(),
+          trim: { width: 167, height: 533, ppi: 71 },
+          bleedMm: 5,
+          customSize: true,
+          ...patch,
+        });
+        assert.ok(patch.trim);
+        assert.equal(current.customSize, false);
+        assert.equal(current.bleedMm, details(selection).dimensions?.bleedMm ?? 0);
+        assert.notEqual(current.trim.ppi, 71);
         assert.ok(validArtboard(current));
         assert.deepEqual(current.product, selection);
         assert.equal(
@@ -206,4 +219,43 @@ test('only vary unpinned product attributes and avoid resetting a manual bleed w
     colors.add(next.product.color);
   }
   assert.ok(colors.size > 1);
+});
+
+test('switching product, print area or size fully replaces the previous sheet even with output pinned', () => {
+  let state = readSnapshot({
+    ...example(),
+    pins: ['output'],
+    trim: { width: 1400, height: 1200, ppi: 92 },
+    bleedMm: 3.175,
+    customSize: true,
+  });
+  function switchTo(name, opts) {
+    const next = product(name, opts);
+    state = readSnapshot({ ...state, ...selectionPatch(state.product, next) });
+    assert.deepEqual(state.pins, ['output']);
+    const { width, height, ppi } = artboardSize(state);
+    return [width, height, ppi, state.bleedMm];
+  }
+  assert.deepEqual(switchTo('Plastic Yard Sign', { size: '24 x 18' }), [7350, 5550, 300, 6.35]);
+  assert.deepEqual(switchTo('All-Over Print Backpack'), [1400, 1400, 300, 0]);
+  assert.deepEqual(
+    switchTo('All-Over Print Basic Pillow Case', { size: '20" x 12"' }),
+    [3000, 1800, 150, 0],
+  );
+  assert.deepEqual(switchTo('Comfort Colors Rope Cap'), [1770, 600, 300, 0]);
+  state.bleedMm = 3;
+  assert.deepEqual(switchTo('Comfort Colors Rope Cap', { color: 'Moss' }), [1841, 671, 300, 3]);
+  assert.deepEqual(
+    switchTo('Comfort Colors Rope Cap', { area: 'embroidery_back' }),
+    [600, 300, 300, 0],
+  );
+  assert.deepEqual(
+    switchTo('Enhanced Matte Paper Poster', { size: '12" x 16"' }),
+    [3600, 4800, 300, 0],
+  );
+  assert.deepEqual(
+    switchTo('Enhanced Matte Paper Poster', { size: '10" x 10"' }),
+    [3000, 3000, 300, 0],
+  );
+  assert.deepEqual(switchTo('Plastic Yard Sign', { size: '18 x 24' }), [5550, 7350, 300, 6.35]);
 });

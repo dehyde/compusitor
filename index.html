@@ -24,7 +24,7 @@
         </div>
         <div class="mast-actions">
           <button
-            class="primary"
+            class="plain-btn"
             id="generate"
             title="Generate variation"
             aria-label="Generate variation"
@@ -90,23 +90,34 @@
             </button>
           </div>
         </div>
-        <div id="product-actions">
-          <select id="family" aria-label="Product family">
-            <option value="screen">Screen</option>
-            <option value="custom">Custom</option>
-          </select>
-          <button id="product-choice" class="plain-btn" aria-haspopup="dialog">
-            <span id="product-dot"></span><span id="product-label">Choose product</span
-            ><i data-icon="down"></i>
-          </button>
-          <button class="primary" id="send">
-            <span>Send to Fourthwall</span><i data-icon="arrow"></i>
-          </button>
-        </div>
+        <button
+          class="primary"
+          id="send"
+          aria-label="Send to Fourthwall"
+          aria-controls="product-dialog"
+        >
+          <span>Send<span class="send-destination"> to Fourthwall</span></span
+          ><i data-icon="arrow"></i>
+        </button>
       </div>
       <div class="workspace">
-        <section class="artboard" aria-labelledby="artboard-title">
-          <div class="bar">
+        <section class="artboard" aria-label="Artboard">
+          <div class="bar" id="canvas-header">
+            <div id="product-actions">
+              <select id="family" aria-label="Product family">
+                <option value="screen">Screen</option>
+                <option value="custom">Custom</option>
+              </select>
+              <button
+                id="product-choice"
+                class="plain-btn"
+                aria-haspopup="dialog"
+                aria-controls="product-dialog"
+              >
+                <span id="product-dot"></span><span id="product-label">Choose product</span
+                ><i data-icon="down"></i>
+              </button>
+            </div>
             <h2 id="artboard-title"><i data-icon="frame"></i>Artboard</h2>
             <div class="format-tools">
               <div class="format">
@@ -114,8 +125,13 @@
                 <select id="format" aria-label="Artboard format"></select>
                 <i class="small" data-icon="down"></i>
               </div>
-              <button id="open-size" aria-controls="size-dialog" aria-expanded="false">
-                Size &amp; bleed
+              <button
+                id="open-size"
+                aria-label="Size and bleed"
+                aria-controls="size-dialog"
+                aria-expanded="false"
+              >
+                <span id="size-action">Size</span><span class="size-suffix"> &amp; bleed</span>
               </button>
             </div>
           </div>
@@ -279,6 +295,7 @@
         <div class="product-proof">
           <strong id="product-pixels"></strong>
           <p id="product-note"></p>
+          <button id="set-product-size" hidden>Set size &amp; bleed</button>
         </div>
         <div id="transfer" hidden>
           <p id="send-note"></p>
