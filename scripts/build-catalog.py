@@ -1,6 +1,7 @@
 """Build the editor's catalog from the public Fourthwall Platform API."""
 import json
 from concurrent.futures import ThreadPoolExecutor
+from html.parser import HTMLParser
 from pathlib import Path
 import math
 import re
@@ -12,6 +13,50 @@ import tempfile
 
 BASE = 'https://api.fourthwall.com/open-api/v1.0/product-templates/'
 LOCK = threading.Lock()
+
+
+class ProductCopy(HTMLParser):
+    """Keep the introductory copy, or a few features for specs-only templates."""
+    def __init__(self):
+        super().__init__()
+        self.text = []
+        self.overview = ''
+        self.features = []
+        self.in_list = False
+
+    def flush(self):
+        line = ' '.join(''.join(self.text).split())
+        self.text.clear()
+        # Fourthwall prepends seasonal delivery banners to the product HTML.
+        if not line or re.search(r'guaranteed delivery|shipping cut-off|shipping \(US\)|^this product ships', line, re.I):
+            return
+        if self.in_list:
+            self.features.append(line)
+        elif not self.features and not self.overview:
+            self.overview = line
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ('p', 'div', 'br', 'li', 'ul', 'h4'):
+            self.flush()
+        if tag == 'li':
+            self.in_list = True
+
+    def handle_endtag(self, tag):
+        if tag in ('p', 'div', 'li', 'ul', 'h4'):
+            self.flush()
+        if tag in ('li', 'ul'):
+            self.in_list = False
+
+    def handle_data(self, data):
+        self.text.append(data)
+
+
+def description(markup):
+    copy = ProductCopy()
+    copy.feed(markup or '')
+    copy.close()
+    copy.flush()
+    return copy.overview or ' · '.join(copy.features[:3])
 
 
 def fetch(path):
@@ -69,6 +114,7 @@ def compact(entry, detail):
         areas.append([area['type'], area['name'], area['productionMethod'] or detail['productionMethod'],
                       area_size, area['regionId'] if detail['supportsBackendRendering'] and area['supportsBackendRendering'] else None])
     record = dict(id=detail['productId'], name=detail['name'].strip(), brand=detail['brand'],
+                description=description(detail.get('description')),
                 category=detail['category'], slug=detail['slug'], method=detail['productionMethod'],
                 thumbnail=entry['thumbnail'], colors=colors, areas=areas)
     if not any(area[4] for area in areas):

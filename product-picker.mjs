@@ -1,11 +1,17 @@
-import { products, details, hasAutomaticPlacement, methodName } from './products.mjs';
+import { products, hasAutomaticPlacement, methodName } from './products.mjs';
 import { artboardSize, matchingPreset } from './artboard.mjs';
 
 const $ = (id) => document.getElementById(id);
 const catalog = Array.from(products.values()).sort((a, b) => a.name.localeCompare(b.name));
 const families = [...new Set(catalog.map((p) => p.category))].sort();
+// Fourthwall splits headwear between Apparel and Accessories. Both links
+// browse the same templates, while global search still visits each ID once.
+const hats = catalog.filter((item) => item.category.endsWith('/Hats'));
 const byFamily = new Map(
-  families.map((name) => [name, catalog.filter((p) => p.category === name)]),
+  families.map((name) => [
+    name,
+    name.endsWith('/Hats') ? hats : catalog.filter((p) => p.category === name),
+  ]),
 );
 function familyName(key) {
   if (key === 'screen') return 'Screen';
@@ -20,6 +26,35 @@ for (const family of families) {
   if (!departments.has(parent)) departments.set(parent, []);
   departments.get(parent).push(family);
 }
+export function catalogOptions(department = '', family = '') {
+  if (family) return byFamily.get(family) ?? [];
+  if (!department) return catalog;
+  return departments.get(department)?.flatMap((key) => byFamily.get(key)) ?? [];
+}
+
+export function matchesProduct(item, terms) {
+  const title = [
+    item.category,
+    item.name,
+    item.brand,
+    methodName(item.method),
+    item.category.endsWith('/Hats') ? 'caps' : '',
+  ]
+    .join(' ')
+    .toLowerCase();
+  // Match partial names as you type, but require whole words in product copy
+  // so searching for "hat" doesn't pick up every occurrence of "that".
+  let words;
+  return terms.every((term) => {
+    if (title.includes(term)) return true;
+    if (term.length < 3) return false;
+    words ??= new Set(
+      (title + ' ' + (item.description ?? '').toLowerCase()).match(/[\p{L}\p{N}]+/gu),
+    );
+    return words.has(term) || (term.endsWith('s') && words.has(term.slice(0, -1)));
+  });
+}
+
 const featured = {
   Accessories: 'Bags',
   Apparel: 'T-Shirts',
@@ -66,6 +101,8 @@ export function createProductPicker({
     list = $('catalog');
   const scroll = panel.querySelector('.product-scroll');
   let selected = '',
+    selectedFamily = '',
+    chosenPath = null,
     depth = 0,
     department = '',
     family = '',
@@ -86,10 +123,12 @@ export function createProductPicker({
     const key = item?.id ?? (custom ? 'custom' : 'screen');
     $('canvas-header').dataset.view = item ? 'product' : key;
     $('format-picker').hidden = !!item || key === 'custom';
-    if (selected === key) return;
+    const category = chosenPath?.id === key ? chosenPath.family : (item?.category ?? '');
+    if (selected === key && selectedFamily === category) return;
     selected = key;
+    selectedFamily = category;
     const labels = item
-      ? [item.category.split('/')[0], familyName(item.category), item.name]
+      ? [selectedFamily.split('/')[0], familyName(selectedFamily), item.name]
       : [familyName(key)];
     const names = ['Category', 'Product type', 'Product'];
     triggers.forEach((button, index) => {
@@ -128,7 +167,7 @@ export function createProductPicker({
       arrow.innerHTML = icon('down');
       button.append(arrow);
     }
-    const current = products.get(selected)?.category ?? selected;
+    const current = selectedFamily || selected;
     button.setAttribute('aria-pressed', String((parent ? current.split('/')[0] : current) === key));
     return button;
   }
@@ -161,16 +200,15 @@ export function createProductPicker({
       if (i === depth) button.setAttribute('aria-current', 'page');
       else button.removeAttribute('aria-current');
     });
+    scope = catalogOptions(depth ? department : '', depth === 2 ? family : '');
     if (depth === 0) {
-      scope = catalog;
       const buttons = [...departments.keys()].map((key) => branch(key, true));
       if (!sendAfterSelection) buttons.unshift(branch('screen'), branch('custom'));
       $('category-list').replaceChildren(...buttons);
     } else if (depth === 1) {
       const keys = departments.get(department);
-      scope = keys.flatMap((key) => byFamily.get(key));
       $('family-list').replaceChildren(...keys.map((key) => branch(key)));
-    } else scope = byFamily.get(family);
+    }
     methodOptions();
     filter();
     // Avoid popping up the mobile keyboard when drilling into a level.
@@ -213,6 +251,12 @@ export function createProductPicker({
         if (!item.colors.length) label.textContent = 'Unavailable';
       }
       caption.append(label);
+      if (item.description) {
+        const description = document.createElement('span');
+        description.className = 'product-description';
+        description.textContent = item.description;
+        caption.append(description);
+      }
       button.append(thumb(item), caption);
       list.append(button);
     }
@@ -233,16 +277,7 @@ export function createProductPicker({
     filtered = scope.filter((item) => {
       if ($('automatic-only').checked && !hasAutomaticPlacement(item)) return false;
       if (method.value && item.method !== method.value) return false;
-      const words = [
-        item.category,
-        item.name,
-        item.brand,
-        methodName(item.method),
-        item.category.endsWith('Hats') ? 'caps' : '',
-      ]
-        .join(' ')
-        .toLowerCase();
-      return terms.every((t) => words.includes(t));
+      return matchesProduct(item, terms);
     });
     scroll.scrollTop = 0;
     list.replaceChildren();
@@ -264,8 +299,7 @@ export function createProductPicker({
     }
     closeEditors();
     menus.close();
-    const current = details(getState().product)?.item;
-    family = current?.category ?? '';
+    family = selectedFamily;
     department = family.split('/')[0];
     sendAfterSelection = fromSend;
     navigate(level);
@@ -323,7 +357,11 @@ export function createProductPicker({
     if (!id) return;
     const existing = getState().product;
     menus.close();
-    choose(products.get(id), existing?.id === id ? existing : {});
+    const item = products.get(id);
+    // Keep the breadcrumb on the route the user followed for cross-listed hats.
+    chosenPath =
+      depth && item.category.endsWith('/Hats') ? { id, family: department + '/Hats' } : null;
+    choose(item, existing?.id === id ? existing : {});
     if (sendAfterSelection) send();
     else triggers[2].focus({ preventScroll: true });
   };

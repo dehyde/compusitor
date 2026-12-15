@@ -2818,8 +2818,18 @@ input[type='color']::-webkit-color-swatch {
 #catalog small {
   display: block;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 680;
+  color: #50623e;
   margin-top: 2px;
+}
+#catalog .product-description {
+  display: block;
+  margin-top: 4px;
+  color: var(--sub);
+  font-size: 12px;
+  font-weight: 480;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 #catalog button:hover,
 #variants button:hover {
