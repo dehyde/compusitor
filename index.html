@@ -248,7 +248,10 @@
         ></button>
       </div>
       <div class="palette-preview">
-        <div class="control-row"><span>Print palette</span></div>
+        <div id="print-limits">
+          <div class="control-row"><span>Print palette</span><span id="match-note"></span></div>
+          <div id="color-targets" role="group" aria-label="Output color limits"></div>
+        </div>
         <div id="dialog-swatches" class="swatches" role="img" aria-label="Print palette"></div>
       </div>
       <div class="dialog-body">
@@ -277,9 +280,9 @@
           Drag the background to rotate, or drag a point to edit the curve. Pinch to zoom.
         </p>
         <p class="gamut-note" id="gamut-note" hidden>
-          Part of the curve falls outside sRGB. The print uses the nearest displayable channel
-          values.
+          The curve extends beyond sRGB. Displayed colors use the nearest channel values.
         </p>
+        <p id="product-advice"></p>
         <div class="ranges" id="palette-ranges"></div>
         <label class="control-row color-mode"
           >Light &amp; dark

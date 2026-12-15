@@ -1,3 +1,4 @@
+import { matchMaterials, materialDots } from './print-colors.mjs';
 import {
   fromHex,
   hex,
@@ -30,6 +31,25 @@ function samples(settings, count, positions) {
 export function sampleColors(settings, count = settings.count) {
   return samples(settings, count, palettePositions(count, settings.shift)).map((p) => hex(p.rgb));
 }
+// Preserve the curve and its handles. Only the sampled output colors change.
+// Print targets belong to flat art. Box Matrix keeps its original palette.
+export function outputPalette(settings, compare = false) {
+  const colors = sampleColors(settings);
+  const base = baseColors({ ...settings, mode: settings.mode ?? 'flat' }, colors);
+  const target = settings.mode === 'cube' ? 'screen' : (settings.colorTarget ?? 'screen');
+  const requested = [base.ink, ...colors, base.paper];
+  const matches = compare || target !== 'screen' ? matchMaterials(requested) : null;
+  if (target === 'screen') return { colors, base, target, requested, matches };
+  const fit = (c) => matches[target].get(c.toUpperCase());
+  return {
+    colors: colors.map(fit),
+    base: { ink: fit(base.ink), paper: fit(base.paper) },
+    target,
+    requested,
+    matches,
+  };
+}
+
 function plotTransform(camera) {
   return cameraTransform(camera, plotSize.width / 2, plotSize.height / 2, 53);
 }
@@ -40,7 +60,7 @@ function positions(settings) {
   );
 }
 
-export function curvePlot(settings, camera) {
+export function curvePlot(settings, camera, output = outputPalette(settings)) {
   const { project } = plotTransform(camera);
   const path = (list) =>
     list
@@ -58,14 +78,28 @@ export function curvePlot(settings, camera) {
     .slice(1)
     .map((p, i) => `<path d="${path([points[i].position, p.position])}" stroke="${hex(p.rgb)}"/>`)
     .join('');
+  const constrained = output.target !== 'screen';
+  const location = (color) => controlPosition(space, fromHex(color));
+  const cloud = materialDots[output.target]
+    .map((color) => {
+      const [x, y] = project(location(color));
+      return `<circle cx="${x}" cy="${y}" r="${output.target === 'print' ? 1.6 : 3.5}" fill="${color}"/>`;
+    })
+    .join('');
   const swatches = dots
-    .map((p) => {
-      const [x, y] = project(p.position);
-      return `<circle cx="${x}" cy="${y}" r="3.3" fill="${hex(p.rgb)}"/>`;
+    .map((p, i) => {
+      const color = output.colors[i];
+      const moved = constrained && color !== hex(p.rgb);
+      const actual = moved ? location(color) : p.position;
+      const [x, y] = project(actual);
+      const guide = moved
+        ? `<path d="${path([p.position, actual])}" fill="none" stroke="#53574e" stroke-width=".9" stroke-dasharray="2 2"/>`
+        : '';
+      return guide + `<circle cx="${x}" cy="${y}" r="${constrained ? 4.7 : 3.3}" fill="${color}"/>`;
     })
     .join('');
   return {
-    svg: `<svg role="img" aria-label="Palette curve in ${space.label} color space" viewBox="0 0 ${plotSize.width} ${plotSize.height}"><g fill="none" stroke="#b7bbaf" stroke-width=".9">${frame}</g><path d="${path(handles)}" stroke="#77756d" stroke-dasharray="2 3" fill="none"/><g fill="none" stroke-width="4" stroke-linecap="round">${curve}</g><g stroke="#fff" stroke-width="1.25">${swatches}</g></svg>`,
+    svg: `<svg role="img" aria-label="Palette curve in ${space.label} color space" viewBox="0 0 ${plotSize.width} ${plotSize.height}"><g fill="none" stroke="#b7bbaf" stroke-width=".9">${frame}</g><g opacity=".68" stroke="#6665" stroke-width=".6">${cloud}</g><path d="${path(handles)}" stroke="#77756d" stroke-dasharray="2 3" fill="none"/><g fill="none" stroke-width="4" stroke-linecap="round">${curve}</g><g stroke="#fff" stroke-width="1.25">${swatches}</g></svg>`,
     handles: handles.map(project),
     clipped: points.some((p) => p.clipped),
   };

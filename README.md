@@ -22,6 +22,29 @@ On mobile, the bottom toolbar opens structure and color sheets while the composi
 
 Light and dark can be pure black and white, the curve endpoints, a deterministic pair of sampled colors, or the darkest and brightest sampled colors by relative luminance. Random palette colors change with the composition seed. Existing saved custom ink and paper colors remain available as Saved custom colors.
 
+## Color limits for flat prints
+
+Open **Colors** on mobile or **Edit color curve** on desktop. The live counts compare your original palette with the available references. Select a target in the same panel to limit the palette as you drag. This works with RGB, HSL and Lab. The small dots show reference colors, and dotted lines connect a requested sample to its replacement. A narrow band above a changed swatch shows its original color.
+
+- **Screen** keeps your original sRGB colors. Switching back restores the unsnapped curve.
+- **CMYK guide** keeps colors inside a conservative FOGRA39 coated offset paper reference. It still exports sRGB. This is a general screening tool. It cannot predict a particular Fourthwall printer, fabric, ink or paper.
+- **Embroidery** selects up to six threads from the 15 hex labels in [Fourthwall’s embroidery guide](https://help.fourthwall.com/create-and-sell-products/best-practices/embroidery-best-practices#thread-color-limitations).
+- **Knitwear** selects up to four yarns from [Fourthwall’s chart](https://help.fourthwall.com/create-and-sell-products/best-practices/knitwear-best-practices#yarn-color-options). We converted the chart from Display P3 to sRGB and took the median of each swatch center. These values estimate the on-screen chart. Yarn texture, lighting and the actual yarn can change the result. Use the same four colors for the base and trim.
+
+Counts cover unique palette colors, including ink and paper, so the limits still hold when a variation uses different accents. The selected limit travels with the gallery entry and editable SVG. Existing compositions open in Screen mode.
+
+For threads and yarns the algorithm minimizes the sum of nearest CIE Lab distances over the available subsets. Each distinct requested color gets equal weight. An assigned color within ΔE76 ≤ 5 counts as close. This is a design tolerance chosen for this tool. It is not a Fourthwall quality standard. Two nearby colors may merge.
+
+The CMYK guide uses a different check. We soft-proofed all 8-bit sRGB values through the ArgyllCMS FOGRA39L Coated ICC profile with relative colorimetric rendering. Each 8 × 8 × 8 RGB cell qualifies only when **every** color in it returns within ΔE76 ≤ 5 in D65 Lab. The guide counts colors in qualifying cells. It leaves those colors intact and moves others into nearby qualifying cells. The mask takes 4 KiB before base64 encoding. To regenerate it, run `python scripts/build-print-gamut.py /path/to/FOGRA39L_coated.icc` with Pillow and NumPy installed.
+
+### Checking a physical sample
+
+Fourthwall recommends [sRGB artwork](https://help.fourthwall.com/create-and-sell-products/best-practices/design-file-guidelines-and-templates-for-merchandise#color-profiles-by-print-technique). Its [print quality guide](https://help.fourthwall.com/frequently-asked-questions/shipping-and-orders/print-quality-control-standards#color-match-expectations-by-print-method) describes differences between DTG, DTFx and sublimation. The app flags CIE Lab chroma above 60 for a reminder about bright colors on dark shirts. This is a heuristic. No product-specific ICC output profiles were found in the public guides or the six catalog templates reviewed.
+
+The optional [print study](./print-study/) shows an illustrated T-shirt, a poster and textile detail views. It reads the current flat print from the same browser or opens an editable SVG. It analyzes only the paints used by that composition. Fabric colors and sizes come from the public [Bella+Canvas 3001 DTG template](https://api.fourthwall.com/open-api/v1.0/product-templates/pro_k66ZW4fsRm6c2def3itltA) and [matte poster template](https://api.fourthwall.com/open-api/v1.0/product-templates/pro_15bc29bc8a324d449d). The T-shirt view lets fabric show through wherever the paper color was used.
+
+For either ink product, download an sRGB test PNG with labeled color patches. The shirt uses the standard 12 × 16 inch front at 150 ppi. Posters use 10 × 10 or 12 × 16 inches at 300 ppi, rotated for landscape. The labels are part of the sample sheet. Check a real sample on the intended product and blank before relying on a close match. No artwork is uploaded or orders placed by the app.
+
 ## Save a flat composition
 
 Open **Save** in the top bar on desktop or the bottom toolbar on mobile.

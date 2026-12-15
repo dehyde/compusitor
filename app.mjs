@@ -7,7 +7,8 @@ import {
   originalWeights,
   strokeWidth,
 } from './flat.mjs';
-import { palettes, sampleColors, baseColors } from './palette.mjs';
+import { palettes, outputPalette } from './palette.mjs';
+import { targets, garmentAdvice } from './print-colors.mjs';
 import {
   flatRanges,
   metadataId,
@@ -24,6 +25,7 @@ const storageKey = 'box-matrix-playground-v1';
 const defaults = {
   mode: 'flat',
   colorMode: 'pure',
+  colorTarget: 'screen',
   flatSeed: 60518,
   columns: 6,
   span: 3,
@@ -475,20 +477,94 @@ const renderCurveView = createCurveEditor({
   },
 });
 
-function drawPalette() {
-  $('palette-name').textContent = 'Color curve';
+const limits = $('color-targets');
+for (const [key, name] of Object.entries(targets)) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.dataset.target = key;
+  button.innerHTML = name + '<span></span>';
+  button.onclick = () => change({ colorTarget: key });
+  limits.append(button);
+}
+function updateLimits({ matches, target, requested }, colors) {
+  $('print-limits').hidden = state.mode !== 'flat';
+  $('product-advice').hidden = state.mode !== 'flat';
+  if (state.mode !== 'flat') {
+    $('color-mode').options[0].textContent = 'Pure black & white';
+    return;
+  }
+  const total = matches.wanted.length;
+  for (const btn of limits.children) {
+    const key = btn.dataset.target;
+    btn.setAttribute('aria-pressed', String(key === target));
+    const n = matches.counts[key];
+    btn.lastElementChild.textContent = key === 'screen' ? 'Original' : n + '/' + total + ' close';
+    btn.classList.toggle('all-close', n === total);
+    btn.title =
+      key === 'screen'
+        ? 'Original sRGB colors'
+        : targets[key] + ' · ' + n + ' of ' + total + ' original colors are close';
+  }
+  const n = new Set(colors).size;
+  const descriptions = {
+    screen: 'Close to original · ΔE76 ≤ 5',
+    print: 'Coated paper guide · sRGB output',
+    thread: n + ' of 6 threads · Swatch estimate',
+    knit: n + ' of 4 yarns · Swatch estimate',
+  };
+  writeLimit(
+    'match-note',
+    target !== 'screen' && colors[0] === colors.at(-1)
+      ? 'Ink and paper match'
+      : descriptions[target],
+  );
+  const merges = total - n;
+  const notes = {
+    screen:
+      garmentAdvice(colors) +
+      ' Sample posters and mugs to check color. CMYK uses a coated paper reference.',
+    print:
+      'FOGRA39 simulates coated offset paper. Check Fourthwall shirts, posters and mugs with a sample.',
+    thread: 'Fourthwall lists 15 thread colors. Actual stitches can vary.',
+    knit: 'Based on Fourthwall’s 36 yarn swatches. Trim and base count toward the limit.',
+  };
+  const changeNote = merges
+    ? merges === 1
+      ? 'One fewer color. '
+      : merges + ' fewer colors. '
+    : '';
+  writeLimit('product-advice', changeNote + notes[target]);
+  $('color-mode').options[0].textContent =
+    target === 'screen' ? 'Pure black & white' : 'Nearest black & white';
+  $('dialog-swatches').classList.toggle('limited', target !== 'screen');
+  for (const [i, swatch] of Array.from($('dialog-swatches').children).entries()) {
+    const from = requested[i];
+    if (from.toUpperCase() === colors[i].toUpperCase()) continue;
+    swatch.style.setProperty('--requested', from);
+    swatch.title = from + ' → ' + colors[i];
+  }
+}
+function writeLimit(id, value) {
+  if ($(id).textContent !== value) $(id).textContent = value;
+}
+function drawPalette(output = outputPalette(state, dialog.open && state.mode === 'flat')) {
+  const {
+    colors: samples,
+    base: { ink, paper },
+    target,
+  } = output;
+  $('palette-name').textContent = target === 'screen' ? 'Color curve' : targets[target];
   $('space-label').textContent =
     (state.space === 'lab' ? 'Lab' : state.space.toUpperCase()) + ' · ' + state.count + ' samples';
-  const samples = sampleColors(state);
-  const { ink, paper } = baseColors(state, samples);
   const colors = [ink, ...samples, paper];
   const strip = colors
-    .map((c) => '<span style="background:' + c + '" title="' + c + '"></span>')
+    .map((c) => '<span style="background-color:' + c + '" title="' + c + '"></span>')
     .join('');
   $('swatches').innerHTML = strip;
-  renderCurveView();
+  renderCurveView(output);
   if (!dialog.open) return;
   $('dialog-swatches').innerHTML = strip;
+  updateLimits(output, colors);
   $('dialog-swatches').setAttribute(
     'aria-label',
     'Print palette. Ink ' +
@@ -543,8 +619,8 @@ function draw() {
   print.style.setProperty('--ratio', w / h);
   print.dataset.mode = state.mode;
   const render = flat ? renderFlat : renderPrint;
-  const colors = sampleColors(state);
-  const base = baseColors(state, colors);
+  const output = outputPalette(state, dialog.open && flat);
+  const { colors, base } = output;
   print.innerHTML = render({ ...state, ...base }, colors);
   if (flat) {
     drawFrame(colors, base);
@@ -556,7 +632,7 @@ function draw() {
   savePanel.update();
   print.title = flat ? '' : 'Drag horizontally to rotate';
   $('dimensions').textContent = w + ' × ' + h + ' px';
-  drawPalette();
+  drawPalette(output);
   updateHistory();
 }
 let noticeTimer;

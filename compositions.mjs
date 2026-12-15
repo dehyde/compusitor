@@ -1,3 +1,4 @@
+import { targets } from './print-colors.mjs';
 import { formats } from './geometry.mjs';
 import { motifs, weightLevels } from './flat.mjs';
 
@@ -23,6 +24,7 @@ const fields = [
   'freeHandles',
   'space',
   'colorMode',
+  'colorTarget',
   'paper',
   'ink',
   ...Object.keys(flatRanges),
@@ -45,7 +47,9 @@ export function isFreeHandle(point, i) {
 // Only flat print settings travel with the artwork. Imported SVG markup
 // never enters the page. We render fresh geometry from validated values.
 export function snapshot(state) {
-  return structuredClone(Object.fromEntries(fields.map((key) => [key, state[key]])));
+  const values = Object.fromEntries(fields.map((key) => [key, state[key]]));
+  if (values.colorTarget === undefined) values.colorTarget = 'screen';
+  return structuredClone(values);
 }
 
 export function readSnapshot(data) {
@@ -76,6 +80,8 @@ export function readSnapshot(data) {
     inRange(s.frameIndex, 0, s.count) &&
     Object.entries(flatRanges).every(([key, [, min, max]]) => inRange(s[key], min, max)) &&
     isColorMode(s.colorMode) &&
+    typeof s.colorTarget === 'string' &&
+    Object.hasOwn(targets, s.colorTarget) &&
     isColor(s.paper) &&
     isColor(s.ink) &&
     isSpace(s.space) &&

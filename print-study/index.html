@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f8f8f4" />
+    <title>Print study · Compusitor</title>
+    <link rel="icon" href="../memphis.svg" />
+    <link rel="stylesheet" href="study.css" />
+    <script type="module" src="study.mjs"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap top">
+        <div class="brand">
+          <img alt="" src="../memphis.svg" width="32" height="32" />Compusitor
+        </div>
+        <div class="tools">
+          <select aria-label="Composition" id="design"></select>
+          <button id="open">Open SVG</button>
+          <input id="file" accept=".svg,image/svg+xml" type="file" hidden />
+        </div>
+      </div>
+    </header>
+    <main class="wrap">
+      <div class="heading">
+        <h1>Print study</h1>
+        <div id="products" class="tabs" role="group" aria-label="Material">
+          <button data-type="shirt">T-shirt</button><button data-type="poster">Poster</button
+          ><button data-type="knit" aria-pressed="true">Knitwear</button
+          ><button data-type="thread">Embroidery</button>
+        </div>
+      </div>
+      <p id="status" role="alert" hidden></p>
+      <div class="workspace">
+        <section id="preview" aria-label="Material comparison">
+          <div id="stage">
+            <div id="piece"><div id="art"></div></div>
+          </div>
+          <div class="foot">
+            <div class="tabs" id="view" role="group" aria-label="View">
+              <button aria-pressed="false" id="original">Original</button
+              ><button id="adapted" aria-pressed="true">Preview</button>
+            </div>
+            <span id="caption"></span>
+          </div>
+        </section>
+        <section class="controls">
+          <div class="intro">
+            <p class="overline">Fourthwall</p>
+            <h2 id="title"></h2>
+            <p id="summary"></p>
+          </div>
+          <div id="garment" hidden>
+            <div class="label"><strong>Fabric</strong><span id="color-name"></span></div>
+            <div id="blanks" role="group" aria-label="T-shirt color"></div>
+            <label><input type="checkbox" id="knockout" />Let fabric replace the paper color</label>
+            <p class="warning" hidden id="contrast"></p>
+          </div>
+          <div id="palette">
+            <div class="label"><strong>Artwork</strong><span id="input-count"></span></div>
+            <div id="source" class="strip"></div>
+            <div id="changes">
+              <div class="label"><strong id="mapped"></strong><span id="output-count"></span></div>
+              <div id="result" class="strip"></div>
+            </div>
+            <div id="match" aria-live="polite"></div>
+          </div>
+          <div class="output" hidden id="output">
+            <div class="label"><strong id="size"></strong><span id="pixels"></span></div>
+            <button id="download">Download color test PNG</button>
+            <p>
+              A sample sheet with your art and labeled swatches. Print it at the size above to
+              compare on the actual material.
+            </p>
+          </div>
+          <p id="note"></p>
+          <details>
+            <summary>How this preview works</summary>
+            <p id="limits"></p>
+            <p>
+              All processing stays on this device. To try your own composition, open an editable
+              Compusitor SVG. Your original stays intact.
+            </p>
+            <a id="guide" target="_blank" rel="noopener noreferrer">Fourthwall guide ↗</a>
+          </details>
+        </section>
+      </div>
+    </main>
+  </body>
+</html>

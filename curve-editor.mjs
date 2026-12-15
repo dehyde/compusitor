@@ -28,9 +28,9 @@ export function createCurveEditor({ getSettings, edit, commit, cancel }) {
     handles.append(button);
   }
 
-  function render() {
+  function render(output) {
     const settings = getSettings();
-    const scene = curvePlot(settings, camera);
+    const scene = curvePlot(settings, camera, output);
     byId('mini-plot').innerHTML = scene.svg;
     if (!byId('palette-dialog').open) return;
     byId('plot').innerHTML = scene.svg;

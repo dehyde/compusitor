@@ -1,6 +1,6 @@
 import { formats } from './geometry.mjs';
 import { renderFlat } from './flat.mjs';
-import { sampleColors, baseColors } from './palette.mjs';
+import { outputPalette } from './palette.mjs';
 import {
   metadataId,
   readSnapshot,
@@ -67,11 +67,8 @@ export function createSavePanel({ getState, load, closeEditors, mobileLayout, ic
       const item = thumbs.get(target);
       if (!isIntersecting || !item || item.url) continue;
       observer.unobserve(target);
-      const colors = sampleColors(item.settings);
-      const svg = renderFlat(
-        { ...item.settings, ...baseColors({ ...item.settings, mode: 'flat' }, colors) },
-        colors,
-      );
+      const { colors, base } = outputPalette(item.settings);
+      const svg = renderFlat({ ...item.settings, ...base }, colors);
       item.url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
       target.src = item.url;
     }

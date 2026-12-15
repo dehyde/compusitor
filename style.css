@@ -1379,3 +1379,129 @@ input[type='color']::-webkit-color-swatch {
     border-radius: 16px 0 0 0;
   }
 }
+
+/* Material choices constrain output independently of the curve's drawing space. */
+#print-limits .control-row {
+  margin-bottom: 6px;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+}
+#match-note {
+  color: var(--sub);
+  font-size: 11px;
+  font-weight: 550;
+}
+#color-targets {
+  display: grid;
+  grid-template-columns: 0.85fr 1.16fr 1.15fr 1fr;
+  padding: 3px;
+  gap: 2px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: #f5f6ef;
+}
+#color-targets button {
+  transition: none;
+  min-width: 0;
+  padding: 5px 1px;
+  font:
+    750 12px/1.25 Nunito,
+    sans-serif;
+  border: 1px solid transparent;
+  border-radius: 5px;
+}
+#color-targets span {
+  display: block;
+  font-size: 11px;
+  font-weight: 550;
+  color: var(--sub);
+}
+#color-targets .all-close span {
+  font-weight: 800;
+  color: #38601c;
+}
+#color-targets button[aria-pressed='true'] {
+  background: #e3f0ce;
+  border-color: #b4c7a3;
+  box-shadow: 0 1px 3px #2629230c;
+}
+#dialog-swatches.limited span {
+  background-image: linear-gradient(var(--requested), var(--requested));
+  background-size: 100% 22%;
+  background-repeat: no-repeat;
+}
+#product-advice {
+  font-size: 12px;
+  color: var(--sub);
+  line-height: 1.4;
+}
+@media (max-width: 440px) {
+  #print-limits .control-row {
+    font-size: 12px;
+  }
+  #match-note {
+    font-size: 10.5px;
+  }
+  #color-targets button {
+    font-size: clamp(10px, 3vw, 12px);
+  }
+  #color-targets span {
+    font-size: 10px;
+  }
+}
+@media (max-width: 720px) and (max-height: 765px), (max-height: 500px) and (pointer: coarse) {
+  #palette-dialog .dialog-head {
+    padding: 1px 14px;
+  }
+  #palette-dialog .palette-preview {
+    padding: 5px 14px;
+    gap: 4px;
+  }
+  #palette-dialog .dialog-body {
+    padding: 6px 14px 16px;
+  }
+  #palette-dialog .palette-preview .swatches {
+    height: 19px;
+  }
+  #palette-dialog .control-row #match-note {
+    font-size: 10px;
+  }
+  #palette-dialog .curve-panel .plot-wrap {
+    width: min(100%, 230px);
+  }
+  #print-limits .control-row {
+    margin-bottom: 4px;
+  }
+  #color-targets button {
+    padding: 3px 1px;
+  }
+}
+@media (max-height: 680px) and (max-width: 720px) and (orientation: portrait) {
+  body.colors-open {
+    --sheet-height: min(56dvh, calc(100dvh - 252px));
+  }
+}
+@media (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
+  body.colors-open {
+    --sheet-height: calc(100dvh - var(--toolbar-height));
+  }
+  body.colors-open #palette-dialog[open] {
+    width: 48%;
+    left: auto;
+    right: 0;
+  }
+  body.colors-open .artboard {
+    width: 50%;
+  }
+  body.colors-open .stage {
+    height: calc(100dvh - 105px - var(--toolbar-height));
+  }
+}
+@media (max-height: 610px) and (pointer: coarse) {
+  #palette-dialog .curve-panel .plot-wrap {
+    width: min(100%, 202px);
+  }
+  #print-limits .control-row > span:first-child {
+    display: none;
+  }
+}
