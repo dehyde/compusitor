@@ -49,7 +49,7 @@ export function printSVG(design) {
   const { colors, base } = outputPalette(design);
   return renderFlat({ ...design, ...base }, colors);
 }
-export async function downloadProduct(designs, progress, prepared) {
+export async function downloadProduct(designs, progress) {
   const { item } = details(designs[0].product);
   const files = [],
     failed = [];
@@ -61,8 +61,7 @@ export async function downloadProduct(designs, progress, prepared) {
       '.png';
     progress('Preparing ' + label + ' · ' + width + ' × ' + height + ' px');
     try {
-      const existing = prepared?.get(design.product.area);
-      files.push({ name, blob: existing ?? (await artworkPNG(design)) });
+      files.push({ name, blob: await artworkPNG(design) });
     } catch {
       failed.push(label);
     }

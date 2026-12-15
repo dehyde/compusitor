@@ -472,7 +472,12 @@
       <div id="fw-session" hidden>
         <span id="fw-store"></span><button id="fw-disconnect">Disconnect</button>
       </div>
-      <p id="send-note"></p>
+      <div id="fw-placement">
+        <strong id="fw-mode"></strong>
+        <p id="send-note"></p>
+        <button id="fw-alternatives" hidden>Browse products with automatic placement</button>
+        <button id="fw-restore" hidden>Restore template bleed for automatic placement</button>
+      </div>
       <details id="fw-connect" hidden>
         <summary>Connect Fourthwall</summary>
         <form id="fw-login" method="post" autocomplete="off">
@@ -509,19 +514,25 @@
         <legend id="fw-legend">Include in this design</legend>
         <div id="fw-choices"></div>
       </fieldset>
-      <button class="primary" id="fw-upload" hidden>
-        Upload &amp; open designer<i data-icon="arrow"></i>
+      <button class="primary" id="fw-local" hidden>
+        <i data-icon="download"></i><span>Download PNG</span>
       </button>
-      <button class="plain-btn" id="fw-designer" hidden>Open designer without uploading</button>
-      <button class="plain-btn" id="fw-preview" hidden>Preview on Fourthwall</button>
-      <button id="send-draft" class="primary" hidden>
-        Create &amp; open designer<i data-icon="arrow"></i>
+      <button class="primary" id="fw-upload" hidden>Save to Fourthwall library</button>
+      <button class="plain-btn" id="fw-designer" hidden>
+        Open blank designer<i data-icon="arrow"></i>
+      </button>
+      <button class="primary" id="fw-place" hidden>
+        Open with artwork<i data-icon="arrow"></i>
       </button>
       <p id="transfer-status" role="status"></p>
       <a class="primary" id="fw-editor" target="_blank" rel="noopener noreferrer" hidden
-        >Open in designer<i data-icon="arrow"></i
+        ><span>Open with artwork</span><i data-icon="arrow"></i
       ></a>
+      <button class="plain-btn" id="fw-preview" hidden>Preview on Fourthwall</button>
       <button class="plain-btn" id="fw-view" hidden>View mockups</button>
+      <button id="send-draft" class="plain-btn" hidden>
+        Create &amp; open designer<i data-icon="arrow"></i>
+      </button>
       <a
         id="fw-products"
         href="https://admin.fourthwall.com/?redirectPath=/products/all/"
@@ -536,6 +547,7 @@
         <p id="fw-art-note" hidden></p>
         <button id="fw-edit-size" hidden>Set exact size &amp; bleed</button>
         <div class="transfer-buttons">
+          <button class="plain-btn" id="fw-library" hidden>Save to Fourthwall library</button>
           <button class="plain-btn" id="download-product">
             <i data-icon="download"></i><span id="download-title">Download PNG</span>
           </button>

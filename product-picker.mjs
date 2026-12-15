@@ -187,10 +187,10 @@ export function createProductPicker({
     $('product-filters').hidden = index !== 2;
     menus.position();
   }
-  function navigate(to) {
+  function navigate(to, automaticOnly = false) {
     depth = to;
     search.value = '';
-    $('automatic-only').checked = false;
+    $('automatic-only').checked = automaticOnly;
     $('catalog-back').hidden = !depth;
     const labels = [depth ? 'All' : 'All products', department, familyName(family)];
     crumbs.forEach((button, i) => {
@@ -291,7 +291,7 @@ export function createProductPicker({
   $('more-products').onclick = appendPage;
   search.oninput = method.onchange = $('automatic-only').onchange = filter;
 
-  function open(level, fromSend = false) {
+  function open(level, fromSend = false, automaticOnly = false) {
     const anchor = fromSend ? $('send') : triggers[level];
     if (anchor.getAttribute('aria-expanded') === 'true') {
       menus.close(true);
@@ -302,7 +302,7 @@ export function createProductPicker({
     family = selectedFamily;
     department = family.split('/')[0];
     sendAfterSelection = fromSend;
-    navigate(level);
+    navigate(level, automaticOnly);
     menus.show(panel, anchor);
     revealChoice();
     (mobileLayout.matches ? panel : search).focus({ preventScroll: true });
@@ -365,5 +365,9 @@ export function createProductPicker({
     if (sendAfterSelection) send();
     else triggers[2].focus({ preventScroll: true });
   };
-  return { render, openForSend: () => open(0, true) };
+  return {
+    render,
+    openForSend: () => open(0, true),
+    openAlternatives: () => open(2, true, true),
+  };
 }

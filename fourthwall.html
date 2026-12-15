@@ -37,13 +37,21 @@
         height: 7px;
         width: min(100%, 245px);
       }
+      #blank,
+      #blank:target + p {
+        display: none;
+      }
+      #blank:target {
+        display: block;
+      }
     </style>
   </head>
   <body>
     <main>
       <img src="./memphis.svg" alt="Compusitor" width="52" height="52" />
       <h1>Opening Fourthwall Designer…</h1>
-      <p>Keep Compusitor open while Fourthwall prepares the design.</p>
+      <p id="blank">This designer opens blank. Add your artwork in Fourthwall.</p>
+      <p>Keep Compusitor open while Fourthwall applies your artwork.</p>
       <progress aria-label="Opening the designer"></progress>
     </main>
   </body>

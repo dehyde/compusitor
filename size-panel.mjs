@@ -139,7 +139,7 @@ export function createSizePanel({ getState, change, mobileLayout, closeEditors }
     if (mm) bleedUnit.value = mm === 3.175 ? 'in' : 'mm';
     apply({ bleedMm: mm });
   };
-  $('restore-bleed').onclick = () => {
+  $('fw-restore').onclick = $('restore-bleed').onclick = () => {
     const template = details(getState().product)?.dimensions;
     if (template) apply({ bleedMm: template.bleedMm });
   };

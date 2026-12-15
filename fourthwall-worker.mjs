@@ -225,27 +225,23 @@ export async function fourthwallRequest(request, env, send = fetch) {
       if (!mediaOnly) regions.push({ region, imageId: image.id, placementStrategy: 'FULL_REGION' });
     }
     const store = dashboardSlug(session.store, env.FOURTHWALL_DASHBOARD_SLUGS);
-    if (mediaOnly) {
-      // The embedded designer handles placement itself. Request a blank sketch
-      // without regions, never a rendered offer. A rejected sketch must not
-      // trigger a second media upload or report the first one as failed.
+    // Saving a file to the library doesn't place it. Never create a second,
+    // empty customization as a side effect of a successful upload.
+    if (action === 'media') return json({ uploaded }, 201);
+    if (action === 'designer') {
       let editor;
       if (store && item.desktopDesigner) {
-        try {
-          const draft = await post('customizations', {
-            productTemplateId: item.id,
-            colors: [selection.color],
-            sizes: [selection.size],
-          });
-          if (validId(draft.customizationId)) {
-            editor = designerLink(
-              store,
-              'embedded/designer/' + draft.customizationId + '/design',
-              selection.color,
-            );
-          }
-        } catch {
-          // Some templates only allow starting a design on the catalog page.
+        const draft = await post('customizations', {
+          productTemplateId: item.id,
+          colors: [selection.color],
+          sizes: [selection.size],
+        });
+        if (validId(draft.customizationId)) {
+          editor = designerLink(
+            store,
+            'embedded/designer/' + draft.customizationId + '/design',
+            selection.color,
+          );
         }
       } else if (store) {
         // V3 can open a template for manual editing even when the API
@@ -256,15 +252,8 @@ export async function fourthwallRequest(request, env, send = fetch) {
           selection.color,
         );
       }
-      if (!editor && !uploaded)
-        return json(
-          {
-            error:
-              'Fourthwall could not start the designer. Open the product and choose Design now.',
-          },
-          502,
-        );
-      return json({ uploaded, editor }, 201);
+      if (!editor) throw Error();
+      return json({ editor }, 201);
     }
     const design = {
       productTemplateId: item.id,
@@ -282,12 +271,16 @@ export async function fourthwallRequest(request, env, send = fetch) {
         })
       : await post('customizations', design);
     if (creating ? !validId(result.productId) : !validId(result.customizationId)) throw Error();
+    // A customization ID alone can refer to an empty sketch. A preview
+    // returns a pipeline ID, while the product endpoint returns mockups.
+    const rendered = images(result);
+    const placed = rendered.length > 0 || validId(result.pipelineId);
     const editor =
-      store && validId(result.customizationId)
+      placed && store && validId(result.customizationId)
         ? designerLink(store, 'v3/designer/' + result.customizationId, selection.color)
         : undefined;
     return json(
-      { id: creating ? result.productId : undefined, editor, images: images(result) },
+      { id: creating ? result.productId : undefined, editor, images: rendered, placed },
       201,
     );
   } catch (error) {
@@ -307,6 +300,14 @@ export async function fourthwallRequest(request, env, send = fetch) {
       );
     if (error.status === 401 || error.status === 403)
       return json({ error: 'Fourthwall denied access. Check the connected shop.' }, 403);
+    if (action === 'designer')
+      return json(
+        {
+          error:
+            'Fourthwall could not start the blank designer. Open the product and choose Design now.',
+        },
+        502,
+      );
     if (mediaOnly)
       return json(
         {

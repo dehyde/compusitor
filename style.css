@@ -2933,6 +2933,25 @@ input[type='color']::-webkit-color-swatch {
 #fw-session {
   font-weight: 700;
 }
+#fw-placement {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #f3f5ed;
+}
+#fw-mode {
+  display: block;
+  margin-bottom: 3px;
+}
+#fw-placement button {
+  color: #455735;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 700;
+  margin-top: 4px;
+  padding: 4px 0;
+}
 #fw-store::before {
   content: '';
   background: #627b39;

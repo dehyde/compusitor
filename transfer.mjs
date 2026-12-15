@@ -1,5 +1,6 @@
 import { createProductPreview } from './product-preview.mjs';
-import { details, productArtwork, templateURL } from './products.mjs';
+import { catalogOptions } from './product-picker.mjs';
+import { details, hasAutomaticPlacement, productArtwork, templateURL } from './products.mjs';
 import { snapshot } from './compositions.mjs';
 import { downloadProduct, artworkPNG } from './save-panel.mjs';
 
@@ -12,7 +13,10 @@ export function createTransfer(getState, menus) {
     form = $('fw-login'),
     message = $('transfer-status'),
     download = $('download-product'),
+    local = $('fw-local'),
     upload = $('fw-upload'),
+    library = $('fw-library'),
+    place = $('fw-place'),
     designer = $('fw-designer'),
     create = $('send-draft'),
     renderButton = $('fw-preview');
@@ -55,34 +59,41 @@ export function createTransfer(getState, menus) {
     $('fw-areas').disabled = busy;
     $('fw-disconnect').disabled = busy;
     $('fw-connect-submit').disabled = busy;
+    const desktop = manual && d.item.desktopDesigner;
+    const restore = choices[0].reason === 'Restore template bleed';
+    const alternatives = $('fw-alternatives');
+    alternatives.hidden =
+      !manual ||
+      restore ||
+      !catalogOptions('', d.item.category).some(
+        (item) => item.id !== d.item.id && hasAutomaticPlacement(item),
+      );
+    alternatives.disabled = $('fw-restore').disabled = busy;
+    $('fw-restore').hidden = !restore;
+    $('fw-mode').textContent = !allowed
+      ? 'Unavailable'
+      : manual
+        ? desktop
+          ? 'Manual placement on desktop'
+          : 'Manual placement'
+        : 'Automatic placement';
     let note;
-    if (!allowed)
+    if (!allowed) note = 'Fourthwall has no available print area or variant for this product.';
+    else if (desktop)
       note =
-        'Fourthwall has no available print area or variant for this template. You can still download the artwork.';
+        'Download the artwork, then choose Add image in the blank designer. Fourthwall can’t place files from your library on this template.';
     else if (manual) {
-      const where = d.item.desktopDesigner ? 'desktop designer' : 'designer';
-      const why =
-        choices[0].reason === 'Restore template bleed'
-          ? 'Custom bleed prevents automatic placement.'
-          : 'Place the artwork manually in Fourthwall’s ' + where + '.';
-      const next = connected
-        ? d.item.desktopDesigner
-          ? 'Upload saves a library copy and downloads your artwork. Use Add image in the desktop designer.'
-          : 'Upload saves your files to the shop library for placement in the designer.'
-        : session.canConnect
-          ? 'Connect to upload artwork to your media library, or download it below.'
-          : 'Download the artwork and fit it to the template.';
+      const why = restore ? 'Custom bleed prevents automatic placement. ' : '';
       note =
-        result?.uploaded || result?.editor
-          ? d.item.desktopDesigner
-            ? 'Use Add image in the desktop designer to place the PNG. Unzip multi-area downloads first.'
-            : 'Choose the artwork from your shop library or import the PNG.'
-          : why + ' ' + next;
+        why +
+        (connected
+          ? 'Save the artwork to your library, then add it to the blank designer yourself.'
+          : 'Download the artwork and add it in the Fourthwall designer.');
     } else
       note = direct
-        ? 'Preview uploads artwork to a Fourthwall design. Create saves a hidden product. Nothing is published.'
+        ? 'Open with artwork starts an editable design. Create also saves a hidden product. Nothing is published.'
         : session.canConnect
-          ? 'Connect your shop to preview the selected print areas or create a hidden product with the artwork applied.'
+          ? 'Connect your shop to open a design with the artwork applied.'
           : 'Open this template and upload the downloaded artwork in Fourthwall.';
     $('send-note').textContent = session.unavailable
       ? 'Shop connection unavailable. You can still download the artwork.'
@@ -90,11 +101,14 @@ export function createTransfer(getState, menus) {
     const count = downloadAreas().length;
     const link = $('product-link');
     link.href = templateURL(d.item);
-    link.textContent = count ? 'Open product & download' : 'Open product';
+    link.textContent = count && (!desktop || !hosted) ? 'Open product & download' : 'Open product';
     link.style.pointerEvents = downloading ? 'none' : '';
-    download.disabled = !count || downloading;
-    $('download-title').textContent = count > 1 ? 'Download ZIP' : 'Download PNG';
-    $('manual-heading').textContent = manual ? 'Download artwork' : 'Manual upload';
+    local.hidden = !desktop;
+    download.hidden = !!desktop;
+    download.disabled = local.disabled = !count || downloading || busy;
+    $('download-title').textContent = local.querySelector('span').textContent =
+      count > 1 ? 'Download ZIP' : 'Download PNG';
+    $('manual-heading').textContent = desktop ? 'More options' : 'Download artwork';
     $('fw-edit-size').hidden = !manual || !!d.dimensions;
     $('fw-edit-size').textContent = 'Set size & bleed for ' + choices[0].label;
     $('product-note').hidden = manual;
@@ -102,19 +116,20 @@ export function createTransfer(getState, menus) {
     $('fw-art-note').textContent = choices[0].provisional
       ? 'Fourthwall doesn’t list this panel’s print size. Fit the artwork to its guides.'
       : 'Check size and bleed against the guides in Designer.';
-    upload.hidden = !connected || !manual || !!result?.uploaded;
-    upload.disabled = busy || !selected.size;
+    const canUpload = connected && manual && !result?.uploaded;
+    upload.hidden = !canUpload || desktop;
+    library.hidden = !canUpload || !desktop;
+    upload.disabled = library.disabled = busy || !selected.size;
     designer.hidden = !connected || !manual || !!result?.editor;
     designer.disabled = busy;
-    designer.textContent = result?.uploaded
-      ? 'Retry designer without uploading'
-      : 'Open designer without uploading';
-    renderButton.hidden = !direct || !!result;
+    place.hidden = renderButton.hidden = !direct || !!result;
     create.hidden = !direct || !!result?.id || !!result?.uncertain;
-    create.disabled = renderButton.disabled = busy || !selected.size;
-    $('fw-editor').hidden = !result?.editor;
-    if (result?.editor) $('fw-editor').href = result.editor;
-    else $('fw-editor').removeAttribute('href');
+    place.disabled = create.disabled = renderButton.disabled = busy || !selected.size;
+    const editor = $('fw-editor');
+    editor.hidden = !result?.editor;
+    editor.querySelector('span').textContent = manual ? 'Reopen designer' : 'Open with artwork';
+    if (result?.editor) editor.href = result.editor;
+    else editor.removeAttribute('href');
     $('fw-view').hidden = !result?.images?.length;
     $('fw-products').hidden = !result?.id && !result?.uncertain;
     menus.position();
@@ -181,10 +196,10 @@ export function createTransfer(getState, menus) {
   function open() {
     clearForm();
     if (session.unavailable) checkConnection();
+    const d = details(getState().product);
     $('manual-transfer').open =
-      (!session.enabled && !session.canConnect) ||
-      (manual && !session.enabled) ||
-      !details(getState().product)?.area;
+      !d?.area ||
+      (!session.enabled && (!session.canConnect || (manual && !d.item.desktopDesigner)));
     updatePanel();
     if (!hosted) $('product-link').click();
   }
@@ -261,10 +276,10 @@ export function createTransfer(getState, menus) {
       updatePanel();
     }
   }
-  download.onclick = prepareFiles;
+  local.onclick = download.onclick = prepareFiles;
   $('product-link').onclick = (e) => {
     if (downloading) return e.preventDefault();
-    if (downloadAreas().length) prepareFiles();
+    if ((!download.hidden || !hosted) && downloadAreas().length) prepareFiles();
   };
   function showImages() {
     if (!result?.images?.length) return;
@@ -275,7 +290,8 @@ export function createTransfer(getState, menus) {
   async function submit(action) {
     const creating = action === 'create',
       media = action === 'media',
-      openOnly = action === 'designer';
+      openOnly = action === 'designer',
+      withArtwork = action === 'place';
     if ((media || openOnly) !== manual || (result?.uploaded && !openOnly)) return;
     if (
       busy ||
@@ -286,7 +302,6 @@ export function createTransfer(getState, menus) {
     )
       return;
     const state = getState();
-    const embedded = details(state.product).item.desktopDesigner;
     const key = version;
     const areas = openOnly
       ? []
@@ -295,7 +310,10 @@ export function createTransfer(getState, menus) {
     updatePanel();
     // Reserve a tab inside the click event. The editor URL only exists after
     // the upload. Keep a normal link in the app if the browser blocks it.
-    const tab = creating || media || openOnly ? window.open('./fourthwall.html', '_blank') : null;
+    const tab =
+      creating || withArtwork || openOnly
+        ? window.open('./fourthwall.html' + (openOnly ? '#blank' : ''), '_blank')
+        : null;
     if (tab) tab.opener = null;
     let sent = false;
     const report = (text) => {
@@ -318,12 +336,9 @@ export function createTransfer(getState, menus) {
         tab?.close();
         return;
       }
-      // The embedded Printful editor uses a local file picker. Give it the
-      // exact same PNGs sent to the library, without re-rendering them.
-      if (media && embedded) await downloadProduct(areas, report, body);
       report(
         openOnly
-          ? 'Opening the designer…'
+          ? 'Opening the blank designer…'
           : media
             ? 'Uploading artwork to your Fourthwall library…'
             : creating
@@ -331,7 +346,9 @@ export function createTransfer(getState, menus) {
               : 'Rendering in Fourthwall…',
       );
       sent = true;
-      const response = await fetch(api + '?action=' + action, {
+      // Both preview and Open with artwork create a region-backed design.
+      // Only the explicit Create action is allowed to make a shop product.
+      const response = await fetch(api + '?action=' + (withArtwork ? 'preview' : action), {
         method: 'POST',
         body,
       });
@@ -347,34 +364,47 @@ export function createTransfer(getState, menus) {
         (openOnly && !data.editor)
       )
         throw Error('Fourthwall did not confirm the transfer.');
+      const editor = openOnly || (!media && data.placed) ? data.editor : undefined;
       if (tab && !tab.closed) {
-        if (data.editor) tab.location.replace(data.editor);
+        if (editor && version === key) tab.location.replace(editor);
         else tab.close();
       }
       if (version !== key) return;
       if (openOnly) {
-        result = { ...result, editor: data.editor };
-        message.textContent = 'Designer ready. No files uploaded.';
+        result = { ...result, editor };
+        message.textContent = 'Blank designer ready. Add the artwork there.';
         return;
       }
-      result = data;
       if (media) {
+        result = { ...result, uploaded: data.uploaded };
         message.textContent =
           data.uploaded +
-          (data.uploaded === 1 ? ' file' : ' files') +
-          ' uploaded. ' +
-          (data.editor
-            ? 'Designer ready.'
-            : 'Fourthwall could not start the designer. Your files are saved.');
-        if (!data.editor) $('manual-transfer').open = true;
+          (data.uploaded === 1 ? ' file saved' : ' files saved') +
+          ' to your library. Placement is still manual.';
         return;
       }
-      message.textContent = creating
-        ? 'Hidden product created. Review the design before publishing.'
-        : data.images.length
-          ? 'Mockups ready.'
-          : 'Design saved. Fourthwall returned no preview images.';
-      if (!creating && menus.is(panel)) showImages();
+      result = { ...data, editor };
+      if (!data.placed) {
+        // Retain a confirmed product ID to prevent duplicate listings, but
+        // leave the preview controls available after an empty sketch.
+        if (!creating) result = null;
+        message.textContent = creating
+          ? 'Hidden product created. Fourthwall did not confirm artwork placement. Check your products.'
+          : 'Fourthwall did not confirm artwork placement. No designer opened. Check your library or download the artwork.';
+        $('manual-transfer').open = true;
+        return;
+      }
+      if (creating)
+        message.textContent = editor
+          ? 'Hidden product created. Review the design before publishing.'
+          : 'Hidden product created. Open it from your products to review the design.';
+      else
+        message.textContent = !editor
+          ? 'Artwork applied. Fourthwall did not provide a designer link.'
+          : data.images.length
+            ? 'Mockups ready.'
+            : 'Design ready.';
+      if (!creating && !withArtwork && menus.is(panel)) showImages();
     } catch (error) {
       tab?.close();
       if (version !== key) return;
@@ -389,7 +419,8 @@ export function createTransfer(getState, menus) {
       updatePanel();
     }
   }
-  upload.onclick = () => submit('media');
+  place.onclick = () => submit('place');
+  library.onclick = upload.onclick = () => submit('media');
   designer.onclick = () => submit('designer');
   create.onclick = () => submit('create');
   renderButton.onclick = () => submit('preview');

@@ -163,6 +163,10 @@ export function createProductPanel({
     delivery.open();
   }
   $('send').onclick = send;
+  $('fw-alternatives').onclick = () => {
+    close();
+    picker.openAlternatives();
+  };
   $('fw-edit-size').onclick = () => {
     close();
     openSize();

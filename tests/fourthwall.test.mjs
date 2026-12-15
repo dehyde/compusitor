@@ -172,6 +172,8 @@ test('only a valid set of distinct print areas can upload, preview renders the w
     ['front', 'back'],
   );
   assert.equal(data.id, undefined);
+  assert.equal(data.placed, true);
+  assert.match(data.editor, /v3\/designer\/cud_example\?/);
   assert.deepEqual(calls.slice(0, -1), [
     'upload-url',
     'upload',
@@ -267,26 +269,47 @@ test('other stores keep their exact domain even when it ends in -shop, and bad a
   }
 });
 
-test('Travel Mug opens the embedded designer for its size and color, with or without an upload', async () => {
+test('only an explicit blank designer request starts the embedded editor for the chosen variant', async () => {
   const mug = selectionFor(products.get('pro_6VB0qAOWR42Kwu5TnYEZuw'), { size: '40 oz' });
+  const calls = [];
+  const res = await fourthwallRequest(
+    request('designer', files(mug, []), await login()),
+    env,
+    api(calls),
+  );
+  assert.equal(res.status, 201);
+  assert.deepEqual(await res.json(), {
+    editor:
+      'https://admin.fourthwall.com/store/example/admin/embedded/designer/cud_example/design?recommendProductionMethod=false&selectedColors=White',
+  });
+  assert.deepEqual(calls, [
+    'customizations',
+    { productTemplateId: mug.id, colors: ['White'], sizes: ['40 oz'] },
+  ]);
+});
+
+test('an empty sketch is never an automatic designer link even when creation returns a product ID', async () => {
   const cookie = await login();
-  const editor =
-    'https://admin.fourthwall.com/store/example/admin/embedded/designer/cud_example/design?recommendProductionMethod=false&selectedColors=White';
-  for (const action of ['media', 'designer']) {
-    const calls = [];
-    const entries = action === 'media' ? [[mug.area, png(2700, 1137)]] : [];
-    const res = await fourthwallRequest(
-      request(action, files(mug, entries), cookie),
+  const cap = selectionFor(products.get('pro_BZLENXcESwOWtlGucjyjqg'));
+  for (const action of ['preview', 'create']) {
+    const send = api([]);
+    const response = await fourthwallRequest(
+      request(action, files(cap, [[cap.area, png(1650, 750)]]), cookie),
       env,
-      api(calls),
+      (url, options) =>
+        /\/(customizations|products)$/.test(url)
+          ? Response.json({
+              productId: 'off_created',
+              customizationId: 'cud_blank',
+              pipelineId: null,
+              images: [],
+            })
+          : send(url, options),
     );
-    assert.equal(res.status, 201);
-    assert.deepEqual(await res.json(), { uploaded: entries.length, editor });
-    assert.deepEqual(calls, [
-      ...(entries.length ? ['upload-url', 'upload', 'images'] : []),
-      'customizations',
-      { productTemplateId: mug.id, colors: ['White'], sizes: ['40 oz'] },
-    ]);
+    const data = await response.json();
+    assert.equal(data.id, action === 'create' ? 'off_created' : undefined);
+    assert.equal(data.placed, false);
+    assert.equal(data.editor, undefined);
   }
 });
 
@@ -305,7 +328,7 @@ test('a manual V3 template still opens the specific template in the connected sh
   assert.deepEqual(calls, []);
 });
 
-test('the duffle bag sends artwork to the library and starts a blank embedded sketch only', async () => {
+test('manual multi-area uploads save the files without creating a blank designer', async () => {
   const cookie = await login();
   const calls = [],
     dimensions = [],
@@ -337,43 +360,32 @@ test('the duffle bag sends artwork to the library and starts a blank embedded sk
     transport,
   );
   assert.equal(res.status, 201);
-  assert.deepEqual(await res.json(), {
-    uploaded: 2,
-    editor:
-      'https://admin.fourthwall.com/store/example/admin/embedded/designer/cud_example/design?recommendProductionMethod=false&selectedColors=All-Over+Print',
-  });
+  assert.deepEqual(await res.json(), { uploaded: 2 });
   assert.deepEqual(names, ['compusitor-label_inside.png', 'compusitor-front.png']);
   assert.deepEqual(dimensions, [
     [4000, 4000],
     [2250, 1200],
   ]);
-  assert.deepEqual(calls.slice(0, -1), [
-    'upload-url',
-    'upload',
-    'images',
-    'upload-url',
-    'upload',
-    'images',
-    'customizations',
-  ]);
-  assert.deepEqual(calls.at(-1), {
-    productTemplateId: duffle.id,
-    colors: ['All-Over Print'],
-    sizes: ['One size'],
-  });
+  assert.deepEqual(calls, ['upload-url', 'upload', 'images', 'upload-url', 'upload', 'images']);
 });
 
-test('a designer that declines blank sketches preserves the completed media upload', async () => {
+test('Throw Blanket library uploads never open a design, even when a later blank sketch fails', async () => {
   const cookie = await login();
+  const blanket = selectionFor(products.get('pro_f4d2c03a52ef440e95'));
   const calls = [],
     mock = api(calls);
-  const response = await fourthwallRequest(
-    request('media', files(duffle, [['back', png(4000, 4000)]]), cookie),
-    env,
-    (url, opts) =>
+  const send = (action, entries) =>
+    fourthwallRequest(request(action, files(blanket, entries), cookie), env, (url, opts) =>
       url.endsWith('customizations') ? new Response(null, { status: 400 }) : mock(url, opts),
-  );
-  assert.deepEqual(await response.json(), { uploaded: 1 });
+    );
+  const entries = [[blanket.area, png(4500, 6000)]];
+  for (const action of ['preview', 'create'])
+    assert.equal((await send(action, entries)).status, 400);
+  assert.deepEqual(calls, []);
+  assert.deepEqual(await (await send('media', entries)).json(), { uploaded: 1 });
+  const failure = await send('designer', []);
+  assert.equal(failure.status, 502);
+  assert.match((await failure.json()).error, /blank designer/);
   assert.deepEqual(calls, ['upload-url', 'upload', 'images']);
 });
 
