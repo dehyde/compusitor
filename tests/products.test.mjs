@@ -274,6 +274,47 @@ test('server transfer requires the connected owner and uses one hidden product, 
   assert.equal(calls.length, 4);
 });
 
+test('black and white products leave the last curve point editable without changing fabric or print limits', () => {
+  for (const [id, color, target] of [
+    ['pro_LVWLC7h_Qey5goIzGprfug', 'Black', 'print'],
+    ['pro_k66ZW4fsRm6c2def3itltA', 'White', 'print'],
+    ['pro_9qrmiEUEQ9-fq-zYZOr4ww', 'White', 'thread'],
+    ['pro_9qrmiEUEQ9-fq-zYZOr4ww', 'Black', 'thread'],
+  ]) {
+    const product = selectionFor(products.get(id), { color });
+    assert.equal(product.color, color);
+    const s = readSnapshot({ ...example(), ...productPatch(product), pins: [], count: 2 });
+    const surface = details(product).background.toUpperCase();
+    const out = outputPalette(s);
+    assert.equal(out.anchor, null);
+    assert.equal(out.target, target);
+    assert.equal(out.base.paper, surface);
+    assert.ok(!out.matches.wanted.includes(surface));
+    assert.match(renderFlat({ ...s, ...out.base }, out.colors), /mask="url\(#substrate\)"/);
+    for (const space of ['rgb', 'lab', 'hsl']) {
+      const design = { ...s, space };
+      assert.deepEqual(curveStops(design), s.stops);
+      assert.deepEqual(sampleColors(design), sampleColors({ ...design, product: null }));
+      const edited = { ...design, stops: [...s.stops.slice(0, 3), '#F02C31'] };
+      assert.notDeepEqual(outputPalette(edited).colors, out.colors);
+      assert.equal(outputPalette(edited).base.paper, surface);
+    }
+    const next = variation(s, 91);
+    assert.equal(next.product.color, color);
+    assert.notEqual(next.stops[3], s.stops[3]);
+    assert.equal(variation({ ...s, pins: ['stop:3'] }, 91).stops[3], s.stops[3]);
+  }
+});
+
+test('switching from a black cap to Walnut and back preserves edits to the free endpoint', () => {
+  const cap = settings('AS Colour Frame Cap', { color: 'Black' });
+  cap.stops[3] = '#C04EC0';
+  const walnut = selectProduct(cap, { ...cap.product, color: 'Walnut' });
+  assert.equal(curveStops(walnut)[3], '#533E32');
+  const black = readSnapshot(selectProduct(walnut, cap.product));
+  assert.equal(curveStops(black)[3], '#C04EC0');
+});
+
 test('the product surface fixes the curve end, including when output and palette are unpinned', () => {
   const initial = settings('Econscious Organic Cotton Tote', { color: 'Oyster', area: 'front' });
   let state = { ...initial, pins: [], bleedMm: 1 };

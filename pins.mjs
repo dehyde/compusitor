@@ -1,5 +1,5 @@
 import { motifs, weightLevels } from './flat.mjs';
-import { curveStops, productAnchor, productLocks } from './palette.mjs';
+import { curveStops, productLocks } from './palette.mjs';
 
 export function setupPins({ getState, change, icon }) {
   const $ = (id) => document.getElementById(id);
@@ -86,12 +86,11 @@ export function setupPins({ getState, change, icon }) {
   }
   return function render() {
     const state = getState();
-    const anchor = productAnchor(state);
     const stops = curveStops(state);
     for (const b of buttons) {
       const { pin: key, label } = b.dataset;
       b.hidden = state.mode !== 'flat' || (key === 'frameIndex' && !state.solidFrame);
-      const locked = productLocks(anchor, key);
+      const locked = productLocks(state, key);
       if (!b.firstChild || locked !== b.disabled) {
         b.disabled = locked;
         b.innerHTML = icon(locked ? 'lock' : 'pin');

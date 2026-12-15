@@ -13,6 +13,7 @@ const types = {
 const assets = {};
 for (const name of [
   'index.html',
+  'fourthwall.html',
   'style.css',
   'memphis.svg',
   'favicon.svg',

@@ -12,12 +12,18 @@ const json = (body, status = 200, headers = {}) =>
   Response.json(body, { status, headers: { 'Cache-Control': 'private, no-store', ...headers } });
 
 const validId = (s) => typeof s === 'string' && /^[a-zA-Z0-9_-]{1,150}$/.test(s);
-function checkedFiles(selection, entries, mediaOnly) {
+function checkedFiles(selection, entries, action) {
   const selected = details(selection);
-  if (!selected?.color || !entries.length || entries.length > selected.item.areas.length)
+  if (!selected?.color || !selected.area || entries.length > selected.item.areas.length)
     throw Error();
   if (Object.entries(selectionFor(selected.item, selection)).some(([k, v]) => selection[k] !== v))
     throw Error();
+  if (action === 'designer') {
+    if (entries.length) throw Error();
+    return [];
+  }
+  if (!entries.length) throw Error();
+  const mediaOnly = action === 'media';
   const seen = new Set();
   let total = 0;
   return entries.map(([area, file]) => {
@@ -47,7 +53,7 @@ function checkedFiles(selection, entries, mediaOnly) {
   });
 }
 
-async function readFiles(request, mediaOnly) {
+async function readFiles(request, action) {
   const type = request.headers.get('content-type')?.split(';')[0];
   let selection, entries;
   if (type === 'image/png') {
@@ -59,7 +65,7 @@ async function readFiles(request, mediaOnly) {
     form.delete('selection');
     entries = [...form.entries()];
   }
-  const files = checkedFiles(selection, entries, mediaOnly);
+  const files = checkedFiles(selection, entries, action);
   // Validate every area before spending even one media upload.
   for (const image of files) {
     const { file } = image;
@@ -73,7 +79,7 @@ async function readFiles(request, mediaOnly) {
       !width ||
       !height ||
       Math.max(width, height) > 16384 ||
-      (!mediaOnly && (width !== image.width || height !== image.height))
+      (action !== 'media' && (width !== image.width || height !== image.height))
     )
       throw Error();
     image.width = width;
@@ -148,7 +154,7 @@ export async function fourthwallRequest(request, env, send = fetch) {
       return json({ error: 'Compusitor could not start a secure session. Try again later.' }, 503);
     }
   }
-  if (!session || !['preview', 'create', 'media'].includes(action))
+  if (!session || !['preview', 'create', 'media', 'designer'].includes(action))
     return json({ error: 'Connect your Fourthwall shop first.' }, 403);
   if (
     !['image/png', 'multipart/form-data'].includes(
@@ -158,10 +164,10 @@ export async function fourthwallRequest(request, env, send = fetch) {
     return json({ error: 'Expected print PNGs.' }, 415);
   if (length > maxBytes + 16384)
     return json({ error: 'Choose fewer print areas. The upload limit is 25 MB.' }, 413);
-  const mediaOnly = action === 'media';
+  const mediaOnly = action === 'media' || action === 'designer';
   let inputs;
   try {
-    inputs = await readFiles(request, mediaOnly);
+    inputs = await readFiles(request, action);
   } catch {
     return json({ error: 'Check the print areas, size and template bleed.' }, 400);
   }
@@ -226,13 +232,23 @@ export async function fourthwallRequest(request, env, send = fetch) {
         } catch {
           // Some templates only allow starting a design on the catalog page.
         }
-      } else if (store && item.areas.some((a) => a.region)) {
+      } else if (store) {
+        // V3 can open a template for manual editing even when the API
+        // cannot render any of its regions.
         editor = designerLink(
           store,
           'v3/designer/create-customization/' + item.id,
           selection.color,
         );
       }
+      if (!editor && !uploaded)
+        return json(
+          {
+            error:
+              'Fourthwall could not start the designer. Open the product and choose Design now.',
+          },
+          502,
+        );
       return json({ uploaded, editor }, 201);
     }
     const design = {

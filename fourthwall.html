@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Opening Fourthwall · Compusitor</title>
+    <link rel="icon" href="./favicon.svg" />
+    <style>
+      @font-face {
+        font-family: Nunito;
+        src: url('./fonts/nunito-sans-latin-variable.woff2');
+      }
+      body {
+        margin: 0;
+        padding: 0 24px;
+        min-height: 100dvh;
+        display: grid;
+        place-items: center;
+        background: #f8f8f4;
+        color: #283025;
+        font:
+          16px/1.5 Nunito,
+          sans-serif;
+        text-align: center;
+      }
+      h1 {
+        font-size: clamp(20px, 5vw, 28px);
+        margin: 14px 0 6px;
+      }
+      p {
+        margin: 0 0 18px;
+        color: #576051;
+      }
+      progress {
+        accent-color: #465536;
+        height: 7px;
+        width: min(100%, 245px);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img src="./memphis.svg" alt="Compusitor" width="52" height="52" />
+      <h1>Opening Fourthwall Designer…</h1>
+      <p>Keep Compusitor open while Fourthwall prepares the design.</p>
+      <progress aria-label="Opening the designer"></progress>
+    </main>
+  </body>
+</html>

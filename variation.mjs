@@ -1,4 +1,4 @@
-import { outputPalette, luminance, productAnchor, productLocks } from './palette.mjs';
+import { outputPalette, luminance, productLocks } from './palette.mjs';
 import { motifs, weightLevels, originalWeights, tileSpanLimit } from './flat.mjs';
 import { artboardSize, presets, trimPatch } from './artboard.mjs';
 import { randomStream } from './geometry.mjs';
@@ -8,8 +8,7 @@ import { shapes, edges, isFloating } from './silhouette.mjs';
 export function variation(state, seed) {
   const random = randomStream(seed),
     pick = (items) => items[Math.floor(random() * items.length)];
-  const anchor = productAnchor(state);
-  const fixed = (key) => state.pins.includes(key) || productLocks(anchor, key);
+  const fixed = (key) => state.pins.includes(key) || productLocks(state, key);
   const patch = {
     paletteSeed:
       fixed('palette') || fixed('colorMode') ? (state.paletteSeed ?? state.flatSeed) : null,

@@ -40,12 +40,14 @@ def mark_designer(record, html):
     html = html.replace(r'\"', '"')
     start = html.find('"data":{"id":"' + record['id'] + '"')
     if start == -1:
-        return
-    page = html[start:]
+        return False
+    page = html[start:].split('"data":{"id":"', 2)[1]
     kind = re.search(r'"customizationType":"([^"]+)"', page)
-    mobile = re.search(r'"supportsMobileDesigner":(true|false)', page)
-    if kind and kind[1] == 'PRINTFUL_DESIGNER_READY' and mobile and mobile[1] == 'false':
+    if not kind or kind[1] not in ('PRINTFUL_DESIGNER_READY', 'DESIGNER_V3_READY'):
+        return False
+    if kind[1] == 'PRINTFUL_DESIGNER_READY':
         record['desktopDesigner'] = True
+    return True
 
 
 def compact(entry, detail):
@@ -70,13 +72,16 @@ def compact(entry, detail):
                 category=detail['category'], slug=detail['slug'], method=detail['productionMethod'],
                 thumbnail=entry['thumbnail'], colors=colors, areas=areas)
     if not any(area[4] for area in areas):
-        with LOCK:
-            time.sleep(.35)
         url = 'https://products.fourthwall.com/' + quote(record['slug'], safe='')
-        page = subprocess.run(['curl', '--max-time', '20', '--compressed', '-fsSL', url],
-                              stdout=subprocess.PIPE, text=True)
-        if page.returncode == 0:
-            mark_designer(record, page.stdout)
+        for suffix in ('?recommendProductionMethod=false', ''):
+            with LOCK:
+                time.sleep(.35)
+            page = subprocess.run(['curl', '--retry', '2', '--max-time', '20', '--compressed',
+                                   '-fsSL', url + suffix], stdout=subprocess.PIPE, text=True)
+            if page.returncode == 0 and mark_designer(record, page.stdout):
+                break
+        else:
+            raise ValueError('Could not identify the designer for ' + record['slug'])
     return record
 
 

@@ -612,11 +612,11 @@ for (const [key, name] of Object.entries(targets)) {
   limits.append(button);
 }
 const modeLabels = Array.from($('color-mode').options, (o) => o.textContent);
-function updateLimits({ matches, target, requested, anchor }, colors) {
+function updateLimits({ matches, target, requested, surface }, colors) {
   $('print-limits').hidden = state.mode !== 'flat';
   $('product-advice').hidden = state.mode !== 'flat';
-  $('mode-label').textContent = anchor ? 'Ink' : 'Light & dark';
-  const labels = anchor
+  $('mode-label').textContent = surface ? 'Ink' : 'Light & dark';
+  const labels = surface
     ? ['Black or white', 'Curve start', 'Random sample', 'Lightest or darkest', 'Saved ink']
     : modeLabels;
   for (const [i, label] of labels.entries()) $('color-mode').options[i].textContent = label;
@@ -624,7 +624,7 @@ function updateLimits({ matches, target, requested, anchor }, colors) {
   if (state.mode !== 'flat') return;
   const product = details(state.product);
   const total = matches.wanted.length;
-  const inks = colors.filter((c) => c.toUpperCase() !== anchor);
+  const inks = colors.filter((c) => c.toUpperCase() !== surface);
   $('color-mode').disabled = product?.method === 'LASER_ETCHED';
   $('material-bank').hidden = !['thread', 'knit'].includes(target);
   if (!$('material-bank').hidden) {
@@ -720,7 +720,7 @@ function updateLimits({ matches, target, requested, anchor }, colors) {
     : '';
   writeLimit('product-advice', changeNote + notes[target]);
   if (target !== 'screen' && target !== 'etch')
-    $('color-mode').options[0].textContent = anchor
+    $('color-mode').options[0].textContent = surface
       ? 'Nearest black or white'
       : 'Nearest black & white';
   $('dialog-swatches').classList.toggle('limited', target !== 'screen');
@@ -739,6 +739,7 @@ function drawPalette(output = outputPalette(state, dialog.open && state.mode ===
     colors: samples,
     base: { ink, paper },
     target,
+    surface,
     anchor,
   } = output;
   const product = state.mode === 'flat' && details(state.product);
@@ -764,7 +765,9 @@ function drawPalette(output = outputPalette(state, dialog.open && state.mode ===
     ink +
     ', curve samples ' +
     samples.join(', ') +
-    (anchor ? ', locked product color ' + state.product.color + ' ' : ', paper ') +
+    (surface
+      ? (anchor ? ', locked product color ' : ', product color ') + state.product.color + ' '
+      : ', paper ') +
     paper;
   $('swatches').innerHTML = strip;
   $('swatches').setAttribute('aria-label', label);
@@ -824,7 +827,7 @@ function draw() {
   const render = flat ? renderFlat : renderPrint;
   const output = outputPalette(state, dialog.open && flat);
   const movable = flat && isFloating(state);
-  print.classList.toggle('transparent-sheet', movable && !output.anchor);
+  print.classList.toggle('transparent-sheet', movable && !output.surface);
   print.classList.toggle('movable', movable);
   print.tabIndex = movable ? 0 : -1;
   const { colors, base } = output;

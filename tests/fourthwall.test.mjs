@@ -205,6 +205,44 @@ test('create uses the returned customization for the designer and keeps the cap 
 
 const duffle = selectionFor(products.get('pro_4cb50ea9e50d4f83be'), { area: 'label_inside' });
 
+test('Travel Mug opens the embedded designer for its size and color, with or without an upload', async () => {
+  const mug = selectionFor(products.get('pro_6VB0qAOWR42Kwu5TnYEZuw'), { size: '40 oz' });
+  const cookie = await login();
+  const editor =
+    'https://admin.fourthwall.com/store/example/admin/embedded/designer/cud_example/design?recommendProductionMethod=false&selectedColors=White';
+  for (const action of ['media', 'designer']) {
+    const calls = [];
+    const entries = action === 'media' ? [[mug.area, png(2700, 1137)]] : [];
+    const res = await fourthwallRequest(
+      request(action, files(mug, entries), cookie),
+      env,
+      api(calls),
+    );
+    assert.equal(res.status, 201);
+    assert.deepEqual(await res.json(), { uploaded: entries.length, editor });
+    assert.deepEqual(calls, [
+      ...(entries.length ? ['upload-url', 'upload', 'images'] : []),
+      'customizations',
+      { productTemplateId: mug.id, colors: ['White'], sizes: ['40 oz'] },
+    ]);
+  }
+});
+
+test('a manual V3 template still opens the specific template in the connected shop', async () => {
+  const hat = selectionFor(products.get('pro_6f0c60d31d964328bf'));
+  const calls = [];
+  const cookie = await login();
+  const open = (selection, entries = [], session = cookie) =>
+    fourthwallRequest(request('designer', files(selection, entries), session), env, api(calls));
+  assert.equal((await open(hat, [], '')).status, 403);
+  assert.equal((await open({ ...hat, size: 'invalid' })).status, 400);
+  assert.equal((await open(hat, [[hat.area, png(900, 600)]])).status, 400);
+  const link = new URL((await (await open(hat)).json()).editor);
+  assert.equal(link.pathname, '/store/example/admin/v3/designer/create-customization/' + hat.id);
+  assert.equal(link.searchParams.get('selectedColors'), hat.color);
+  assert.deepEqual(calls, []);
+});
+
 test('the duffle bag sends artwork to the library and starts a blank embedded sketch only', async () => {
   const cookie = await login();
   const calls = [],

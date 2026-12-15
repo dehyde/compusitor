@@ -21,13 +21,20 @@ export const palettes = [
 
 export const plotSize = { width: 340, height: 214 };
 
-// Keep the user's free endpoint in the document so leaving a product restores it.
-export function productAnchor(settings) {
+// A black or white blank still shows through the artwork, but it doesn't
+// steer the curve. Catalog Black and White often have tinted swatch values.
+function productSurface(settings) {
   if (settings.mode === 'cube') return null;
   return details(settings.product)?.background?.toUpperCase() ?? null;
 }
-export function productLocks(anchor, key) {
-  return !!anchor && (key === 'stop:3' || key === 'productColor');
+export function productAnchor(settings) {
+  const surface = productSurface(settings);
+  if (!surface || surface === '#000000' || surface === '#FFFFFF') return null;
+  return /^(black|white)$/i.test(settings.product.color) ? null : surface;
+}
+export function productLocks(settings, key) {
+  if (key === 'productColor') return !!productSurface(settings);
+  return key === 'stop:3' && !!productAnchor(settings);
 }
 export function curveStops(settings) {
   const anchor = productAnchor(settings);
@@ -43,7 +50,7 @@ function samples(settings, count, positions) {
   );
 }
 function swatchSamples(settings, count) {
-  // The material already occupies the last swatch. Keep the requested number
+  // An anchored material already occupies the last swatch. Keep the requested number
   // of printable samples before it, including an interior sample at count 2.
   const positions = palettePositions(count + (productAnchor(settings) ? 1 : 0), settings.shift);
   return samples(settings, count, positions.slice(0, count));
@@ -59,9 +66,10 @@ export function outputPalette(settings, compare = false) {
   const product = settings.mode === 'cube' ? null : details(settings.product);
   const target =
     settings.mode === 'cube' ? 'screen' : (product?.target ?? settings.colorTarget ?? 'screen');
+  const surface = productSurface(settings);
   const anchor = productAnchor(settings);
-  if (anchor) {
-    const light = luminance(anchor) + 0.05;
+  if (surface) {
+    const light = luminance(surface) + 0.05;
     const contrast = (c) => {
       const ink = luminance(c) + 0.05;
       return Math.max(ink, light) / Math.min(ink, light);
@@ -71,22 +79,22 @@ export function outputPalette(settings, compare = false) {
       contrast(base.paper) > contrast(base.ink)
     )
       base.ink = base.paper;
-    if (base.ink.toUpperCase() === anchor)
+    if (base.ink.toUpperCase() === surface)
       base.ink = contrast('#FFFFFF') > contrast('#000000') ? '#FFFFFF' : '#000000';
-    base.paper = anchor;
+    base.paper = surface;
   }
   if (target === 'etch') colors.fill(base.ink);
   const requested = [base.ink, ...colors, base.paper];
-  const inks = anchor ? requested.filter((c) => c.toUpperCase() !== anchor) : requested;
-  const matches = compare || target !== 'screen' ? matchMaterials(inks, anchor) : null;
+  const inks = surface ? requested.filter((c) => c.toUpperCase() !== surface) : requested;
+  const matches = compare || target !== 'screen' ? matchMaterials(inks, surface) : null;
   if (target === 'screen' || target === 'etch')
-    return { colors, base, target, requested, matches, anchor };
+    return { colors, base, target, requested, matches, surface, anchor };
   const fit = (c) => {
     const key = c.toUpperCase();
-    if (key === anchor) return anchor;
+    if (key === surface) return surface;
     const paint = matches[target].get(key);
     // The holographic backing shows through white areas in Fourthwall's process.
-    return product?.method === 'HOLO_STICKER' && anchor && paint === '#FFFFFF' ? anchor : paint;
+    return product?.method === 'HOLO_STICKER' && surface && paint === '#FFFFFF' ? surface : paint;
   };
   const mapped = colors.map(fit);
   const fitted = { ink: fit(base.ink), paper: fit(base.paper) };
@@ -94,7 +102,7 @@ export function outputPalette(settings, compare = false) {
   // Retain the snapped colors, using a contrasting material within the budget.
   if (product && fitted.ink === fitted.paper) {
     const chosen = new Set([...mapped, fitted.paper]);
-    if (anchor) chosen.delete(anchor);
+    if (surface) chosen.delete(surface);
     const bank =
       target === 'print'
         ? (product.method === 'HOLO_STICKER' ? ['#000000'] : ['#000000', '#FFFFFF']).map(
@@ -113,6 +121,7 @@ export function outputPalette(settings, compare = false) {
     target,
     requested,
     matches,
+    surface,
     anchor,
   };
 }

@@ -13,6 +13,7 @@ export function createTransfer(getState, menus) {
     message = $('transfer-status'),
     download = $('download-product'),
     upload = $('fw-upload'),
+    designer = $('fw-designer'),
     create = $('send-draft'),
     renderButton = $('fw-preview');
   const hosted = !!document.querySelector('meta[name="compusitor-account"]');
@@ -65,13 +66,18 @@ export function createTransfer(getState, menus) {
           ? 'Custom bleed prevents automatic placement.'
           : 'Place the artwork manually in Fourthwall’s ' + where + '.';
       const next = connected
-        ? 'Upload saves the files to your media library and opens a blank design when available.'
+        ? d.item.desktopDesigner
+          ? 'Upload saves a library copy and downloads your artwork. Use Add image in the desktop designer.'
+          : 'Upload saves your files to the shop library for placement in the designer.'
         : session.canConnect
           ? 'Connect to upload artwork to your media library, or download it below.'
           : 'Download the artwork and fit it to the template.';
-      note = result?.uploaded
-        ? 'If Designer doesn’t show the files in your library, download the artwork below and import it.'
-        : why + ' ' + next;
+      note =
+        result?.uploaded || result?.editor
+          ? d.item.desktopDesigner
+            ? 'Use Add image in the desktop designer to place the PNG. Unzip multi-area downloads first.'
+            : 'Choose the artwork from your shop library or import the PNG.'
+          : why + ' ' + next;
     } else
       note = direct
         ? 'Preview uploads artwork to a Fourthwall design. Create saves a hidden product. Nothing is published.'
@@ -98,12 +104,16 @@ export function createTransfer(getState, menus) {
       : 'Check size and bleed against the guides in Designer.';
     upload.hidden = !connected || !manual || !!result?.uploaded;
     upload.disabled = busy || !selected.size;
+    designer.hidden = !connected || !manual || !!result?.editor;
+    designer.disabled = busy;
+    designer.textContent = result?.uploaded
+      ? 'Retry designer without uploading'
+      : 'Open designer without uploading';
     renderButton.hidden = !direct || !!result;
     create.hidden = !direct || !!result?.id || !!result?.uncertain;
     create.disabled = renderButton.disabled = busy || !selected.size;
-    $('fw-editor').hidden = !result?.editor && !result?.uploaded;
-    $('fw-editor').firstChild.textContent = result?.editor ? 'Open in designer' : 'Open product';
-    if (result?.editor || result?.uploaded) $('fw-editor').href = result.editor || link.href;
+    $('fw-editor').hidden = !result?.editor;
+    if (result?.editor) $('fw-editor').href = result.editor;
     else $('fw-editor').removeAttribute('href');
     $('fw-view').hidden = !result?.images?.length;
     $('fw-products').hidden = !result?.id && !result?.uncertain;
@@ -264,29 +274,32 @@ export function createTransfer(getState, menus) {
   $('fw-view').onclick = showImages;
   async function submit(action) {
     const creating = action === 'create',
-      media = action === 'media';
-    if (media !== manual || result?.uploaded) return;
-    if (busy || !session.enabled || !selected.size || result?.id || result?.uncertain) return;
+      media = action === 'media',
+      openOnly = action === 'designer';
+    if ((media || openOnly) !== manual || (result?.uploaded && !openOnly)) return;
+    if (
+      busy ||
+      !session.enabled ||
+      (!openOnly && !selected.size) ||
+      result?.id ||
+      result?.uncertain
+    )
+      return;
     const state = getState();
-    const template = templateURL(details(state.product).item);
+    const embedded = details(state.product).item.desktopDesigner;
     const key = version;
-    const areas = structuredClone(designs().filter((d) => selected.has(d.product.area)));
+    const areas = openOnly
+      ? []
+      : structuredClone(designs().filter((d) => selected.has(d.product.area)));
     busy = true;
     updatePanel();
     // Reserve a tab inside the click event. The editor URL only exists after
     // the upload. Keep a normal link in the app if the browser blocks it.
-    const tab = creating || media ? window.open('about:blank', '_blank') : null;
-    if (tab) {
-      tab.opener = null;
-      tab.document.title = 'Compusitor · Fourthwall';
-      tab.document.body.style.cssText =
-        'font:16px system-ui;color:#283025;background:#f8f8f4;padding:7vw';
-      tab.document.body.textContent = 'Preparing artwork for Fourthwall…';
-    }
+    const tab = creating || media || openOnly ? window.open('./fourthwall.html', '_blank') : null;
+    if (tab) tab.opener = null;
     let sent = false;
     const report = (text) => {
       if (key === version) message.textContent = text;
-      if (tab && !tab.closed) tab.document.body.textContent = text;
     };
     try {
       const body = new FormData();
@@ -305,12 +318,17 @@ export function createTransfer(getState, menus) {
         tab?.close();
         return;
       }
+      // The embedded Printful editor uses a local file picker. Give it the
+      // exact same PNGs sent to the library, without re-rendering them.
+      if (media && embedded) await downloadProduct(areas, report, body);
       report(
-        media
-          ? 'Uploading artwork to your Fourthwall library…'
-          : creating
-            ? 'Creating your hidden product…'
-            : 'Rendering in Fourthwall…',
+        openOnly
+          ? 'Opening the designer…'
+          : media
+            ? 'Uploading artwork to your Fourthwall library…'
+            : creating
+              ? 'Creating your hidden product…'
+              : 'Rendering in Fourthwall…',
       );
       sent = true;
       const response = await fetch(api + '?action=' + action, {
@@ -323,12 +341,22 @@ export function createTransfer(getState, menus) {
         if (response.status === 403) await checkConnection();
         throw Error(data.error || 'Fourthwall could not finish the request.');
       }
-      if ((creating && !data.id) || (media && data.uploaded !== areas.length)) throw Error();
+      if (
+        (creating && !data.id) ||
+        (media && data.uploaded !== areas.length) ||
+        (openOnly && !data.editor)
+      )
+        throw Error('Fourthwall did not confirm the transfer.');
       if (tab && !tab.closed) {
         if (data.editor) tab.location.replace(data.editor);
-        else tab.location.replace(media ? template : $('fw-products').href);
+        else tab.close();
       }
       if (version !== key) return;
+      if (openOnly) {
+        result = { ...result, editor: data.editor };
+        message.textContent = 'Designer ready. No files uploaded.';
+        return;
+      }
       result = data;
       if (media) {
         message.textContent =
@@ -336,8 +364,9 @@ export function createTransfer(getState, menus) {
           (data.uploaded === 1 ? ' file' : ' files') +
           ' uploaded. ' +
           (data.editor
-            ? 'Place the artwork in Designer.'
-            : 'Open the product and choose Design now.');
+            ? 'Designer ready.'
+            : 'Fourthwall could not start the designer. Your files are saved.');
+        if (!data.editor) $('manual-transfer').open = true;
         return;
       }
       message.textContent = creating
@@ -349,6 +378,7 @@ export function createTransfer(getState, menus) {
     } catch (error) {
       tab?.close();
       if (version !== key) return;
+      if (openOnly) $('manual-transfer').open = true;
       if (creating && sent) {
         result = { uncertain: true };
         message.textContent =
@@ -360,6 +390,7 @@ export function createTransfer(getState, menus) {
     }
   }
   upload.onclick = () => submit('media');
+  designer.onclick = () => submit('designer');
   create.onclick = () => submit('create');
   renderButton.onclick = () => submit('preview');
   return { open, render, clearForm };
