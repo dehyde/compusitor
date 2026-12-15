@@ -464,9 +464,6 @@ input[type='range']::-moz-range-thumb {
 .palette-card .card-head {
   margin-bottom: 9px;
 }
-#fold-colors[aria-expanded='true'] svg {
-  transform: rotate(180deg);
-}
 #color-controls {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -1242,7 +1239,6 @@ input[type='color']::-webkit-color-swatch {
     font-size: clamp(19px, 5.5vw, 23px);
     letter-spacing: -0.8px;
   }
-  #fold-colors,
   .palette-card {
     display: none;
   }
@@ -2191,18 +2187,7 @@ input[type='color']::-webkit-color-swatch {
     border-radius: 0;
     overflow: visible;
   }
-  #color-panel .card-head {
-    position: sticky;
-    top: 0;
-    z-index: 3;
-    background: white;
-    box-shadow: 0 -22px white;
-  }
-  #color-panel .card-head h2 {
-    font-size: clamp(21px, 1.8vw, 25px);
-    letter-spacing: -0.9px;
-  }
-  .controls #structure-panel {
+  .controls .card + .card {
     border-top: 1px solid var(--rule);
     padding-top: 13px;
   }
@@ -2367,7 +2352,7 @@ input[type='color']::-webkit-color-swatch {
       gap: 9px;
       padding-block: 10px;
     }
-    .controls #structure-panel {
+    .controls .card + .card {
       padding-top: 8px;
     }
     .card .card-head {
@@ -2418,7 +2403,7 @@ input[type='color']::-webkit-color-swatch {
       gap: 7px;
       padding-block: 8px;
     }
-    .controls #structure-panel {
+    .controls .card + .card {
       padding-top: 7px;
     }
     .card .card-head {

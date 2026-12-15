@@ -487,20 +487,6 @@ function closeColors() {
   $('mobile-colors').setAttribute('aria-expanded', 'false');
   commit();
 }
-function syncColorPanel() {
-  const expanded = $('fold-colors').getAttribute('aria-expanded') === 'true';
-  $('color-controls').hidden = !expanded && !mobileLayout.matches;
-  $('fold-colors').setAttribute(
-    'aria-label',
-    (expanded ? 'Collapse' : 'Expand') + ' Color Coordinates',
-  );
-}
-$('fold-colors').onclick = () => {
-  const button = $('fold-colors');
-  button.setAttribute('aria-expanded', String(button.getAttribute('aria-expanded') !== 'true'));
-  syncColorPanel();
-  button.closest('.controls').scrollTop = 0;
-};
 const renderPins = setupPins({ getState: () => state, change, icon, announce });
 const productPanel = createProductPanel({
   icon,
@@ -567,7 +553,6 @@ $('mobile-colors').onclick = () => {
 };
 $('close-palette').onclick = closeColors;
 mobileLayout.addEventListener('change', () => {
-  syncColorPanel();
   productPanel.close();
   sizePanel.close();
   savePanel.close();

@@ -28,7 +28,7 @@ The **Gutter** slider under **Structure** sets the same width between tiles and 
 
 **Box Matrix** arranges textured cubes on a three-dimensional lattice. Change the cube count, spacing, face textures, and artboard format. Drag the print horizontally or use the rotation slider to orbit the matrix. Each mode keeps its own seed and structure settings. Generate a variation or enter a seed to recall the layout. Both modes share the artboard format and palette. Undo and redo step through edits. Save a composition to your account to keep it across devices.
 
-On mobile, the bottom toolbar opens structure and color sheets while the composition remains visible. On desktop, the live curve sits at the top of the right column. Collapse **Color Coordinates** with the arrow or scroll down to **Structure**. The artboard and header stay in place.
+On mobile, the bottom toolbar opens structure and color sheets while the composition remains visible. On desktop, scroll the right panel past **Structure** to **Color Coordinates**. The live color space, palette and curve controls are always expanded. The artboard and header stay in place.
 
 **Color Coordinates** provides a rotatable color space. Drag its endpoints and Bézier handles, including outside the space, to shape the palette. Use the RGB, HSL, or Lab buttons to choose the drawing space. Pinch, click the plot and scroll, press + or −, or use the zoom buttons to inspect the curve from 10% to 800%. Shift-drag to pan. Select the percentage or press Home to reset the view. The sample count and weight control determine the colors used by both generators.
 
