@@ -12,9 +12,11 @@ const json = (body, status = 200, headers = {}) =>
   Response.json(body, { status, headers: { 'Cache-Control': 'private, no-store', ...headers } });
 
 const validId = (s) => typeof s === 'string' && /^[a-zA-Z0-9_-]{1,150}$/.test(s);
-function checkedFiles(selection, entries) {
+function checkedFiles(selection, entries, mediaOnly) {
   const selected = details(selection);
   if (!selected?.color || !entries.length || entries.length > selected.item.areas.length)
+    throw Error();
+  if (Object.entries(selectionFor(selected.item, selection)).some(([k, v]) => selection[k] !== v))
     throw Error();
   const seen = new Set();
   let total = 0;
@@ -22,10 +24,12 @@ function checkedFiles(selection, entries) {
     const choice = { ...selection, area };
     const valid = selectionFor(selected.item, choice);
     const d = details(choice);
-    const region = d.area?.region;
+    // A shop media upload stores an independent source image. It cannot be
+    // substituted for a template placement in either of the automatic actions.
+    const region = mediaOnly ? d.area?.key : d.area?.region;
     if (
       !region ||
-      !d.dimensions ||
+      (!mediaOnly && !d.dimensions) ||
       seen.has(region) ||
       Object.keys(valid).some((k) => valid[k] !== choice[k]) ||
       !(file instanceof Blob) ||
@@ -36,13 +40,14 @@ function checkedFiles(selection, entries) {
     seen.add(region);
     total += file.size;
     if (total > maxBytes) throw Error();
+    if (mediaOnly) return { region, file };
     const { ppi, bleedMm } = d.dimensions;
     const extra = Math.round((2 * bleedMm * ppi) / 25.4);
     return { region, file, width: d.dimensions.width + extra, height: d.dimensions.height + extra };
   });
 }
 
-async function readFiles(request) {
+async function readFiles(request, mediaOnly) {
   const type = request.headers.get('content-type')?.split(';')[0];
   let selection, entries;
   if (type === 'image/png') {
@@ -54,20 +59,34 @@ async function readFiles(request) {
     form.delete('selection');
     entries = [...form.entries()];
   }
-  const files = checkedFiles(selection, entries);
+  const files = checkedFiles(selection, entries, mediaOnly);
   // Validate every area before spending even one media upload.
-  for (const { file, width, height } of files) {
+  for (const image of files) {
+    const { file } = image;
     const header = new DataView(await file.slice(0, 24).arrayBuffer());
+    const width = header.getUint32(16),
+      height = header.getUint32(20);
     if (
       header.getUint32(0) !== 0x89504e47 ||
       header.getUint32(4) !== 0x0d0a1a0a ||
       header.getUint32(12) !== 0x49484452 ||
-      header.getUint32(16) !== width ||
-      header.getUint32(20) !== height
+      !width ||
+      !height ||
+      Math.max(width, height) > 16384 ||
+      (!mediaOnly && (width !== image.width || height !== image.height))
     )
       throw Error();
+    image.width = width;
+    image.height = height;
   }
   return { selection, files };
+}
+
+function designerLink(store, path, color) {
+  const link = new URL('https://admin.fourthwall.com/store/' + store + '/admin/' + path);
+  link.searchParams.set('recommendProductionMethod', 'false');
+  link.searchParams.set('selectedColors', color);
+  return link.href;
 }
 
 function images(result) {
@@ -128,7 +147,7 @@ export async function fourthwallRequest(request, env, fetcher = fetch) {
       );
     }
   }
-  if (!session || !['preview', 'create'].includes(action))
+  if (!session || !['preview', 'create', 'media'].includes(action))
     return json({ error: 'Connect your Fourthwall shop first.' }, 403);
   if (
     !['image/png', 'multipart/form-data'].includes(
@@ -138,15 +157,17 @@ export async function fourthwallRequest(request, env, fetcher = fetch) {
     return json({ error: 'Expected print PNGs.' }, 415);
   if (length > maxBytes + 16384)
     return json({ error: 'Choose fewer print areas. The upload limit is 25 MB.' }, 413);
+  const mediaOnly = action === 'media';
   let inputs;
   try {
-    inputs = await readFiles(request);
+    inputs = await readFiles(request, mediaOnly);
   } catch {
     return json({ error: 'Check the print areas, size and template bleed.' }, 400);
   }
   const { selection, files } = inputs;
   const { item } = details(selection);
   let creating = false;
+  let uploaded = 0;
   async function post(path, body) {
     const response = await fetcher(endpoint + path, {
       method: 'POST',
@@ -180,7 +201,40 @@ export async function fourthwallRequest(request, env, fetcher = fetch) {
       if (!upload.ok) throw Error();
       const image = await post('media/images', { fileUrl, width, height });
       if (!validId(image.id)) throw Error();
-      regions.push({ region, imageId: image.id, placementStrategy: 'FULL_REGION' });
+      uploaded++;
+      if (!mediaOnly) regions.push({ region, imageId: image.id, placementStrategy: 'FULL_REGION' });
+    }
+    const store = storeSlug(session.store);
+    if (mediaOnly) {
+      // The embedded designer handles placement itself. Request a blank sketch
+      // without regions, never a rendered offer. A rejected sketch must not
+      // trigger a second media upload or report the first one as failed.
+      let editor;
+      if (store && item.desktopDesigner) {
+        try {
+          const draft = await post('customizations', {
+            productTemplateId: item.id,
+            colors: [selection.color],
+            sizes: [selection.size],
+          });
+          if (validId(draft.customizationId)) {
+            editor = designerLink(
+              store,
+              'embedded/designer/' + draft.customizationId + '/design',
+              selection.color,
+            );
+          }
+        } catch {
+          // Some templates only allow starting a design on the catalog page.
+        }
+      } else if (store && item.areas.some((a) => a.region)) {
+        editor = designerLink(
+          store,
+          'v3/designer/create-customization/' + item.id,
+          selection.color,
+        );
+      }
+      return json({ uploaded, editor }, 201);
     }
     const design = {
       productTemplateId: item.id,
@@ -198,24 +252,24 @@ export async function fourthwallRequest(request, env, fetcher = fetch) {
         })
       : await post('customizations', design);
     if (creating ? !validId(result.productId) : !validId(result.customizationId)) throw Error();
-    const store = storeSlug(session.store);
-    let editor;
-    if (store && validId(result.customizationId)) {
-      const link = new URL(
-        'https://admin.fourthwall.com/store/' +
-          store +
-          '/admin/v3/designer/' +
-          result.customizationId,
-      );
-      link.searchParams.set('recommendProductionMethod', 'false');
-      link.searchParams.set('selectedColors', selection.color);
-      editor = link.href;
-    }
+    const editor =
+      store && validId(result.customizationId)
+        ? designerLink(store, 'v3/designer/' + result.customizationId, selection.color)
+        : undefined;
     return json(
       { id: creating ? result.productId : undefined, editor, images: images(result) },
       201,
     );
   } catch (error) {
+    if (mediaOnly && uploaded)
+      return json(
+        {
+          error:
+            uploaded +
+            ' file(s) saved before the upload stopped. Check your Fourthwall library before retrying.',
+        },
+        502,
+      );
     if (error.status === 429)
       return json(
         { error: 'Fourthwall is rate limiting requests. Wait a minute and try again.' },
@@ -223,6 +277,14 @@ export async function fourthwallRequest(request, env, fetcher = fetch) {
       );
     if (error.status === 401 || error.status === 403)
       return json({ error: 'Fourthwall denied access. Check the connected shop.' }, 403);
+    if (mediaOnly)
+      return json(
+        {
+          error:
+            'Could not confirm the upload. Check your Fourthwall library or download the artwork.',
+        },
+        502,
+      );
     if (error.status === 400)
       return json(
         {

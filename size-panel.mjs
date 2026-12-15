@@ -101,7 +101,10 @@ export function createSizePanel({ getState, change, mobileLayout, closeEditors }
     }
     const next = presets.find((p) => p.id === id);
     units.value = next.group === 'Aspect ratios' ? 'px' : 'in';
-    apply({ ...trimPatch(next), customSize: false });
+    apply({
+      ...trimPatch(next),
+      customSize: !!getState().product && !details(getState().product).dimensions,
+    });
   }
   picker.onchange = preset.onchange = choose;
   $('swap-size').onclick = () => {

@@ -1,11 +1,11 @@
-import { details } from './products.mjs';
+import { details, productArtwork } from './products.mjs';
 import { createGallery } from './gallery.mjs';
 import { savePrint, site } from './account.mjs';
 import { artboardSize } from './artboard.mjs';
 import { tagPNG, pngArchive } from './png.mjs';
 import { renderFlat } from './flat.mjs';
 import { outputPalette } from './palette.mjs';
-import { snapshot, readSnapshot } from './compositions.mjs';
+import { readSnapshot } from './compositions.mjs';
 
 const $ = (id) => document.getElementById(id);
 const svgBlob = () =>
@@ -21,8 +21,8 @@ function download(blob, name) {
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
-async function png(blob, state) {
-  const { width, height, ppi } = artboardSize(state);
+async function png(blob, state, size = artboardSize(state)) {
+  const { width, height, ppi } = size;
   const url = URL.createObjectURL(blob);
   try {
     const img = new Image();
@@ -49,31 +49,25 @@ export function printSVG(design) {
   const { colors, base } = outputPalette(design);
   return renderFlat({ ...design, ...base }, colors);
 }
-export async function downloadProduct(state, progress) {
-  const { item } = details(state.product);
-  const designs = [snapshot(state), ...structuredClone(state.otherAreas ?? [])];
+export async function downloadProduct(designs, progress) {
+  const { item } = details(designs[0].product);
   const files = [],
-    missing = [],
     failed = [];
+  const slug = item.slug.replace(/-+$/, '');
   for (const design of designs) {
-    const { dimensions, area } = details(design.product);
-    const label = area?.name ?? item.name;
-    if (!dimensions && !design.customSize) {
-      missing.push(label);
-      continue;
-    }
-    const { width, height } = artboardSize(design);
-    const name = [item.slug, area?.key, width + 'x' + height].filter(Boolean).join('-') + '.png';
+    const { width, height, label, key, provisional } = productArtwork(design);
+    const name =
+      [slug, key, provisional ? 'artwork' : '', width + 'x' + height].filter(Boolean).join('-') +
+      '.png';
     progress('Preparing ' + label + ' · ' + width + ' × ' + height + ' px');
     try {
-      const svg = new Blob([printSVG(design)], { type: 'image/svg+xml;charset=utf-8' });
-      files.push({ name, blob: await png(svg, { ...design, mode: 'flat' }) });
+      files.push({ name, blob: await artworkPNG(design) });
     } catch {
       failed.push(label);
     }
   }
   if (files.length === 1) download(files[0].blob, files[0].name);
-  if (files.length > 1) download(await pngArchive(files), item.slug + '-print-areas.zip');
+  if (files.length > 1) download(await pngArchive(files), slug + '-print-areas.zip');
   const notes = [];
   if (files.length)
     notes.push(
@@ -81,17 +75,27 @@ export async function downloadProduct(state, progress) {
         ? 'PNG prepared.'
         : files.length + ' PNGs prepared. Unzip them before uploading.',
     );
-  if (missing.length) notes.push('Set dimensions before exporting ' + missing.join(', ') + '.');
   if (failed.length)
     notes.push('Could not encode ' + failed.join(', ') + '. Try another device or export SVG.');
   progress(notes.join(' '));
 }
 
-export const artworkPNG = (state) =>
-  png(new Blob([printSVG(state)], { type: 'image/svg+xml;charset=utf-8' }), {
-    ...state,
-    mode: 'flat',
-  });
+export function artworkPNG(state) {
+  const size = productArtwork(state);
+  let svg = printSVG(state);
+  // Render directly from the original viewBox at export resolution. Changing
+  // trim here would reroll geometry and scale the bleed incorrectly.
+  if (size.provisional)
+    svg = svg.replace(
+      /width="\d+" height="\d+"/,
+      'width="' + size.width + '" height="' + size.height + '"',
+    );
+  return png(
+    new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }),
+    { ...state, mode: 'flat' },
+    size,
+  );
+}
 export async function exportArtwork(state, ext, filename) {
   const stem =
     state.mode === 'flat'

@@ -1,6 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { products, selectionFor, details, productPatch, selectionPatch } from '../products.mjs';
+import {
+  productArtwork,
+  hasAutomaticPlacement,
+  products,
+  selectionFor,
+  details,
+  productPatch,
+  selectionPatch,
+} from '../products.mjs';
 import { artboardSize, validArtboard } from '../artboard.mjs';
 import { example } from '../print-study/materials.mjs';
 import { readSnapshot } from '../compositions.mjs';
@@ -288,4 +296,33 @@ test('span follows the longer trim axis in saved prints, variations and pinned g
     tiles.reduce((total, t) => total + t.w * t.h, 0),
     14 * 126,
   );
+});
+
+test('manual artwork scales only unsized panels and preserves custom size, bleed and automatic templates', () => {
+  const bag = settings('All-Over Print Duffle Bag', { area: 'label_inside' });
+  const item = details(bag.product).item;
+  assert.equal(item.desktopDesigner, true);
+  assert.equal(hasAutomaticPlacement(item), false);
+  assert.equal(item.areas.length, 6);
+  assert.deepEqual([bag.trim.width, bag.trim.height], [1400, 1400]);
+  const original = structuredClone(bag);
+  const source = productArtwork(bag);
+  assert.equal(source.provisional, true);
+  assert.deepEqual([source.width, source.height], [4000, 4000]);
+  assert.equal(source.reason, 'Manual placement');
+  assert.deepEqual(bag, original);
+  const userSize = productArtwork({
+    ...bag,
+    customSize: true,
+    trim: { width: 2700, height: 1650, ppi: 300 },
+    bleedMm: 3.175,
+  });
+  assert.deepEqual([userSize.width, userSize.height], [2775, 1725]);
+  assert.equal(userSize.provisional, false);
+  assert.equal(userSize.reason, 'Manual placement');
+  const tote = settings('Econscious Organic Cotton Tote', { color: 'Oyster', area: 'front' });
+  assert.equal(hasAutomaticPlacement(details(tote.product).item), true);
+  const area = productArtwork(tote);
+  assert.deepEqual([area.width, area.height, area.reason], [1500, 1500, '']);
+  assert.equal(productArtwork({ ...tote, bleedMm: 2 }).reason, 'Restore template bleed');
 });

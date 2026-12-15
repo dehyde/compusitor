@@ -369,6 +369,9 @@
           autocomplete="off"
         />
         <span id="product-count" role="status"></span>
+        <label id="auto-filter"
+          ><input type="checkbox" id="automatic-only" />Automatic placement only</label
+        >
       </div>
       <div class="product-scroll">
         <div id="catalog"></div>
@@ -434,9 +437,12 @@
         </form>
       </details>
       <fieldset id="fw-areas" hidden>
-        <legend>Include in this design</legend>
+        <legend id="fw-legend">Include in this design</legend>
         <div id="fw-choices"></div>
       </fieldset>
+      <button class="primary" id="fw-upload" hidden>
+        Upload &amp; open designer<i data-icon="arrow"></i>
+      </button>
       <button class="plain-btn" id="fw-preview" hidden>Preview on Fourthwall</button>
       <button id="send-draft" class="primary" hidden>
         Create &amp; open designer<i data-icon="arrow"></i>
@@ -455,8 +461,10 @@
         >Go to my products</a
       >
       <details id="manual-transfer">
-        <summary>Manual upload</summary>
+        <summary id="manual-heading">Manual upload</summary>
         <p id="product-note"></p>
+        <p id="fw-art-note" hidden></p>
+        <button id="fw-edit-size" hidden>Set exact size &amp; bleed</button>
         <div class="transfer-buttons">
           <button class="plain-btn" id="download-product">
             <i data-icon="download"></i><span id="download-title">Download PNG</span>

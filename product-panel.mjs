@@ -2,7 +2,8 @@ import {
   products,
   selectionFor,
   areaFormats,
-  templateURL,
+  hasAutomaticPlacement,
+  productArtwork,
   details,
   methodName,
   sizeNote,
@@ -299,6 +300,11 @@ export function createProductPanel({
         technique.toLowerCase() === variants.toLowerCase()
           ? technique
           : technique + ' · ' + variants;
+      if (!hasAutomaticPlacement(item)) {
+        label.textContent =
+          technique + (item.desktopDesigner ? ' · Manual on desktop' : ' · Manual placement');
+        if (!item.colors.length) label.textContent = 'Unavailable';
+      }
       caption.append(label);
       button.append(thumb(item), caption);
       list.append(button);
@@ -310,6 +316,7 @@ export function createProductPanel({
     const terms = search.value.toLowerCase().trim().split(/\s+/);
     filtered = catalog.filter((item) => {
       if (category.value && item.category !== category.value) return false;
+      if ($('automatic-only').checked && !hasAutomaticPlacement(item)) return false;
       if (method.value && item.method !== method.value) return false;
       const words = [
         item.category,
@@ -332,7 +339,7 @@ export function createProductPanel({
     menus.position();
   }
   $('more-products').onclick = appendPage;
-  search.oninput = method.onchange = filter;
+  search.oninput = method.onchange = $('automatic-only').onchange = filter;
   category.onchange = () => {
     methods();
     filter();
@@ -354,6 +361,7 @@ export function createProductPanel({
     category.hidden = !!category.value;
     methods();
     search.value = '';
+    $('automatic-only').checked = false;
     filter();
     menus.show(panel, send ? $('send') : trigger);
     (mobileLayout.matches ? panel : search).focus({ preventScroll: true });
@@ -373,6 +381,10 @@ export function createProductPanel({
     delivery.open();
   }
   $('send').onclick = send;
+  $('fw-edit-size').onclick = () => {
+    close();
+    openSize();
+  };
   function bindMenu(button, menu, focus) {
     button.onclick = () => {
       if (menus.is(menu)) {
@@ -517,12 +529,13 @@ export function createProductPanel({
     if (lastSelection === key) return;
     lastSelection = key;
     $('product-name').textContent = item.name;
+    const art = productArtwork(state);
     $('transfer-detail').textContent = [
       methodName(technique),
-      product.size,
+      sizes.length > 1 || !/^one size$/i.test(product.size) ? product.size : '',
       region?.name,
-      color?.name,
-      width + ' × ' + height + ' px',
+      item.colors.length > 1 || background ? color?.name : '',
+      art.width + ' × ' + art.height + (art.provisional ? ' px artwork' : ' px'),
     ]
       .filter(Boolean)
       .join(' · ');
@@ -597,9 +610,6 @@ export function createProductPanel({
       (background ? 'The product shows through transparent areas in the file. ' : '') +
       note;
 
-    $('product-link').href = templateURL(item);
-    const count = state.otherAreas.length + 1;
-    $('download-title').textContent = count > 1 ? 'Download ZIP' : 'Download PNG';
     $('send').title = 'Send ' + item.name + ' to Fourthwall';
   }
   return { render, close };

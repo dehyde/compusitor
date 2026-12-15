@@ -157,3 +157,95 @@ test('create uses the returned customization for the designer and keeps the cap 
   assert.equal(calls.at(-1).productTemplateId, cap.id);
   assert.deepEqual(calls.at(-1).colors, ['Denim']);
 });
+
+const duffle = selectionFor(products.get('pro_4cb50ea9e50d4f83be'), { area: 'label_inside' });
+
+test('the duffle bag sends artwork to the library and starts a blank embedded sketch only', async () => {
+  const cookie = await login();
+  const calls = [],
+    dimensions = [],
+    names = [];
+  const mock = api(calls);
+  const transport = async (url, opts) => {
+    if (url.endsWith('media/images')) {
+      const { width, height } = JSON.parse(opts.body);
+      dimensions.push([width, height]);
+    }
+    if (url.endsWith('upload-url')) names.push(JSON.parse(opts.body).fileName);
+    return mock(url, opts);
+  };
+  const images = [
+    ['label_inside', png(4000, 4000)],
+    ['front', png(2250, 1200)],
+  ];
+  for (const action of ['create', 'preview']) {
+    assert.equal(
+      (await fourthwallRequest(request(action, files(duffle, images), cookie), env, transport))
+        .status,
+      400,
+    );
+  }
+  assert.equal(calls.length, 0);
+  const res = await fourthwallRequest(
+    request('media', files(duffle, images), cookie),
+    env,
+    transport,
+  );
+  assert.equal(res.status, 201);
+  assert.deepEqual(await res.json(), {
+    uploaded: 2,
+    editor:
+      'https://admin.fourthwall.com/store/example/admin/embedded/designer/cud_example/design?recommendProductionMethod=false&selectedColors=All-Over+Print',
+  });
+  assert.deepEqual(names, ['compusitor-label_inside.png', 'compusitor-front.png']);
+  assert.deepEqual(dimensions, [
+    [4000, 4000],
+    [2250, 1200],
+  ]);
+  assert.deepEqual(calls.slice(0, -1), [
+    'upload-url',
+    'upload',
+    'images',
+    'upload-url',
+    'upload',
+    'images',
+    'customizations',
+  ]);
+  assert.deepEqual(calls.at(-1), {
+    productTemplateId: duffle.id,
+    colors: ['All-Over Print'],
+    sizes: ['One size'],
+  });
+});
+
+test('a designer that declines blank sketches preserves the completed media upload', async () => {
+  const cookie = await login();
+  const calls = [],
+    mock = api(calls);
+  const response = await fourthwallRequest(
+    request('media', files(duffle, [['back', png(4000, 4000)]]), cookie),
+    env,
+    (url, opts) =>
+      url.endsWith('customizations') ? new Response(null, { status: 400 }) : mock(url, opts),
+  );
+  assert.deepEqual(await response.json(), { uploaded: 1 });
+  assert.deepEqual(calls, ['upload-url', 'upload', 'images']);
+});
+
+test('unauthorized requests and invalid areas or media sizes never spend an upload', async () => {
+  const cookie = await login(),
+    calls = [];
+  const front = ['front', png(4000, 4000)];
+  const send = (entries, session = cookie) =>
+    fourthwallRequest(request('media', files(duffle, entries), session), env, api(calls));
+  assert.equal((await send([front], '')).status, 403);
+  for (const invalid of [
+    front,
+    ['sides', png(4000, 4000)],
+    ['top', png(0, 4000)],
+    ['back', png(16385, 4000)],
+  ]) {
+    assert.equal((await send([front, invalid])).status, 400);
+  }
+  assert.equal(calls.length, 0);
+});

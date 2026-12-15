@@ -1,4 +1,4 @@
-import { ratio } from './artboard.mjs';
+import { artboardSize, ratio } from './artboard.mjs';
 import catalog from './catalog.mjs';
 
 export const products = new Map(
@@ -190,4 +190,34 @@ export function templateURL(item) {
     encodeURIComponent(item.slug) +
     '?recommendProductionMethod=false'
   );
+}
+
+// Eligibility is per area. A template may include both automatic surfaces
+// and manual-only placements such as inside labels.
+export const hasAutomaticPlacement = (item) =>
+  item.colors.length > 0 && item.areas.some((area) => area.region && area.dimensions);
+
+// Unsized previews are for layout only. Export their vector artwork at a
+// useful resolution for manual fitting, without inventing a factory template.
+export function productArtwork(design) {
+  const { area, dimensions } = details(design.product);
+  const { width, height, ppi } = artboardSize(design);
+  const provisional = !dimensions && !design.customSize;
+  const scale = provisional ? Math.max(1, 4000 / Math.max(width, height)) : 1;
+  let reason = '';
+  if (!area?.region || !dimensions) reason = 'Manual placement';
+  else {
+    const extra = Math.round((dimensions.bleedMm * 2 * dimensions.ppi) / 25.4);
+    if (width !== dimensions.width + extra || height !== dimensions.height + extra)
+      reason = 'Restore template bleed';
+  }
+  return {
+    key: design.product.area,
+    label: area?.name ?? 'Artwork',
+    reason,
+    provisional,
+    width: Math.round(width * scale),
+    height: Math.round(height * scale),
+    ppi,
+  };
 }

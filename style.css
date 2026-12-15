@@ -3251,3 +3251,34 @@ input[type='color']::-webkit-color-swatch {
     margin: 4px 6px;
   }
 }
+
+#auto-filter {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 680;
+  cursor: pointer;
+  padding: 3px 0;
+}
+#auto-filter input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: #3e5130;
+}
+#fw-edit-size {
+  display: block;
+  color: #455735;
+  text-decoration: underline;
+  padding: 4px 0 9px;
+  font-size: 13px;
+}
+#fw-art-note {
+  color: var(--sub);
+  font-size: 12px;
+}
+#transfer .transfer-buttons .plain-btn {
+  color: var(--ink);
+}

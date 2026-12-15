@@ -3,6 +3,8 @@ import json
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import math
+import re
+from urllib.parse import quote
 import subprocess
 import time
 import threading
@@ -32,6 +34,20 @@ def collect():
         return [compact(p, detail) for p, detail in zip(entries, pool.map(fetch, [p['productId'] for p in entries]))]
 
 
+def mark_designer(record, html):
+    # The public template API does not identify the embedded desktop designer.
+    # Match only the product at the top of its catalog page, never related items.
+    html = html.replace(r'\"', '"')
+    start = html.find('"data":{"id":"' + record['id'] + '"')
+    if start == -1:
+        return
+    page = html[start:]
+    kind = re.search(r'"customizationType":"([^"]+)"', page)
+    mobile = re.search(r'"supportsMobileDesigner":(true|false)', page)
+    if kind and kind[1] == 'PRINTFUL_DESIGNER_READY' and mobile and mobile[1] == 'false':
+        record['desktopDesigner'] = True
+
+
 def compact(entry, detail):
     assert entry['productId'] == detail['productId']
     colors = []
@@ -50,9 +66,18 @@ def compact(entry, detail):
         area_size = [d['pixelsWidth'], d['pixelsHeight'], d['dpi']] if d else None
         areas.append([area['type'], area['name'], area['productionMethod'] or detail['productionMethod'],
                       area_size, area['regionId'] if detail['supportsBackendRendering'] and area['supportsBackendRendering'] else None])
-    return dict(id=detail['productId'], name=detail['name'].strip(), brand=detail['brand'],
+    record = dict(id=detail['productId'], name=detail['name'].strip(), brand=detail['brand'],
                 category=detail['category'], slug=detail['slug'], method=detail['productionMethod'],
                 thumbnail=entry['thumbnail'], colors=colors, areas=areas)
+    if not any(area[4] for area in areas):
+        with LOCK:
+            time.sleep(.35)
+        url = 'https://products.fourthwall.com/' + quote(record['slug'], safe='')
+        page = subprocess.run(['curl', '--max-time', '20', '--compressed', '-fsSL', url],
+                              stdout=subprocess.PIPE, text=True)
+        if page.returncode == 0:
+            mark_designer(record, page.stdout)
+    return record
 
 
 def write(records):
