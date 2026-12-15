@@ -195,9 +195,6 @@ export function createProductPicker({
       return scope.filter((item) => matchesProduct(item, terms));
     },
     refresh: filter,
-    position: menus.position,
-    icon,
-    methodName,
   });
 
   // Show catalog-wide counts once per template, even for cross-listed hats.
@@ -502,7 +499,6 @@ export function createProductPicker({
     family = selectedFamily;
     department = family.split('/')[0];
     sendAfterSelection = fromSend;
-    refinements.close();
     tierPanel.hidden = true;
     tierButton.setAttribute('aria-expanded', 'false');
     enabled = filters;

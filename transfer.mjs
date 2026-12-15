@@ -23,6 +23,7 @@ export function createTransfer(getState, menus) {
   const hosted = !!document.querySelector('meta[name="compusitor-account"]');
   let session = {},
     busy = false,
+    previewStatus = '',
     version = '',
     result = null,
     active = '',
@@ -50,6 +51,28 @@ export function createTransfer(getState, menus) {
     const allowed = !!d.color && !!d.area;
     const connected = allowed && session.enabled;
     const direct = connected && !manual;
+    const areas = choices
+      .filter((c) => selected.has(c.key) && c.label !== 'Default')
+      .map((c) => c.label);
+    const canRender = direct && !result && selected.has(d.area.key);
+    const needsSelection = direct && !result && !canRender;
+    const connect = !manual && !connected && session.canConnect;
+    preview.controls(
+      canRender
+        ? 'Upload & render'
+        : needsSelection
+          ? 'Choose print areas'
+          : connect
+            ? 'Connect Fourthwall'
+            : '',
+      previewStatus ||
+        (canRender
+          ? ['Saves a Fourthwall design', areas.join(' + ')].filter(Boolean).join(' · ')
+          : connect
+            ? 'Get official mockups'
+            : ''),
+      busy,
+    );
     $('fw-connect').hidden = !allowed || !session.canConnect || !!session.enabled;
     $('fw-session').hidden = !session.enabled;
     $('fw-store').textContent = session.store || 'Connected';
@@ -158,6 +181,7 @@ export function createTransfer(getState, menus) {
     if (!changed) return;
     version = key;
     result = null;
+    previewStatus = '';
     message.textContent = '';
     if (!d) {
       active = '';
@@ -196,6 +220,7 @@ export function createTransfer(getState, menus) {
     if (checked) selected.add(value);
     else selected.delete(value);
     result = null;
+    previewStatus = '';
     preview.render(details(getState().product), true);
     message.textContent = '';
     updatePanel();
@@ -206,6 +231,7 @@ export function createTransfer(getState, menus) {
       updatePanel();
     } catch {
       session = { unavailable: true };
+      updatePanel();
     }
   }
   if (hosted) checkConnection();
@@ -254,6 +280,7 @@ export function createTransfer(getState, menus) {
       }
       clearForm();
       result = null;
+      previewStatus = '';
       preview.render(details(getState().product), true);
       $('manual-transfer').open = disconnect && manual;
       message.textContent = disconnect ? 'Shop disconnected.' : '';
@@ -297,12 +324,25 @@ export function createTransfer(getState, menus) {
     if (downloading) return e.preventDefault();
     if ((!download.hidden || !hosted) && downloadAreas().length) prepareFiles();
   };
-  function showImages() {
+  function showImages(open = true) {
     if (!result?.images?.length) return;
-    menus.close();
-    preview.showImages(result.images);
+    if (open && menus.is(panel)) menus.close();
+    if (!preview.showImages(result.images, open)) {
+      previewStatus =
+        'Fourthwall returned no images for this color and size. Check the design in Send.';
+      message.textContent = previewStatus;
+    }
   }
-  $('fw-view').onclick = showImages;
+  $('fw-view').onclick = () => showImages();
+  $('preview-render').onclick = () => {
+    if (busy) return;
+    if (!session.enabled || !selected.has(getState().product.area)) {
+      $('send').click();
+      if (!session.enabled) $('fw-connect').open = true;
+      return;
+    }
+    submit('preview');
+  };
   async function submit(action) {
     const creating = action === 'create',
       media = action === 'media',
@@ -333,7 +373,12 @@ export function createTransfer(getState, menus) {
     if (tab) tab.opener = null;
     let sent = false;
     const report = (text) => {
-      if (key === version) message.textContent = text;
+      if (key !== version) return;
+      message.textContent = text;
+      if (action === 'preview') {
+        previewStatus = text;
+        updatePanel();
+      }
     };
     try {
       const body = new FormData();
@@ -407,6 +452,9 @@ export function createTransfer(getState, menus) {
         message.textContent = creating
           ? 'Hidden product created. Fourthwall did not confirm artwork placement. Check your products.'
           : 'Fourthwall did not confirm artwork placement. No designer opened. Check your library or download the artwork.';
+        if (action === 'preview')
+          previewStatus =
+            'Fourthwall could not confirm placement. Check your library before retrying.';
         $('manual-transfer').open = true;
         return;
       }
@@ -420,7 +468,10 @@ export function createTransfer(getState, menus) {
           : data.images.length
             ? 'Mockups ready.'
             : 'Design ready.';
-      if (!creating && !withArtwork && menus.is(panel)) showImages();
+      previewStatus = data.images.length
+        ? ''
+        : 'Design saved without mockup images. Open it in Send.';
+      showImages(action === 'preview' && menus.is(panel));
     } catch (error) {
       tab?.close();
       if (version !== key) return;
@@ -429,7 +480,7 @@ export function createTransfer(getState, menus) {
         result = { uncertain: true };
         message.textContent =
           'Creation could not be confirmed. Check your products before retrying.';
-      } else message.textContent = error.message || 'Could not prepare the design.';
+      } else report(error.message || 'Could not prepare the design.');
     } finally {
       busy = false;
       updatePanel();

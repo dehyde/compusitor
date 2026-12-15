@@ -110,25 +110,63 @@ function designerLink(store, path, color) {
   return link.href;
 }
 
+function imageURL(url) {
+  if (typeof url !== 'string') return null;
+  let u;
+  try {
+    u = new URL(url);
+  } catch {
+    return null;
+  }
+  return u.protocol === 'https:' &&
+    !u.username &&
+    !u.password &&
+    /(^|\.)fourthwall\.(com|dev)$/.test(u.hostname)
+    ? u.href
+    : null;
+}
+
+// Public template photography only. No account credentials, artwork, or
+// shop writes. Keep the photo indexes intact even if one URL is unusable.
+async function photos(params, fetcher) {
+  const selected = details({ id: params.get('id'), color: params.get('color') });
+  if (!selected?.color) return json({ photos: [] }, 400);
+  const { item, color } = selected;
+  try {
+    const res = await fetcher(endpoint + 'product-templates/' + item.id, { method: 'GET' });
+    if (!res.ok) throw Error();
+    const template = await res.json();
+    if (template.productId !== item.id) throw Error();
+    const variant = template.colorVariants.find((v) => v.color.name === color.name);
+    return json({ photos: variant.photos.slice(0, 6).map((p) => imageURL(p?.url)) }, 200, {
+      'Cache-Control': 'private, max-age=900',
+    });
+  } catch {
+    return json({ photos: [] }, 502);
+  }
+}
+
 function images(result) {
   if (!Array.isArray(result.images)) return [];
   return result.images.flatMap((image) => {
     try {
-      const { url, region, style } = image;
+      const { url, region, style, color, size } = image;
       if (
         (region != null && typeof region !== 'string') ||
         (style != null && typeof style !== 'string')
       )
         return [];
-      const u = new URL(url);
-      if (
-        u.protocol !== 'https:' ||
-        u.username ||
-        u.password ||
-        !/(^|\.)fourthwall\.(com|dev)$/.test(u.hostname)
-      )
-        return [];
-      return [{ url: u.href, region, style }];
+      const href = imageURL(url);
+      if (!href) return [];
+      return [
+        {
+          url: href,
+          region,
+          style,
+          color: typeof color === 'string' ? color : undefined,
+          size: typeof size === 'string' ? size : undefined,
+        },
+      ];
     } catch {
       return [];
     }
@@ -141,6 +179,8 @@ export async function fourthwallRequest(request, env, send = fetch) {
   const fetcher = (url, init) => send(url, { ...init, redirect: 'manual' });
   const url = new URL(request.url);
   const user = request.headers.get('oai-authenticated-user-id');
+  if (request.method === 'GET' && url.searchParams.get('action') === 'photos')
+    return photos(url.searchParams, fetcher);
   const session = await shopSession(request, env);
   if (request.method === 'GET') {
     const data = { enabled: !!session };

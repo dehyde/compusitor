@@ -143,6 +143,12 @@ def compact(entry, detail):
                 description=description(detail.get('description')),
                 category=detail['category'], slug=detail['slug'], method=detail['productionMethod'],
                 thumbnail=entry['thumbnail'], photo=product_photo(detail), colors=colors, areas=areas)
+    # The lead photo can depict a sold-out color. Preserve the matching
+    # thumbnail pair for the picker, but never use it for another variant.
+    if colors and record['photo']:
+        lead = next(v for v in detail['colorVariants'] if v.get('photos'))
+        if lead['color']['name'] != colors[0][0]:
+            record['photoColor'] = lead['color']['name']
     if not any(area[4] for area in areas):
         url = 'https://products.fourthwall.com/' + quote(record['slug'], safe='')
         for suffix in ('?recommendProductionMethod=false', ''):

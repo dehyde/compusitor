@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   audienceOf,
+  costBands,
   costLabel,
   matchingSelection,
   refineCatalog,
@@ -151,4 +152,31 @@ test('name, available colors and print area sorting stay within the enabled tier
         );
     }
   }
+});
+
+test('price fifths count each template once and split only between different starting prices', () => {
+  for (const list of [full, catalog, ...new Set(full.map((p) => p.category))].map((key) =>
+    typeof key === 'string' ? full.filter((p) => p.category === key) : key,
+  )) {
+    const priced = refineCatalog(list).filter((hit) => hit.low != null);
+    const bands = costBands(list);
+    assert.equal(bands.length, Math.min(5, new Set(priced.map((hit) => hit.low)).size));
+    const grouped = bands.flatMap((band) => refineCatalog(list, { band }));
+    assert.equal(grouped.length, priced.length);
+    assert.deepEqual(new Set(grouped.map((h) => h.item)), new Set(priced.map((h) => h.item)));
+    for (let i = 1; i < bands.length; i++) assert.ok(bands[i].low > bands[i - 1].high);
+  }
+  assert.deepEqual(
+    costBands(full).map((band) => refineCatalog(full, { band }).length),
+    [57, 56, 57, 57, 57],
+  );
+  const price = (n) => ({ baseCosts: { S: n, M: n + 5000 } });
+  assert.deepEqual(
+    costBands([price(500), price(500), price(500), price(1100), { baseCosts: {} }]),
+    [
+      { low: 500, high: 500 },
+      { low: 1100, high: 1100 },
+    ],
+  );
+  assert.deepEqual(costBands([]), []);
 });

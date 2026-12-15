@@ -201,9 +201,17 @@
           <div class="stage" id="stage">
             <div id="print" aria-live="off"></div>
             <div id="product-preview" hidden>
-              <div id="preview-images">
-                <img id="preview-blank" alt="Catalog photo" referrerpolicy="no-referrer" hidden />
-                <img id="mockup-image" alt="" referrerpolicy="no-referrer" />
+              <div id="preview-images" role="group" aria-label="Product previews" tabindex="0">
+                <div id="preview-layers">
+                  <img
+                    id="preview-blank"
+                    alt=""
+                    referrerpolicy="no-referrer"
+                    draggable="false"
+                    hidden
+                  />
+                  <img id="mockup-image" alt="" referrerpolicy="no-referrer" draggable="false" />
+                </div>
               </div>
               <div class="preview-controls">
                 <button
@@ -214,6 +222,10 @@
                 ></button>
                 <span id="preview-caption" aria-live="polite"></span>
                 <button id="mockup-next" aria-label="Next mockup" data-icon="down" hidden></button>
+              </div>
+              <div id="preview-actions" hidden>
+                <button type="button" id="preview-render"></button>
+                <span id="preview-status" role="status"></span>
               </div>
             </div>
             <button id="preview-toggle" aria-pressed="false" aria-controls="product-preview" hidden>
@@ -566,87 +578,42 @@
           <button id="tier-apply" class="primary">Apply filters</button>
         </div>
       </section>
-      <form id="refine-panel" aria-labelledby="refine-title" autocomplete="off" hidden>
-        <div class="tier-heading">
-          <button
-            type="button"
-            id="refine-back"
-            data-icon="down"
-            aria-label="Back to catalog"
-          ></button>
-          <strong id="refine-title">Filter &amp; sort</strong>
-          <span id="refine-count" role="status"></span>
-        </div>
-        <div class="refine-fields">
-          <label
-            >Sort by
-            <select name="sort">
-              <option value="">Recommended</option>
-              <option value="cost-asc">Cost · Low to high</option>
-              <option value="cost-desc">Cost · High to low</option>
-              <option value="name-asc">Name · A–Z</option>
-              <option value="name-desc">Name · Z–A</option>
-              <option value="colors">Most colors</option>
-              <option value="areas">Most print areas</option>
-            </select>
-          </label>
-          <label>Gender &amp; age<select name="audience"></select></label>
-          <label>Brand<select name="brand"></select></label>
-          <label>Size<select name="size"></select></label>
-          <label>Print method<select id="method" name="method"></select></label>
-          <fieldset>
-            <legend>Base cost (USD)</legend>
-            <label
-              ><span>$</span
-              ><input
-                type="number"
-                name="min"
-                min="0"
-                step="0.01"
-                inputmode="decimal"
-                placeholder="Min"
-                aria-label="Minimum base cost in USD"
-            /></label>
-            <span>–</span>
-            <label
-              ><span>$</span
-              ><input
-                type="number"
-                name="max"
-                min="0"
-                step="0.01"
-                inputmode="decimal"
-                placeholder="Max"
-                aria-label="Maximum base cost in USD"
-            /></label>
-          </fieldset>
-          <p>
-            Costs exclude shipping, taxes and extra print areas. Sorting uses the lowest cost among
-            matching sizes.
-          </p>
-          <p id="audience-note">
-            Gender and age come from Fourthwall’s product names, descriptions and kids’ category.
-          </p>
-        </div>
-        <div class="tier-footer">
-          <button type="button" id="refine-reset">Reset filters &amp; sort</button>
-          <button type="submit" id="refine-apply" class="primary">Show products</button>
-        </div>
-      </form>
-      <div class="catalog-filters">
+      <form
+        id="catalog-filters"
+        class="catalog-filters"
+        aria-label="Product filters"
+        autocomplete="off"
+      >
         <input
           id="product-search"
           type="search"
           aria-label="Search products"
           placeholder="Search"
-          autocomplete="off"
         />
         <span id="product-count" role="status"></span>
-        <button id="refine-toggle" aria-controls="refine-panel" aria-expanded="false">
-          <i data-icon="filter"></i>Filter &amp; sort
-        </button>
-        <div id="active-filters" aria-label="Applied filters" role="group" hidden></div>
-      </div>
+        <button type="button" id="clear-filters" hidden>Reset</button>
+        <div class="refine-fields">
+          <label
+            title="Starting cost in USD, grouped by price rank in this category. Excludes shipping, taxes and extra print areas."
+            >Cost<select name="cost"></select
+          ></label>
+          <label title="Based on Fourthwall’s listing and category"
+            >Gender<select name="audience"></select
+          ></label>
+          <label
+            >Sort by
+            <select name="sort">
+              <option value="">Default</option>
+              <option value="cost-asc">Cost ↑</option>
+              <option value="cost-desc">Cost ↓</option>
+              <option value="name-asc">Name A–Z</option>
+              <option value="name-desc">Name Z–A</option>
+              <option value="colors">Most colors</option>
+              <option value="areas">Most print areas</option>
+            </select>
+          </label>
+        </div>
+      </form>
       <div class="catalog-window">
         <div id="catalog-pages">
           <div class="catalog-page" id="category-list"></div>

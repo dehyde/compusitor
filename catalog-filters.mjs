@@ -76,7 +76,7 @@ const comparators = {
 // Cost bounds are inclusive USD amounts. Test them against individual available
 // sizes, since a range can contain gaps and a color may lack the requested size.
 export function refineCatalog(items, options = {}) {
-  const { audience, method, brand, size, min, max, sort } = options;
+  const { band, audience, method, brand, size, min, max, sort } = options;
   const floor = min ? Math.round(Number(min) * 100) : 0;
   const ceiling = max ? Math.round(Number(max) * 100) : Infinity;
   const results = [];
@@ -92,13 +92,15 @@ export function refineCatalog(items, options = {}) {
       )
       .sort((a, b) => costs[a] - costs[b]);
     if (!sizes.length && (size || min || max)) continue;
+    const low = costs[sizes[0]];
+    if (band && (low == null || low < band.low || low > band.high)) continue;
     const colors = item.colors.filter((color) => color.sizes.some((key) => sizes.includes(key)));
     results.push({
       item,
       audience: group,
       sizes,
       colors,
-      low: costs[sizes[0]],
+      low,
       high: costs[sizes.at(-1)],
     });
   }
@@ -119,133 +121,91 @@ export function matchingSelection({ sizes, colors }, previous = {}) {
   return { ...previous, color: color.name, size };
 }
 
-// Keep pending dropdown changes separate from the applied catalog results.
-export function createCatalogFilters({ candidates, refresh, position, icon, methodName }) {
-  const $ = (id) => document.getElementById(id);
-  const panel = $('refine-panel');
-  const button = $('refine-toggle');
-  const chips = $('active-filters');
-  const fields = panel.elements;
-  let applied = {};
-  let path = '';
-
-  function choices(name, all, values, label = (value) => value) {
-    const select = fields.namedItem(name);
-    select.replaceChildren(
-      new Option(all, ''),
-      ...values.map((key) => new Option(label(key), key)),
-    );
-    select.parentElement.hidden = values.length < 2;
-    if (values.length < 2 || !values.includes(applied[name])) delete applied[name];
+// Give each product one vote at its starting price. Move each fifth to
+// the nearest boundary between distinct prices, reserving at least one
+// price for each remaining band. Equal prices always stay together.
+export function costBands(items) {
+  const counts = new Map();
+  for (const item of items) {
+    const price = Math.min(...Object.values(item.baseCosts));
+    if (Number.isFinite(price)) counts.set(price, (counts.get(price) ?? 0) + 1);
   }
+  const prices = [...counts.keys()].sort((a, b) => a - b);
+  let total = 0;
+  const rank = prices.map((price) => (total += counts.get(price)));
+  const n = Math.min(5, prices.length);
+  const bands = [];
+  let start = 0;
+  for (let i = 1; i <= n; i++) {
+    const target = (total * i) / n;
+    let end = start;
+    while (
+      end + 1 < prices.length - (n - i) &&
+      Math.abs(rank[end + 1] - target) <= Math.abs(rank[end] - target)
+    )
+      end++;
+    bands.push({ low: prices[start], high: prices[end] });
+    start = end + 1;
+  }
+  return bands;
+}
+
+export function createCatalogFilters({ candidates, refresh }) {
+  const form = document.getElementById('catalog-filters');
+  const { cost, audience, sort } = form.elements;
+  const reset = document.getElementById('clear-filters');
+  let bands = [];
+  let path;
 
   function setScope(items, key) {
-    if (path !== key) applied = {};
-    path = key;
-    const unique = (key) =>
-      [...new Set(items.map((item) => item[key]))].sort((a, b) => a.localeCompare(b));
+    bands = costBands(items);
     const groups = new Set(items.map(audienceOf));
-    choices(
-      'audience',
-      'All',
-      Object.keys(audiences).filter((key) => groups.has(key)),
-      (key) => audiences[key],
+    const sameLevel = key === path;
+    const selected = sameLevel ? cost.value : '';
+    const gender = sameLevel ? audience.value : '';
+    if (!sameLevel) sort.value = '';
+    path = key;
+    cost.replaceChildren(
+      new Option('Any cost', ''),
+      ...bands.map((band) => new Option(costLabel(band), costLabel(band))),
     );
-    $('audience-note').hidden = groups.size < 2;
-    choices('brand', 'All brands', unique('brand'));
-    choices('size', 'All sizes', sizeOptions(items));
-    choices('method', 'All methods', unique('method'), methodName);
-    renderChips();
+    audience.replaceChildren(
+      new Option('All', ''),
+      ...Object.keys(audiences)
+        .filter((k) => groups.has(k))
+        .map((k) => new Option(audiences[k], k)),
+    );
+    if (bands.some((b) => costLabel(b) === selected)) cost.value = selected;
+    if (groups.has(gender)) audience.value = gender;
+    cost.disabled = !bands.length;
+    audience.disabled = groups.size === 0;
+    update();
   }
 
-  function read() {
-    return Object.fromEntries([...new FormData(panel)].filter(([, value]) => value !== ''));
+  function update() {
+    for (const field of [cost, audience, sort]) field.classList.toggle('applied', !!field.value);
+    reset.hidden = !cost.value && !audience.value && !sort.value;
   }
-
-  function preview() {
-    const values = read();
-    const invalid = values.min && values.max && Number(values.max) < Number(values.min);
-    const count = refineCatalog(candidates(), values).length;
-    const valid = panel.checkValidity();
-    $('refine-count').textContent = !valid
-      ? 'Check cost'
-      : invalid
-        ? 'Min exceeds max'
-        : productCount(count);
-    $('refine-apply').disabled = !!invalid || !valid;
-  }
-
-  function close() {
-    panel.hidden = true;
-    button.setAttribute('aria-expanded', 'false');
-  }
-
-  function back() {
-    close();
-    position();
-    button.focus({ preventScroll: true });
-  }
-
-  function renderChips() {
-    chips.replaceChildren();
-    for (const [key, value] of Object.entries(applied)) {
-      const field = fields.namedItem(key);
-      const chip = document.createElement('button');
-      const label =
-        key === 'min' || key === 'max'
-          ? (key === 'min' ? 'From ' : 'Up to ') + usd(Math.round(Number(value) * 100))
-          : (key === 'size' ? 'Size ' : '') +
-            [...field.options].find((o) => o.value === value).text;
-      chip.innerHTML = icon('close');
-      chip.prepend(label);
-      chip.setAttribute('aria-label', 'Remove ' + label);
-      chip.onclick = () => {
-        delete applied[key];
-        renderChips();
-        refresh();
-        button.focus({ preventScroll: true });
-      };
-      chips.append(chip);
-    }
-    chips.hidden = !chips.childElementCount;
-  }
-
-  button.onclick = () => {
-    panel.reset();
-    for (const [key, value] of Object.entries(applied)) fields.namedItem(key).value = value;
-    panel.hidden = false;
-    button.setAttribute('aria-expanded', 'true');
-    preview();
-    position();
-    panel.querySelector('.refine-fields').scrollTop = 0;
-    fields.namedItem('sort').focus({ preventScroll: true });
-  };
-  $('refine-back').onclick = back;
-  $('refine-reset').onclick = () => {
-    panel.reset();
-    preview();
-  };
-  panel.oninput = preview;
-  panel.onsubmit = (e) => {
-    e.preventDefault();
-    if ($('refine-apply').disabled) return;
-    applied = read();
-    renderChips();
-    back();
+  form.onchange = () => {
+    update();
     refresh();
   };
-  panel.onkeydown = (e) => {
-    e.stopPropagation();
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      back();
-    }
+  form.onsubmit = (e) => e.preventDefault();
+  reset.onclick = () => {
+    cost.value = audience.value = sort.value = '';
+    update();
+    refresh();
+    cost.focus({ preventScroll: true });
   };
   return {
     setScope,
-    close,
-    active: () => !chips.hidden,
-    results: () => refineCatalog(candidates(), applied),
+    active: () => !reset.hidden,
+    results: () =>
+      refineCatalog(candidates(), {
+        band: bands[cost.selectedIndex - 1],
+        audience: audience.value,
+        sort: sort.value,
+      }),
   };
 }
 

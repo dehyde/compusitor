@@ -28,6 +28,8 @@ for (const name of [
   'product-panel.mjs',
   'product-picker.mjs',
   'product-preview.mjs',
+  'mockup-layer.mjs',
+  'photo-placements.mjs',
   'transfer.mjs',
   'area-tray.mjs',
   'variation.mjs',
