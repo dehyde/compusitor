@@ -61,15 +61,15 @@ test('search finds hat styles in product copy and ignores partial matches in pro
   assert.equal(matchesProduct({ ...other, description: undefined }, ['snapbacks']), false);
 });
 
-test('the default tiers show automatic and fully sized manual templates once, Full first', () => {
-  assert.deepEqual(defaultTiers, ['full', 'partial', 'sized']);
+test('only Full is shown by default across departments, including cross-listed products', () => {
+  assert.deepEqual(defaultTiers, ['full']);
   const all = Object.keys(tiers).flatMap((key) => catalogOptions('', '', [key]));
   assert.deepEqual(ids(all), ids(catalogOptions()));
   assert.equal(new Set(ids(all)).size, products.size);
   for (const parent of ['', 'Apparel', 'Accessories', 'Home & Living', 'Drinkware']) {
     const visible = catalogOptions(parent, '', defaultTiers);
     const automatic = catalogOptions(parent).filter(hasAutomaticPlacement);
-    assert.deepEqual(ids(visible), ids([...automatic, ...catalogOptions(parent, '', ['sized'])]));
+    assert.deepEqual(ids(visible), ids(automatic.filter((p) => productSupport(p).tier === 'full')));
     assert.deepEqual(ids(catalogOptions(parent, '', ['full', 'partial'])), ids(automatic));
   }
 });
@@ -83,14 +83,29 @@ test('the drawstring bag matches the print artwork dimensions before manual plac
   assert.equal(productArtwork({ ...patch, bleedMm: 3 }).templateSized, false);
   assert.equal(productArtwork(patch).reason, 'Manual placement');
   assert.equal(productSupport(item).tier, 'sized');
-  assert.ok(catalogOptions('', item.category, defaultTiers).includes(item));
+  assert.ok(!catalogOptions('', item.category, defaultTiers).includes(item));
+  assert.ok(catalogOptions('', item.category, ['sized']).includes(item));
+});
+
+test('a sized Pet Collar needs a desktop upload and is excluded from default results', () => {
+  const collar = products.get('pro_XHb2pillRqe9mDDuKq_t3g');
+  const front = productArtwork(productPatch(selectionFor(collar, { size: 'S', area: 'front' })));
+  assert.deepEqual([front.width, front.height], [900, 900]);
+  assert.equal(front.templateSized, true);
+  assert.equal(front.reason, 'Manual placement');
+  assert.equal(collar.desktopDesigner, true);
+  assert.equal(productSupport(collar).tier, 'sized');
+  assert.ok(!catalogOptions('', '', defaultTiers).includes(collar));
+  assert.ok(catalogOptions('', collar.category, ['sized']).includes(collar));
 });
 
 test('print dimensions and artwork placement are independent for every area and size', () => {
+  const visible = new Set(catalogOptions('', '', defaultTiers));
   for (const item of products.values()) {
     const { tier, sizing } = productSupport(item);
     if (!item.colors.length || !item.areas.length) {
       assert.equal(tier, item.colors.length ? 'limited' : 'unavailable');
+      assert.ok(!visible.has(item));
       continue;
     }
     const placements = [];
@@ -104,6 +119,11 @@ test('print dimensions and artwork placement are independent for every area and 
     }
     const eligible = placements.filter((p) => !p.reason).length;
     const provisional = placements.filter((p) => p.provisional).length;
+    assert.equal(
+      visible.has(item),
+      placements.every((p) => p.templateSized && !p.provisional && !p.reason),
+      item.name,
+    );
     assert.equal(
       tier,
       eligible === placements.length
@@ -123,9 +143,10 @@ test('print dimensions and artwork placement are independent for every area and 
   }
 });
 
-test('only manual items with print dimensions for every area and size appear by default', () => {
+test('partial and manual workflows are opt-in even with complete print dimensions', () => {
   const cases = [
     ['Knitted Blanket', 'full', 'all'],
+    ['AS Colour Box T-shirt', 'partial', 'all'],
     ['Beechfield Pastel Dad Hat', 'sized', 'all'],
     ['Beach Towel', 'manual', 'some'],
     ['Throw Blanket', 'manual', 'none'],
@@ -136,9 +157,6 @@ test('only manual items with print dimensions for every area and size appear by 
     assert.equal(productSupport(item).tier, tier);
     assert.equal(productSupport(item).sizing, sizing);
     assert.ok(catalogOptions('', item.category, [tier]).includes(item));
-    assert.equal(
-      catalogOptions('', item.category, defaultTiers).includes(item),
-      tier === 'full' || tier === 'sized',
-    );
+    assert.equal(catalogOptions('', item.category, defaultTiers).includes(item), tier === 'full');
   }
 });

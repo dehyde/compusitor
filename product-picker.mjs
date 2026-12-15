@@ -3,15 +3,15 @@ import { artboardSize, matchingPreset } from './artboard.mjs';
 
 const $ = (id) => document.getElementById(id);
 export const tiers = {
-  full: ['Full', 'Automatic placement and print dimensions for every area and size.'],
-  partial: ['Partial', 'Automatic placement for some areas or sizes.'],
-  sized: ['Manual · Sized', 'Matches the listed print dimensions. Place it in Fourthwall.'],
+  full: ['Full', 'Automatic sizing, upload and placement for every print area and size.'],
+  partial: ['Partial', 'Some print areas or sizes require manual placement.'],
+  sized: ['Manual · Sized', 'Correct print size. Place from the library or upload manually.'],
   manual: ['Manual · Check size', 'Some or all print dimensions are missing.'],
   limited: ['Limited', 'Artwork only. Fourthwall lists no usable print areas.'],
   unavailable: ['Unavailable', 'No color and size combination is currently available.'],
 };
-const automaticTiers = ['full', 'partial'];
-export const defaultTiers = [...automaticTiers, 'sized'];
+// A single manual area or unsized variant makes the template opt-in.
+export const defaultTiers = ['full'];
 const tierKeys = Object.keys(tiers);
 const rank = (item) => tierKeys.indexOf(productSupport(item).tier);
 const catalog = Array.from(products.values()).sort(
@@ -55,6 +55,7 @@ export function catalogOptions(department = '', family = '', enabled = tierKeys)
 
 function supportText(item) {
   const { tier, sizing, automaticAreas } = productSupport(item);
+  if (tier === 'full') return 'Full · Opens with artwork at print size';
   const parts = [tiers[tier][0]];
   if (tier === 'partial')
     parts.push(
@@ -62,7 +63,8 @@ function supportText(item) {
         ? 'Some sizes automatic'
         : automaticAreas + ' of ' + item.areas.length + ' areas automatic',
     );
-  if (item.desktopDesigner && item.areas.length) parts.push('Desktop');
+  if (tier === 'sized' || tier === 'manual')
+    parts.push(item.desktopDesigner ? 'Download and upload on desktop' : 'Place from library');
   if (tier === 'limited') parts.push('Artwork only');
   else if (tier !== 'unavailable' && tier !== 'sized')
     parts.push(
@@ -422,7 +424,7 @@ export function createProductPicker({
   $('more-products').onclick = appendPage;
   search.oninput = method.onchange = filter;
 
-  function open(level, fromSend = false, automaticOnly = false) {
+  function open(level, fromSend = false, filters = preference) {
     const anchor = fromSend ? $('send') : triggers[level];
     if (anchor.getAttribute('aria-expanded') === 'true') {
       menus.close(true);
@@ -435,7 +437,7 @@ export function createProductPicker({
     sendAfterSelection = fromSend;
     tierPanel.hidden = true;
     tierButton.setAttribute('aria-expanded', 'false');
-    enabled = automaticOnly ? automaticTiers : preference;
+    enabled = filters;
     navigate(level);
     menus.show(panel, anchor);
     revealChoice();
@@ -502,6 +504,11 @@ export function createProductPicker({
   return {
     render,
     openForSend: () => open(0, true),
-    openAlternatives: () => open(2, true, true),
+    openAlternatives() {
+      // Some entire families, including Pet Accessories, require manual upload
+      // or placement. In that case show Full options in the parent department.
+      const sameFamily = catalogOptions('', selectedFamily, defaultTiers).length > 0;
+      open(sameFamily ? 2 : 1, true, defaultTiers);
+    },
   };
 }

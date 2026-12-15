@@ -1,7 +1,6 @@
 import { createProductPreview } from './product-preview.mjs';
 import { ratio } from './artboard.mjs';
-import { catalogOptions } from './product-picker.mjs';
-import { details, hasAutomaticPlacement, productArtwork, templateURL } from './products.mjs';
+import { details, productArtwork, templateURL } from './products.mjs';
 import { snapshot } from './compositions.mjs';
 import { downloadProduct, artworkPNG } from './save-panel.mjs';
 
@@ -66,12 +65,7 @@ export function createTransfer(getState, menus) {
     const sized = manual && count > 0 && selectedFiles.every((area) => area.templateSized);
     const restore = choices[0].reason === 'Restore template bleed';
     const alternatives = $('fw-alternatives');
-    alternatives.hidden =
-      !manual ||
-      restore ||
-      !catalogOptions('', d.item.category).some(
-        (item) => item.id !== d.item.id && hasAutomaticPlacement(item),
-      );
+    alternatives.hidden = !manual || restore;
     alternatives.disabled = $('fw-restore').disabled = busy;
     $('fw-restore').hidden = !restore;
     $('fw-mode').textContent = !d.color
