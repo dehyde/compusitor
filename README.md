@@ -46,7 +46,7 @@ The pin beside a control keeps its current value through variations. Pin a singl
 
 Open **Screen** above the canvas to choose a category, product type and product in one menu. For example, open **Apparel → Long Sleeve Tees** to see matching products. Each part of the resulting breadcrumb reopens that level. Use the back arrow or the path inside the menu to move up, or press Escape to cancel. Search by brand or product within the current level. Size and color have their own controls beside the breadcrumb.
 
-Product rows include Fourthwall’s description or a few key features when only specifications are available. Search also finds details such as **snapback** in those descriptions. **Hats & caps** under both **Apparel** and **Accessories** shows the full headwear selection. Each production method has its own entry.
+Product tiles show the full photo above the product name, print method and color options. Select a photo or name to choose it. Expand the text below to read Fourthwall’s description or key features without changing your design. Search also finds details such as **snapback** in those descriptions. **Hats & caps** under both **Apparel** and **Accessories** shows the full headwear selection. Each production method has its own entry.
 
 Choose **Screen** for an aspect ratio or **Custom** for exact dimensions. Browsing the catalog leaves the current artwork in place until you choose a product.
 

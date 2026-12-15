@@ -90,7 +90,7 @@ function createDropdowns(onClose) {
     if (!['ArrowDown', 'ArrowUp'].includes(e.key) || e.target.tagName === 'SELECT') return;
     const buttons = [
       ...current.menu.querySelectorAll(
-        '.catalog-page:not([inert]) button:not([hidden]), #variants button',
+        '.catalog-page:not([inert]) button:not([hidden],.product-description), #variants button',
       ),
     ];
     if (!buttons.length) return;

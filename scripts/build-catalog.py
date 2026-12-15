@@ -95,6 +95,13 @@ def mark_designer(record, html):
     return True
 
 
+def product_photo(detail):
+    # The template list provides a small thumbnail. The first variant's
+    # lead photo is its full-size counterpart, with its own signed URL.
+    return next((photo['url'] for variant in detail['colorVariants']
+                 for photo in variant.get('photos') or [] if photo.get('url')), None)
+
+
 def compact(entry, detail):
     assert entry['productId'] == detail['productId']
     colors = []
@@ -116,7 +123,7 @@ def compact(entry, detail):
     record = dict(id=detail['productId'], name=detail['name'].strip(), brand=detail['brand'],
                 description=description(detail.get('description')),
                 category=detail['category'], slug=detail['slug'], method=detail['productionMethod'],
-                thumbnail=entry['thumbnail'], colors=colors, areas=areas)
+                thumbnail=entry['thumbnail'], photo=product_photo(detail), colors=colors, areas=areas)
     if not any(area[4] for area in areas):
         url = 'https://products.fourthwall.com/' + quote(record['slug'], safe='')
         for suffix in ('?recommendProductionMethod=false', ''):

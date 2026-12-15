@@ -107,20 +107,37 @@ const featured = {
   'Home & Living': 'Candles',
 };
 
-function thumb(item) {
+function thumb(item, large = false) {
   const box = document.createElement('span');
   box.className = 'thumbnail';
   box.textContent = item.name.slice(0, 1);
-  if (item.thumbnail) {
+  const photo = (large && item.photo) || item.thumbnail;
+  if (photo) {
     const img = new Image();
     img.alt = '';
     img.loading = 'lazy';
     img.referrerPolicy = 'no-referrer';
-    img.onerror = () => img.remove();
-    img.src = item.thumbnail;
+    img.decoding = 'async';
+    img.onerror = () => {
+      if (item.thumbnail && img.getAttribute('src') !== item.thumbnail) img.src = item.thumbnail;
+      else img.remove();
+    };
+    img.src = photo;
     box.append(img);
   }
   return box;
+}
+
+// Left on the first column still goes back one breadcrumb level.
+export function adjacentProduct(index, key, columns, length) {
+  if (key === 'ArrowLeft') return index % columns ? index - 1 : null;
+  if (key === 'ArrowRight') return Math.min(index + 1, length - 1);
+  if (key === 'ArrowUp') return index < columns ? index : index - columns;
+  if (key === 'ArrowDown') {
+    const nextRow = index - (index % columns) + columns;
+    return nextRow >= length ? index : Math.min(length - 1, index + columns);
+  }
+  return null;
 }
 
 // Browsing changes only the path in this dropdown. Commit the selection once
@@ -338,6 +355,8 @@ export function createProductPicker({
     $('tier-summary').textContent = summary;
     tierButton.setAttribute('aria-label', 'Product tiers · ' + summary);
     scope = catalogOptions(depth ? department : '', depth === 2 ? family : '', enabled);
+    // Size the dropdown to the family, keeping its width stable while typing.
+    panel.dataset.columns = Math.min(3, Math.max(1, scope.length));
     if (depth === 0) {
       const buttons = [...departments.keys()]
         .filter((key) => visibleFamilies(key).length)
@@ -360,14 +379,17 @@ export function createProductPicker({
   }
 
   function appendPage() {
-    // A product type is a single scrollable list. Only broad search results
+    // A product type is a single scrollable grid. Only broad search results
     // need pagination. The images themselves load as they approach the viewport.
     for (const item of filtered.slice(shown, depth === 2 ? filtered.length : shown + 24)) {
+      const tile = document.createElement('div');
+      tile.className = 'product-tile';
       const button = document.createElement('button');
       const caption = document.createElement('span'),
         label = document.createElement('small');
       button.dataset.product = item.id;
       button.setAttribute('aria-pressed', String(item.id === getState().product?.id));
+      caption.className = 'product-caption';
       caption.textContent = item.name;
       const technique = methodName(item.method);
       const variants = !item.colors.length
@@ -380,19 +402,32 @@ export function createProductPicker({
           ? technique
           : technique + ' · ' + variants;
       if (!item.colors.length) label.textContent = technique;
-      const support = document.createElement('small');
-      support.className = 'product-support';
-      support.textContent = supportText(item);
-      button.dataset.tier = productSupport(item).tier;
-      caption.append(label, support);
-      if (item.description) {
-        const description = document.createElement('span');
-        description.className = 'product-description';
-        description.textContent = item.description;
-        caption.append(description);
+      const { tier } = productSupport(item);
+      button.dataset.tier = tier;
+      button.title = supportText(item);
+      caption.append(label);
+      // The default filter already labels all these products Full. Show
+      // support on individual tiles when the selection includes other tiers.
+      if (tier !== 'full' || enabled.length > 1) {
+        const support = document.createElement('small');
+        support.className = 'product-support';
+        support.textContent = tier === 'full' ? 'Full' : supportText(item);
+        caption.append(support);
       }
-      button.append(thumb(item), caption);
-      list.append(button);
+      button.append(thumb(item, true), caption);
+      tile.append(button);
+      if (item.description) {
+        // Let people read the entire description without choosing the product.
+        const description = document.createElement('button');
+        description.className = 'product-description';
+        description.setAttribute('aria-expanded', 'false');
+        const copy = document.createElement('span');
+        copy.textContent = item.description;
+        description.innerHTML = icon('down');
+        description.prepend(copy);
+        tile.append(description);
+      }
+      list.append(tile);
     }
     shown = list.children.length;
     $('more-products').hidden = shown >= filtered.length;
@@ -451,6 +486,18 @@ export function createProductPicker({
     if (button) navigate(button.id === 'catalog-back' ? depth - 1 : Number(button.dataset.depth));
   };
   panel.onkeydown = (e) => {
+    if (e.target.matches('[data-product]') && e.key.startsWith('Arrow')) {
+      const items = [...list.querySelectorAll('[data-product]')];
+      const columns = getComputedStyle(list).gridTemplateColumns.split(' ').length;
+      const index = items.indexOf(e.target);
+      const next = adjacentProduct(index, e.key, columns, items.length);
+      if (next !== null) {
+        e.preventDefault();
+        e.stopPropagation();
+        items[next].focus();
+        return;
+      }
+    }
     if (e.key === 'ArrowLeft' && depth && !e.target.matches('input,select')) {
       e.preventDefault();
       navigate(depth - 1);
@@ -489,6 +536,12 @@ export function createProductPicker({
     navigate(2);
   };
   list.onclick = (e) => {
+    const description = e.target.closest('.product-description');
+    if (description) {
+      const expanded = description.getAttribute('aria-expanded') === 'true';
+      description.setAttribute('aria-expanded', String(!expanded));
+      return;
+    }
     const id = e.target.closest('[data-product]')?.dataset.product;
     if (!id) return;
     const existing = getState().product;

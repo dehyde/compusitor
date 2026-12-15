@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { catalogOptions, matchesProduct, defaultTiers, tiers } from '../product-picker.mjs';
+import {
+  adjacentProduct,
+  catalogOptions,
+  matchesProduct,
+  defaultTiers,
+  tiers,
+} from '../product-picker.mjs';
 import {
   products,
   productSupport,
@@ -159,4 +165,31 @@ test('partial and manual workflows are opt-in even with complete print dimension
     assert.ok(catalogOptions('', item.category, [tier]).includes(item));
     assert.equal(catalogOptions('', item.category, defaultTiers).includes(item), tier === 'full');
   }
+});
+
+test('available products have a larger version of the breadcrumb photo', () => {
+  for (const item of products.values()) {
+    if (!item.thumbnail && !item.colors.length) continue;
+    const thumb = new URL(item.thumbnail);
+    const photo = new URL(item.photo);
+    assert.equal(photo.origin, thumb.origin);
+    assert.equal(photo.protocol, 'https:');
+    assert.match(photo.pathname, /\/w:720\//, item.name);
+    assert.equal(photo.pathname.split('/enc/')[1], thumb.pathname.split('/enc/')[1], item.name);
+  }
+});
+
+test('arrow keys follow the columns of the product tiles, including incomplete rows', () => {
+  for (const columns of [1, 2, 3]) {
+    const length = columns * 3 + 1;
+    assert.equal(adjacentProduct(0, 'ArrowDown', columns, length), columns);
+    assert.equal(adjacentProduct(columns, 'ArrowUp', columns, length), 0);
+    assert.equal(adjacentProduct(columns, 'ArrowLeft', columns, length), null);
+    assert.equal(adjacentProduct(0, 'ArrowRight', columns, length), 1);
+    assert.equal(adjacentProduct(length - 2, 'ArrowDown', columns, length), length - 1);
+    assert.equal(adjacentProduct(length - 1, 'ArrowDown', columns, length), length - 1);
+    assert.equal(adjacentProduct(0, 'ArrowUp', columns, length), 0);
+  }
+  assert.equal(adjacentProduct(5, 'ArrowLeft', 3, 7), 4);
+  assert.equal(adjacentProduct(1, 'ArrowUp', 3, 7), 1);
 });
