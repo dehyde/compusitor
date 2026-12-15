@@ -31,7 +31,7 @@ async function encryption(request, env, iv) {
 }
 
 export async function connect(request, env, fetcher) {
-  const { username, password } = await request.json();
+  const { username, password } = (await request.json().catch(() => null)) ?? {};
   if (
     typeof username !== 'string' ||
     !username ||
@@ -40,23 +40,51 @@ export async function connect(request, env, fetcher) {
     !password ||
     username.length + password.length > 1000
   )
-    throw Error();
+    return {
+      status: 400,
+      error: 'Enter the API username and password from Fourthwall developer settings.',
+    };
   const authorization = 'Basic ' + encode(encoder.encode(username + ':' + password));
-  const res = await fetcher('https://api.fourthwall.com/open-api/v1.0/shops/current', {
-    redirect: 'error',
-    headers: { Authorization: authorization },
-  });
-  if (!res.ok) throw Error();
-  const shop = await res.json();
-  const store = storeSlug(shop.domain);
-  if (!shop.id || !store) throw Error();
+  let res;
+  try {
+    res = await fetcher('https://api.fourthwall.com/open-api/v1.0/shops/current', {
+      headers: { Authorization: authorization },
+    });
+  } catch {
+    return { status: 502, error: 'Compusitor could not reach Fourthwall. Try again shortly.' };
+  }
+  // Only send our own messages to the browser. Upstream errors may contain
+  // authentication details, including in a redirect URL.
+  if (res.status === 401 || res.status === 403)
+    return {
+      status: 403,
+      error:
+        'Fourthwall denied access. Check the Open API username and password in developer settings.',
+    };
+  if (res.status === 429)
+    return { status: 429, error: 'Fourthwall is limiting requests. Wait a minute and try again.' };
+  if (res.status >= 300 && res.status < 400)
+    return {
+      status: 502,
+      error: 'Fourthwall returned an unexpected redirect. Compusitor stopped the connection.',
+    };
+  if (!res.ok)
+    return { status: 502, error: 'Fourthwall’s shop API is unavailable. Try again shortly.' };
+  const shop = await res.json().catch(() => null);
+  const store = storeSlug(shop?.domain);
+  if (!shop?.id || !store)
+    return {
+      status: 502,
+      error:
+        'Fourthwall returned incomplete shop details. Check the shop domain in developer settings.',
+    };
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const { key, algorithm } = await encryption(request, env, iv);
   const payload = JSON.stringify({ authorization, store, expires: Date.now() + lifetime * 1000 });
   const sealed = new Uint8Array(
     await crypto.subtle.encrypt(algorithm, key, encoder.encode(payload)),
   );
-  return cookie(encode(iv) + '.' + encode(sealed), lifetime);
+  return { cookie: cookie(encode(iv) + '.' + encode(sealed), lifetime) };
 }
 
 export async function shopSession(request, env) {

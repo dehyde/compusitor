@@ -29,6 +29,7 @@ async function login() {
     env,
     async (url, options) => {
       assert.equal(url, 'https://api.fourthwall.com/open-api/v1.0/shops/current');
+      assert.equal(options.redirect, 'manual');
       assert.equal(options.headers.Authorization, 'Basic ' + encodedCredentials);
       return Response.json({
         id: 'shp_1',
@@ -43,6 +44,49 @@ async function login() {
   assert.ok(!header.includes(password) && !header.includes(encodedCredentials));
   return header.split(';')[0];
 }
+
+test('connection errors distinguish shop access, upstream trouble and local session setup without exposing credentials', async () => {
+  const credentials = JSON.stringify({ username: 'sample', password });
+  const attempt = async (reply, status, message, config = env, body = credentials) => {
+    const response = await fourthwallRequest(request('connect', body), config, reply);
+    assert.equal(response.status, status);
+    const data = await response.json();
+    assert.match(data.error, message);
+    assert.ok(!data.error.includes(password));
+    assert.equal(response.headers.get('set-cookie'), null);
+  };
+  for (const status of [401, 403])
+    await attempt(() => new Response(password, { status }), 403, /denied access/);
+  await attempt(() => new Response(password, { status: 429 }), 429, /minute/);
+  await attempt(() => new Response(password, { status: 503 }), 502, /unavailable/);
+  await attempt(
+    () => {
+      throw Error(password);
+    },
+    502,
+    /reach Fourthwall/,
+  );
+  await attempt(() => new Response(password), 502, /shop details/);
+  await attempt(
+    () => Response.json({ id: 'shp_1', domain: 'demo.fourthwall.com' }),
+    503,
+    /secure session/,
+    { FOURTHWALL_SESSION_KEY: 'invalid' },
+  );
+  await attempt(null, 400, /username/, env, '{}');
+  await attempt(null, 400, /username/, env, '{');
+  let calls = 0;
+  await attempt(
+    (_url, opts) => {
+      calls++;
+      assert.equal(opts.redirect, 'manual');
+      return Response.redirect('https://other.test/');
+    },
+    502,
+    /redirect/,
+  );
+  assert.equal(calls, 1);
+});
 
 test('interactive shop credentials are sealed to this user and origin, expire and can be cleared', async (t) => {
   assert.equal(storeSlug('https://example.fourthwall.com/'), 'example');
@@ -77,6 +121,7 @@ function files(selection, entries) {
 function api(calls) {
   let i = 0;
   return async (url, options) => {
+    assert.equal(options.redirect, 'manual');
     const action = new URL(url).pathname.split('/').at(-1);
     calls.push(action);
     if (options.method === 'PUT') {

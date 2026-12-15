@@ -112,7 +112,8 @@ export function readSnapshot(data) {
 // The physical product (color and size) is shared. Each printable surface
 // owns its own artwork, palette, bleed and other editing controls.
 export function selectProduct(state, product) {
-  if (!product) return { product: null, otherAreas: [] };
+  if (!product)
+    return { product: null, otherAreas: [], ...(state.product ? { colorTarget: 'screen' } : {}) };
   const item = products.get(product.id);
   const current = snapshot(state);
   const previous = new Map();
@@ -139,10 +140,12 @@ function readArea(data) {
     const item = products.get(s.product.id);
     if (!item) throw Error('Unknown product');
     const clean = selectionFor(item, s.product);
-    if (
-      Object.keys(clean).some((k) => clean[k] !== s.product[k]) ||
-      details(clean).target !== s.colorTarget
-    )
+    const { target } = details(clean);
+    // Earlier files stored Screen for ink and laser areas. Upgrade only that
+    // old default, preserving the requested colors and every curve handle.
+    if (s.colorTarget === 'screen' && (target === 'print' || target === 'etch'))
+      s.colorTarget = target;
+    if (Object.keys(clean).some((k) => clean[k] !== s.product[k]) || target !== s.colorTarget)
       throw Error('Invalid product option');
     s.product = clean;
   }
@@ -177,7 +180,7 @@ function readArea(data) {
     Object.entries(flatRanges).every(([key, [, min, max]]) => inRange(s[key], min, max)) &&
     isColorMode(s.colorMode) &&
     typeof s.colorTarget === 'string' &&
-    Object.hasOwn(targets, s.colorTarget) &&
+    (Object.hasOwn(targets, s.colorTarget) || (s.product && s.colorTarget === 'etch')) &&
     isColor(s.paper) &&
     isColor(s.ink) &&
     isSpace(s.space) &&

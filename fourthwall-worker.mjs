@@ -114,7 +114,10 @@ function images(result) {
   });
 }
 
-export async function fourthwallRequest(request, env, fetcher = fetch) {
+export async function fourthwallRequest(request, env, send = fetch) {
+  // Workers reject redirect: 'error' before sending a request. Inspect each
+  // response's .ok instead, so neither credentials nor artwork follow a 3xx.
+  const fetcher = (url, init) => send(url, { ...init, redirect: 'manual' });
   const url = new URL(request.url);
   const user = request.headers.get('oai-authenticated-user-id');
   const session = await shopSession(request, env);
@@ -138,13 +141,11 @@ export async function fourthwallRequest(request, env, fetcher = fetch) {
     length <= 4096
   ) {
     try {
-      const cookie = await connect(request, env, fetcher);
+      const { cookie, error, status } = await connect(request, env, fetcher);
+      if (error) return json({ error }, status);
       return json({ enabled: true }, 200, { 'Set-Cookie': cookie });
     } catch {
-      return json(
-        { error: 'Could not connect. Check your Fourthwall API username and password.' },
-        400,
-      );
+      return json({ error: 'Compusitor could not start a secure session. Try again later.' }, 503);
     }
   }
   if (!session || !['preview', 'create', 'media'].includes(action))
@@ -171,7 +172,6 @@ export async function fourthwallRequest(request, env, fetcher = fetch) {
   async function post(path, body) {
     const response = await fetcher(endpoint + path, {
       method: 'POST',
-      redirect: 'error',
       headers: { Authorization: session.authorization, 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     });
@@ -194,7 +194,6 @@ export async function fourthwallRequest(request, env, fetcher = fetch) {
         throw Error();
       const upload = await fetcher(uploadUrl, {
         method: 'PUT',
-        redirect: 'error',
         headers: { 'Content-Type': 'image/png', 'x-goog-content-length-range': '0,' + size },
         body: await file.arrayBuffer(),
       });

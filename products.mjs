@@ -98,7 +98,10 @@ export function details(product) {
   const area = item.areas.find((a) => a.key === product.area);
   const color = item.colors.find((c) => c.name === product.color);
   const method = area?.method ?? item.method;
-  const target = method === 'EMBROIDERY' ? 'thread' : method === 'KNITTING' ? 'knit' : 'screen';
+  // A single blank can mix ink and embroidery. The area takes precedence.
+  // Full-color methods share a conservative print guide, not a device ICC.
+  const target =
+    { EMBROIDERY: 'thread', KNITTING: 'knit', LASER_ETCHED: 'etch' }[method] ?? 'print';
   const dimensions = areaSize(area, color?.sizes ?? [], product.size);
   // Knitted and all-over artwork defines its own base. Some listed colors
   // describe trim, frames or mug interiors, not the printable surface.

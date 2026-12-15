@@ -1,5 +1,5 @@
 import { details } from './products.mjs';
-import { matchMaterials, materialDots } from './print-colors.mjs';
+import { fitReference, matchMaterials, materialDots } from './print-colors.mjs';
 import {
   fromHex,
   hex,
@@ -56,8 +56,9 @@ export function sampleColors(settings, count = settings.count) {
 export function outputPalette(settings, compare = false) {
   const colors = sampleColors(settings);
   const base = baseColors({ ...settings, mode: settings.mode ?? 'flat' }, colors);
-  const target = settings.mode === 'cube' ? 'screen' : (settings.colorTarget ?? 'screen');
   const product = settings.mode === 'cube' ? null : details(settings.product);
+  const target =
+    settings.mode === 'cube' ? 'screen' : (product?.target ?? settings.colorTarget ?? 'screen');
   const anchor = productAnchor(settings);
   if (anchor) {
     const light = luminance(anchor) + 0.05;
@@ -74,12 +75,19 @@ export function outputPalette(settings, compare = false) {
       base.ink = contrast('#FFFFFF') > contrast('#000000') ? '#FFFFFF' : '#000000';
     base.paper = anchor;
   }
-  if (product?.method === 'LASER_ETCHED') colors.fill(base.ink);
+  if (target === 'etch') colors.fill(base.ink);
   const requested = [base.ink, ...colors, base.paper];
   const inks = anchor ? requested.filter((c) => c.toUpperCase() !== anchor) : requested;
   const matches = compare || target !== 'screen' ? matchMaterials(inks, anchor) : null;
-  if (target === 'screen') return { colors, base, target, requested, matches, anchor };
-  const fit = (c) => (c.toUpperCase() === anchor ? anchor : matches[target].get(c.toUpperCase()));
+  if (target === 'screen' || target === 'etch')
+    return { colors, base, target, requested, matches, anchor };
+  const fit = (c) => {
+    const key = c.toUpperCase();
+    if (key === anchor) return anchor;
+    const paint = matches[target].get(key);
+    // The holographic backing shows through white areas in Fourthwall's process.
+    return product?.method === 'HOLO_STICKER' && anchor && paint === '#FFFFFF' ? anchor : paint;
+  };
   const mapped = colors.map(fit);
   const fitted = { ink: fit(base.ink), paper: fit(base.paper) };
   // A tiny gamut can merge the two anchors, erasing a whole composition.
@@ -87,7 +95,14 @@ export function outputPalette(settings, compare = false) {
   if (product && fitted.ink === fitted.paper) {
     const chosen = new Set([...mapped, fitted.paper]);
     if (anchor) chosen.delete(anchor);
-    const bank = chosen.size < (target === 'knit' ? 4 : 6) ? materialDots[target] : [...chosen];
+    const bank =
+      target === 'print'
+        ? (product.method === 'HOLO_STICKER' ? ['#000000'] : ['#000000', '#FFFFFF']).map(
+            fitReference,
+          )
+        : chosen.size < (target === 'knit' ? 4 : 6)
+          ? materialDots[target]
+          : [...chosen];
     const contrast = (c) => Math.abs(luminance(c) - luminance(product.background ?? fitted.paper));
     const candidates = bank.filter((c) => c !== fitted.paper);
     fitted.ink = candidates.sort((a, b) => contrast(b) - contrast(a))[0] ?? fitted.ink;
@@ -137,7 +152,7 @@ export function curvePlot(settings, camera, output = outputPalette(settings)) {
     .join('');
   const constrained = output.target !== 'screen';
   const location = (color) => controlPosition(space, fromHex(color));
-  const cloud = materialDots[output.target]
+  const cloud = (materialDots[output.target] ?? [])
     .map((color) => {
       const [x, y] = project(location(color));
       return `<circle cx="${x}" cy="${y}" r="${output.target === 'print' ? 1.6 : 3.5}" fill="${color}"/>`;

@@ -606,7 +606,9 @@ for (const [key, name] of Object.entries(targets)) {
   button.type = 'button';
   button.dataset.target = key;
   button.innerHTML = name + '<span></span>';
-  button.onclick = () => change({ colorTarget: key });
+  button.onclick = () => {
+    if (!state.product) change({ colorTarget: key });
+  };
   limits.append(button);
 }
 const modeLabels = Array.from($('color-mode').options, (o) => o.textContent);
@@ -640,24 +642,50 @@ function updateLimits({ matches, target, requested, anchor }, colors) {
       )
       .join('');
   }
-  for (const btn of limits.children) {
-    const key = btn.dataset.target;
-    btn.disabled = Boolean(product) && key !== target;
-    btn.setAttribute('aria-pressed', String(key === target));
-    const n = matches.counts[key];
-    btn.lastElementChild.textContent = key === 'screen' ? 'Original' : n + '/' + total + ' close';
-    btn.classList.toggle('all-close', n === total);
-    btn.title =
-      key === 'screen'
-        ? 'Original sRGB colors'
-        : targets[key] + ' · ' + n + ' of ' + total + ' original colors are close';
+  limits.hidden = !!product;
+  $('product-limit').hidden = !product;
+  if (product) {
+    const method = methodName(product.method);
+    writeLimit('print-method', method);
+    $('product-limit').setAttribute('aria-label', method + ' pinned to this print area');
+    writeLimit(
+      'print-guide',
+      {
+        print: 'CMYK estimate · sRGB export',
+        thread: '15 thread colors',
+        knit: '36 yarn colors',
+        etch: 'Single color',
+      }[target],
+    );
+  } else {
+    for (const btn of limits.children) {
+      const key = btn.dataset.target;
+      btn.setAttribute('aria-pressed', String(key === target));
+      const n = matches.counts[key];
+      btn.lastElementChild.textContent = key === 'screen' ? 'Original' : n + '/' + total + ' close';
+      btn.classList.toggle('all-close', n === total);
+      btn.title =
+        key === 'screen'
+          ? 'Original sRGB colors'
+          : targets[key] + ' · ' + n + ' of ' + total + ' original colors are close';
+    }
   }
   const n = new Set(inks).size;
+  const adjusted = new Set(
+    requested
+      .filter((c, i) => c.toUpperCase() !== colors[i].toUpperCase())
+      .map((c) => c.toUpperCase()),
+  ).size;
   const descriptions = {
     screen: 'Close to original · ΔE76 ≤ 5',
-    print: 'Coated paper guide · sRGB output',
+    print: product
+      ? adjusted
+        ? adjusted + ' of ' + total + ' colors adjusted'
+        : 'No adjustments'
+      : 'Coated paper guide · sRGB output',
     thread: n + ' of 6 threads · Swatch estimate',
     knit: n + ' of 4 yarns · Swatch estimate',
+    etch: 'Monochrome artwork',
   };
   writeLimit(
     'match-note',
@@ -665,30 +693,33 @@ function updateLimits({ matches, target, requested, anchor }, colors) {
       ? 'Ink and paper match'
       : descriptions[target],
   );
-  const merges = total - n;
+  const merges = Math.max(0, total - n);
+  const guidance = {
+    DTFX: 'Film transfers hold bright colors well, even on dark fabric.',
+    DTG: 'Bright reds and yellows can soften on dark fabric.',
+    SUBLIMATION: 'Dye colors can appear darker after transfer.',
+    ALL_OVER_PRINT: 'Dye colors can appear darker on polyester.',
+    HOLO_STICKER: 'White areas reveal the holographic backing.',
+  };
   const notes = {
     screen:
       garmentAdvice(inks) +
       ' Sample posters and mugs to check color. CMYK uses a coated paper reference.',
-    print:
-      'FOGRA39 simulates coated offset paper. Check Fourthwall shirts, posters and mugs with a sample.',
+    print: product
+      ? (guidance[product.method] ?? 'Check color with a physical sample.') +
+        ' The guide uses coated paper as a reference. Actual colors may vary.'
+      : 'FOGRA39 simulates coated offset paper. Check Fourthwall shirts, posters and mugs with a sample.',
     thread: 'Fourthwall lists 15 thread colors. Actual stitches can vary.',
     knit: 'Based on Fourthwall’s 36 yarn swatches. Trim and base count toward the limit.',
+    etch: 'The curve uses one contrasting color to show where the surface will be etched.',
   };
   const changeNote = merges
     ? merges === 1
       ? 'One fewer color. '
       : merges + ' fewer colors. '
     : '';
-  writeLimit(
-    'product-advice',
-    (product ? methodName(product.method) + ' · ' : '') +
-      changeNote +
-      (product?.method === 'LASER_ETCHED'
-        ? 'Single-color artwork for laser etching.'
-        : notes[target]),
-  );
-  if (target !== 'screen')
+  writeLimit('product-advice', changeNote + notes[target]);
+  if (target !== 'screen' && target !== 'etch')
     $('color-mode').options[0].textContent = anchor
       ? 'Nearest black or white'
       : 'Nearest black & white';
@@ -710,7 +741,12 @@ function drawPalette(output = outputPalette(state, dialog.open && state.mode ===
     target,
     anchor,
   } = output;
-  $('palette-name').textContent = target === 'screen' ? 'Color curve' : targets[target];
+  const product = state.mode === 'flat' && details(state.product);
+  $('palette-name').textContent = product
+    ? methodName(product.method)
+    : target === 'screen'
+      ? 'Color curve'
+      : targets[target];
   $('space-label').textContent =
     (state.space === 'lab' ? 'Lab' : state.space.toUpperCase()) + ' · ' + state.count + ' samples';
   const colors = [ink, ...samples, paper];

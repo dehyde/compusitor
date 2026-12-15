@@ -1401,6 +1401,32 @@ input[type='color']::-webkit-color-swatch {
   font-size: 11px;
   font-weight: 550;
 }
+#product-limit,
+#product-limit strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#product-limit {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding: 7px 10px;
+  border-radius: 7px;
+  background: #edf3e2;
+  color: #465536;
+  font-size: 12px;
+  line-height: 1.25;
+}
+#product-limit strong {
+  color: #29341f;
+  font-size: 13px;
+}
+#product-limit i,
+#product-limit svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+}
 #color-targets {
   display: grid;
   grid-template-columns: 0.85fr 1.16fr 1.15fr 1fr;
@@ -1798,11 +1824,6 @@ input[type='color']::-webkit-color-swatch {
   box-shadow:
     0 0 0 1px white,
     0 0 0 3px #282d25;
-}
-#color-targets button:disabled {
-  color: #73766c;
-  opacity: 0.68;
-  cursor: default;
 }
 @media (max-width: 1070px) {
   .intro {

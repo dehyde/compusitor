@@ -199,9 +199,18 @@ export function createTransfer(getState, menus) {
         api + '?action=' + (disconnect ? 'disconnect' : 'connect'),
         request,
       );
-      if (!response.ok) throw Error();
+      if (!response.ok) {
+        const data = await response.json().catch(() => null);
+        message.textContent = data?.error || 'Reopen the signed-in site and try again.';
+        return;
+      }
       session = await readSession();
-      if (Boolean(session.enabled) === disconnect) throw Error();
+      if (Boolean(session.enabled) === disconnect) {
+        message.textContent = disconnect
+          ? 'Could not confirm disconnection.'
+          : 'Fourthwall verified your shop, but the session was lost. Allow cookies for this site and reconnect.';
+        return;
+      }
       clearForm();
       result = null;
       preview.render(details(getState().product), true);
@@ -210,7 +219,7 @@ export function createTransfer(getState, menus) {
     } catch {
       message.textContent = disconnect
         ? 'Could not confirm disconnection.'
-        : 'Could not connect. Check the API credentials and allow site cookies.';
+        : 'Could not reach Compusitor to confirm the connection. Check your network and reload.';
     } finally {
       busy = false;
       updatePanel();

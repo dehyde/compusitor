@@ -145,7 +145,7 @@ export function inReference(color) {
 const cell = (i) => [i >> 10, (i >> 5) & 31, i & 31].map((c) => c * 8);
 const center = (i) => cell(i).map((c) => (c + 3.5) / 255);
 let candidates;
-function fitReference(color) {
+export function fitReference(color) {
   if (inReference(color)) return color;
   // Keep achromatic artwork neutral, even at the edge of the black point.
   if (/^#(..)\1\1$/i.test(color)) {

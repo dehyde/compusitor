@@ -15,6 +15,7 @@ import { readSnapshot, selectProduct } from '../compositions.mjs';
 import { variation } from '../variation.mjs';
 import { renderFlat, tileSpanLimit, partition } from '../flat.mjs';
 import { outputPalette, curveStops, curvePlot, sampleColors } from '../palette.mjs';
+import { inReference, threads } from '../print-colors.mjs';
 import { homeCamera } from '../vendor/color-coordinates/camera.mjs';
 import { fourthwallRequest } from '../fourthwall-worker.mjs';
 
@@ -61,11 +62,71 @@ test('all published templates, color-specific sizes and print regions fit the ed
         assert.deepEqual(current.product, selection);
         assert.equal(
           current.colorTarget,
-          area.method === 'EMBROIDERY' ? 'thread' : area.method === 'KNITTING' ? 'knit' : 'screen',
+          { EMBROIDERY: 'thread', KNITTING: 'knit', LASER_ETCHED: 'etch' }[area.method] ?? 'print',
         );
       }
     }
   }
+});
+
+test('the Walnut Frame Cap pins DTFx print colors while leaving its fabric and editable curve intact', () => {
+  const cap = settings('AS Colour Frame Cap', { color: 'Walnut' });
+  assert.equal(details(cap.product).method, 'DTFX');
+  assert.equal(cap.colorTarget, 'print');
+  const vivid = { ...cap, stops: ['#00FF00', '#0000FF', '#FF00FF', '#FF0000'] };
+  const legacy = { ...vivid, colorTarget: 'screen' };
+  const migrated = readSnapshot(legacy);
+  assert.deepEqual(migrated, vivid);
+  assert.throws(() => readSnapshot({ ...cap, colorTarget: 'knit' }));
+  for (const s of [
+    legacy,
+    migrated,
+    ...Array.from({ length: 10 }, (_, i) => ({ ...cap, ...variation(cap, i) })),
+  ]) {
+    const out = outputPalette(s);
+    assert.equal(out.target, 'print');
+    assert.equal(out.base.paper, '#533E32');
+    assert.ok([out.base.ink, ...out.colors].every(inReference));
+  }
+  assert.notEqual(outputPalette(vivid).colors[0], '#00FF00');
+  const free = { ...vivid, ...selectProduct(vivid, null) };
+  assert.equal(outputPalette(free).target, 'screen');
+  assert.equal(outputPalette(free).colors[0], '#00FF00');
+});
+
+test('mixed methods follow the active area in existing gallery entries and after switching', () => {
+  const shirt = [...products.values()].find(
+    (i) =>
+      i.areas.some((a) => a.method === 'DTG') && i.areas.some((a) => a.method === 'EMBROIDERY'),
+  );
+  const selection = (method) =>
+    selectionFor(shirt, { area: shirt.areas.find((a) => a.method === method).key });
+  const stitched = selectProduct(example(), selection('EMBROIDERY'));
+  for (const area of stitched.otherAreas)
+    if (details(area.product).method === 'DTG') area.colorTarget = 'screen';
+  const restored = readSnapshot(stitched);
+  assert.equal(restored.colorTarget, 'thread');
+  assert.ok(outputPalette(restored).colors.every((c) => Object.values(threads).includes(c)));
+  const printed = selectProduct(restored, selection('DTG'));
+  assert.equal(printed.colorTarget, 'print');
+  assert.equal(outputPalette(printed).target, 'print');
+  assert.equal(selectProduct(printed, selection('EMBROIDERY')).colorTarget, 'thread');
+});
+
+test('laser artwork stays monochrome and white holographic sticker ink leaves the backing visible', () => {
+  const cup = settings('Corzo Copper Vacuum Insulated Cup');
+  const etched = outputPalette(cup);
+  assert.equal(etched.target, 'etch');
+  assert.ok(etched.colors.every((c) => c === etched.base.ink));
+  assert.equal(readSnapshot({ ...cup, colorTarget: 'screen' }).colorTarget, 'etch');
+  assert.throws(() => readSnapshot({ ...example(), colorTarget: 'etch' }));
+  const sticker = {
+    ...settings('Kiss-Cut Holographic Sticker Sheet'),
+    stops: ['#FFFFFF', '#CCCCCC', '#FF00FF', '#111111'],
+  };
+  const output = outputPalette(sticker);
+  assert.equal(output.colors[0], output.anchor);
+  assert.notEqual(output.base.ink, output.anchor);
 });
 test('poster sizes and equal trim allowances are derived in both directions without double bleed', () => {
   const poster = settings('Enhanced Matte Paper Poster', { size: '12" x 16"' });
@@ -248,7 +309,11 @@ test('product changes move the plotted endpoint and resample each surface withou
     for (const space of ['rgb', 'lab', 'hsl']) {
       const s = { ...design, count: 2, shift: 35, space };
       const manual = { ...s, product: null, stops: [...s.stops.slice(0, 3), '#F6EBCD'] };
-      assert.deepEqual(outputPalette(s).colors, sampleColors(manual, 3).slice(0, 2));
+      assert.deepEqual(
+        outputPalette(s).requested.slice(1, -1),
+        sampleColors(manual, 3).slice(0, 2),
+      );
+      assert.ok(outputPalette(s).colors.every(inReference));
       assert.deepEqual(curvePlot(s, homeCamera()).handles, curvePlot(manual, homeCamera()).handles);
       assert.notDeepEqual(
         outputPalette(s).colors,
