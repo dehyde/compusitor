@@ -20,17 +20,36 @@ export const palettes = [
 ];
 
 export const plotSize = { width: 340, height: 214 };
+
+// Keep the user's free endpoint in the document so leaving a product restores it.
+export function productAnchor(settings) {
+  if (settings.mode === 'cube') return null;
+  return details(settings.product)?.background?.toUpperCase() ?? null;
+}
+export function productLocks(anchor, key) {
+  return !!anchor && (key === 'stop:3' || key === 'productColor');
+}
+export function curveStops(settings) {
+  const anchor = productAnchor(settings);
+  return anchor ? [...settings.stops.slice(0, 3), anchor] : settings.stops;
+}
 function samples(settings, count, positions) {
   return samplePaletteCurve(
-    settings.stops.map(fromHex),
+    curveStops(settings).map(fromHex),
     spaces[settings.space],
     count,
     positions,
     settings.freeHandles,
   );
 }
+function swatchSamples(settings, count) {
+  // The material already occupies the last swatch. Keep the requested number
+  // of printable samples before it, including an interior sample at count 2.
+  const positions = palettePositions(count + (productAnchor(settings) ? 1 : 0), settings.shift);
+  return samples(settings, count, positions.slice(0, count));
+}
 export function sampleColors(settings, count = settings.count) {
-  return samples(settings, count, palettePositions(count, settings.shift)).map((p) => hex(p.rgb));
+  return swatchSamples(settings, count).map((p) => hex(p.rgb));
 }
 // Preserve the curve and its handles. Only the sampled output colors change.
 // Print targets belong to flat art. Box Matrix keeps its original palette.
@@ -39,24 +58,35 @@ export function outputPalette(settings, compare = false) {
   const base = baseColors({ ...settings, mode: settings.mode ?? 'flat' }, colors);
   const target = settings.mode === 'cube' ? 'screen' : (settings.colorTarget ?? 'screen');
   const product = settings.mode === 'cube' ? null : details(settings.product);
-  if (product?.background && settings.colorMode === 'pure') {
-    const [r, g, b] = product.background
-      .slice(1)
-      .match(/../g)
-      .map((c) => parseInt(c, 16));
-    if (r * 299 + g * 587 + b * 114 < 128000) [base.ink, base.paper] = [base.paper, base.ink];
+  const anchor = productAnchor(settings);
+  if (anchor) {
+    const light = luminance(anchor) + 0.05;
+    const contrast = (c) => {
+      const ink = luminance(c) + 0.05;
+      return Math.max(ink, light) / Math.min(ink, light);
+    };
+    if (
+      ['pure', 'luminance'].includes(settings.colorMode) &&
+      contrast(base.paper) > contrast(base.ink)
+    )
+      base.ink = base.paper;
+    if (base.ink.toUpperCase() === anchor)
+      base.ink = contrast('#FFFFFF') > contrast('#000000') ? '#FFFFFF' : '#000000';
+    base.paper = anchor;
   }
   if (product?.method === 'LASER_ETCHED') colors.fill(base.ink);
   const requested = [base.ink, ...colors, base.paper];
-  const matches = compare || target !== 'screen' ? matchMaterials(requested) : null;
-  if (target === 'screen') return { colors, base, target, requested, matches };
-  const fit = (c) => matches[target].get(c.toUpperCase());
+  const inks = anchor ? requested.filter((c) => c.toUpperCase() !== anchor) : requested;
+  const matches = compare || target !== 'screen' ? matchMaterials(inks, anchor) : null;
+  if (target === 'screen') return { colors, base, target, requested, matches, anchor };
+  const fit = (c) => (c.toUpperCase() === anchor ? anchor : matches[target].get(c.toUpperCase()));
   const mapped = colors.map(fit);
   const fitted = { ink: fit(base.ink), paper: fit(base.paper) };
   // A tiny gamut can merge the two anchors, erasing a whole composition.
   // Retain the snapped colors, using a contrasting material within the budget.
   if (product && fitted.ink === fitted.paper) {
     const chosen = new Set([...mapped, fitted.paper]);
+    if (anchor) chosen.delete(anchor);
     const bank = chosen.size < (target === 'knit' ? 4 : 6) ? materialDots[target] : [...chosen];
     const contrast = (c) => Math.abs(luminance(c) - luminance(product.background ?? fitted.paper));
     const candidates = bank.filter((c) => c !== fitted.paper);
@@ -68,6 +98,7 @@ export function outputPalette(settings, compare = false) {
     target,
     requested,
     matches,
+    anchor,
   };
 }
 
@@ -81,7 +112,7 @@ function plotTransform(camera) {
 }
 function positions(settings) {
   const space = spaces[settings.space];
-  return settings.stops.map((color, i) =>
+  return curveStops(settings).map((color, i) =>
     controlPosition(space, fromHex(color), settings.freeHandles[i]),
   );
 }
@@ -98,7 +129,7 @@ export function curvePlot(settings, camera, output = outputPalette(settings)) {
   const space = spaces[settings.space];
   const handles = positions(settings);
   const points = samples(settings, 100, null);
-  const dots = samples(settings, settings.count, palettePositions(settings.count, settings.shift));
+  const dots = swatchSamples(settings, settings.count);
   const frame = space.frame.map((edge) => `<path d="${path(edge)}"/>`).join('');
   const curve = points
     .slice(1)

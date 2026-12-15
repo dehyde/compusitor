@@ -1,4 +1,5 @@
 import { motifs, weightLevels } from './flat.mjs';
+import { curveStops, productAnchor, productLocks } from './palette.mjs';
 
 export function setupPins({ getState, change, icon }) {
   const $ = (id) => document.getElementById(id);
@@ -15,13 +16,12 @@ export function setupPins({ getState, change, icon }) {
     b.className = 'pin';
     b.type = 'button';
     b.dataset.pin = key;
-    b.innerHTML = icon('pin');
-    b.setAttribute('aria-label', 'Pin ' + label);
-    b.title = 'Keep ' + label + ' when generating a variation';
+    b.dataset.label = label;
     buttons.push(b);
     b.onclick = (e) => {
       e.stopPropagation();
       e.preventDefault();
+      if (b.disabled) return;
       const pins = new Set(getState().pins);
       const group = parent(key);
       if (group && pins.has(group)) {
@@ -80,12 +80,24 @@ export function setupPins({ getState, change, icon }) {
   }
   return function render() {
     const state = getState();
+    const anchor = productAnchor(state);
+    const stops = curveStops(state);
     for (const b of buttons) {
-      const key = b.dataset.pin;
+      const { pin: key, label } = b.dataset;
       b.hidden = state.mode !== 'flat' || (key === 'frameIndex' && !state.solidFrame);
-      const effective = state.pins.includes(key) || state.pins.includes(parent(key));
+      const locked = productLocks(anchor, key);
+      if (!b.firstChild || locked !== b.disabled) {
+        b.disabled = locked;
+        b.innerHTML = icon(locked ? 'lock' : 'pin');
+      }
+      const effective = locked || state.pins.includes(key) || state.pins.includes(parent(key));
+      const message = locked
+        ? state.product.color + ' is locked to the product. Change it in the product color menu.'
+        : '';
+      b.title = message || 'Keep ' + label + ' when generating a variation';
+      b.setAttribute('aria-label', message || 'Pin ' + label);
       b.setAttribute('aria-pressed', String(effective));
-      if (key.startsWith('stop:')) b.style.setProperty('--point', state.stops[Number(key.at(-1))]);
+      if (key.startsWith('stop:')) b.style.setProperty('--point', stops[Number(key.at(-1))]);
     }
   };
 }

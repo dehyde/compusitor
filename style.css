@@ -485,6 +485,15 @@ input[type='range']::-moz-range-thumb {
 .swatches span {
   flex: 1;
 }
+.swatches .product-anchor {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+}
+.product-anchor svg {
+  width: min(15px, 90%);
+  stroke-width: 2;
+}
 .edit-btn {
   width: 100%;
   background: #fff;
@@ -1802,6 +1811,15 @@ input[type='color']::-webkit-color-swatch {
 .pin:is([aria-pressed='true']) svg {
   transform: none;
   fill: currentColor;
+}
+.pin:disabled,
+.plot-point:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.pin:disabled[aria-pressed='true'] svg {
+  fill: none;
+  stroke-width: 2;
 }
 .range-label {
   gap: 4px;

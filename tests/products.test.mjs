@@ -11,10 +11,11 @@ import {
 } from '../products.mjs';
 import { artboardSize, validArtboard } from '../artboard.mjs';
 import { example } from '../print-study/materials.mjs';
-import { readSnapshot } from '../compositions.mjs';
+import { readSnapshot, selectProduct } from '../compositions.mjs';
 import { variation } from '../variation.mjs';
 import { renderFlat, tileSpanLimit, partition } from '../flat.mjs';
-import { outputPalette } from '../palette.mjs';
+import { outputPalette, curveStops, curvePlot, sampleColors } from '../palette.mjs';
+import { homeCamera } from '../vendor/color-coordinates/camera.mjs';
 import { fourthwallRequest } from '../fourthwall-worker.mjs';
 
 const product = (name, opts) =>
@@ -212,9 +213,70 @@ test('server transfer requires the connected owner and uses one hidden product, 
   assert.equal(calls.length, 4);
 });
 
-test('only vary unpinned product attributes and avoid resetting a manual bleed when switching garment color', () => {
+test('the product surface fixes the curve end, including when output and palette are unpinned', () => {
+  const initial = settings('Econscious Organic Cotton Tote', { color: 'Oyster', area: 'front' });
+  let state = { ...initial, pins: [], bleedMm: 1 };
+  const varied = new Set();
+  for (let i = 0; i < 25; i++) {
+    state = readSnapshot({ ...state, ...variation(state, i) });
+    assert.equal(state.product.color, 'Oyster');
+    assert.equal(curveStops(state)[3], '#F6EBCD');
+    assert.equal(outputPalette(state).base.paper, '#F6EBCD');
+    assert.equal(state.stops[3], initial.stops[3]);
+    assert.deepEqual(state.pins, []);
+    varied.add(curveStops(state)[2]);
+  }
+  assert.ok(varied.size > 1);
+  const free = { ...state, ...selectProduct(state, null) };
+  assert.equal(curveStops(free)[3], initial.stops[3]);
+  assert.equal(outputPalette(free).anchor, null);
+  assert.notEqual(variation(free, 91).stops[3], initial.stops[3]);
+});
+
+test('product changes move the plotted endpoint and resample each surface without overwriting edits', () => {
+  const tote = settings('Econscious Organic Cotton Tote', { color: 'Black', area: 'front' });
+  const state = { ...tote, ...selectProduct(tote, tote.product), bleedMm: 1 };
+  state.otherAreas[0].stops[0] = '#DEADAB';
+  const updated = readSnapshot({
+    ...state,
+    ...selectProduct(state, { ...state.product, color: 'Oyster' }),
+  });
+  assert.equal(updated.bleedMm, 1);
+  assert.equal(updated.otherAreas[0].stops[0], '#DEADAB');
+  for (const design of [updated, ...updated.otherAreas]) {
+    assert.equal(outputPalette(design).anchor, '#F6EBCD');
+    for (const space of ['rgb', 'lab', 'hsl']) {
+      const s = { ...design, count: 2, shift: 35, space };
+      const manual = { ...s, product: null, stops: [...s.stops.slice(0, 3), '#F6EBCD'] };
+      assert.deepEqual(outputPalette(s).colors, sampleColors(manual, 3).slice(0, 2));
+      assert.deepEqual(curvePlot(s, homeCamera()).handles, curvePlot(manual, homeCamera()).handles);
+      assert.notDeepEqual(
+        outputPalette(s).colors,
+        outputPalette({ ...s, product: tote.product }).colors,
+      );
+    }
+  }
+});
+
+test('a material is a single locked swatch outside the printable thread budget', () => {
+  const cap = settings('Comfort Colors Rope Cap', { color: 'Moss' });
+  for (const colorMode of ['pure', 'luminance', 'endpoints', 'random', 'custom']) {
+    const state = { ...cap, count: 12, colorMode };
+    const { colors, base, requested, matches, anchor } = outputPalette(state, true);
+    assert.equal(base.paper, '#515C52');
+    assert.equal(requested.at(-1), anchor);
+    assert.ok(!matches.wanted.includes(anchor));
+    assert.ok(!matches.thread.has(anchor));
+    assert.equal(colors.length, 12);
+    assert.ok(new Set([base.ink, ...colors]).size <= 6);
+    assert.ok(!colors.includes(anchor));
+    assert.doesNotMatch(renderFlat({ ...state, ...base }, colors), /#515c52/i);
+  }
+});
+
+test('unpinned trim colors still vary independently of print area, size and custom bleed', () => {
   const s = {
-    ...settings('Econscious Organic Cotton Tote'),
+    ...settings('Ceramic Mug with Color Inside'),
     pins: ['productArea', 'productSize'],
     bleedMm: 1,
   };

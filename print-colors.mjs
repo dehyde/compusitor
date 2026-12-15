@@ -68,7 +68,7 @@ const distance = ([l, a, b], [x, y, z]) => Math.hypot(l - x, a - y, b - z);
 // Find the subset minimizing the sum of nearest CIE76 distances. Count each
 // distinct paint once, so that small accents matter as much as the paper.
 // At most C(36,4) = 58,905 sets, pruned if the nearest possible choices fit.
-export function fitSwatches(colors, swatches, limit) {
+export function fitSwatches(colors, swatches, limit, substrate = null) {
   const targets = swatches.map(lab);
   const costs = colors.map((hex) => {
     const point = lab(hex);
@@ -76,7 +76,9 @@ export function fitSwatches(colors, swatches, limit) {
   });
   const closest = costs.map((row) => row.indexOf(Math.min(...row)));
   let indices = [...new Set(closest)];
-  if (indices.length > limit) {
+  // A match to the fabric exposes it through the mask, using no thread.
+  const ground = swatches.indexOf(substrate);
+  if (indices.filter((i) => i !== ground).length > limit) {
     // A swatch that loses to the same alternative for every input can
     // never improve the solution. Prune before enumerating combinations
     // to keep the live curve responsive on touch devices.
@@ -84,6 +86,7 @@ export function fitSwatches(colors, swatches, limit) {
       .map((_, i) => i)
       .filter(
         (i) =>
+          i !== ground &&
           !targets.some(
             (_, j) =>
               i !== j &&
@@ -91,10 +94,11 @@ export function fitSwatches(colors, swatches, limit) {
               (j < i || costs.some((row) => row[j] < row[i])),
           ),
       );
-    const chosen = [];
+    const chosen = ground < 0 ? [] : [ground];
+    const slots = limit + chosen.length;
     let best = Infinity;
     function search(start) {
-      if (chosen.length === limit) {
+      if (chosen.length === slots) {
         let total = 0;
         for (const row of costs) {
           let nearest = Infinity;
@@ -106,7 +110,7 @@ export function fitSwatches(colors, swatches, limit) {
         indices = [...chosen];
         return;
       }
-      for (let i = start; i <= useful.length - limit + chosen.length; i++) {
+      for (let i = start; i <= useful.length - slots + chosen.length; i++) {
         chosen.push(useful[i]);
         search(i + 1);
         chosen.pop();
@@ -194,11 +198,11 @@ for (let r = 0; r < 32; r += 4)
 // Share a single set of palette matches between artwork, plot and swatches.
 // Camera moves and geometry edits do not change palette distances.
 let last;
-export function matchMaterials(colors) {
+export function matchMaterials(colors, substrate = null) {
   const wanted = [...new Set(colors.map((c) => c.toUpperCase()))];
-  const key = wanted.join('');
+  const key = (substrate ?? '') + '/' + wanted.join('');
   if (last?.key === key) return last;
-  const thread = fitSwatches(wanted, materialDots.thread, 6);
+  const thread = fitSwatches(wanted, materialDots.thread, 6, substrate);
   const knit = fitSwatches(wanted, yarns, 4);
   const print = new Map(wanted.map((c) => [c, fitReference(c)]));
   const close = (map) => wanted.filter((c) => distance(lab(c), lab(map.get(c))) <= 5).length;

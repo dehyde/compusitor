@@ -69,6 +69,16 @@ test('exact input swatches pass and duplicates do not consume extra thread or ya
   assert.deepEqual([...match.values()], [threads['Kiwi Green'], threads['Kiwi Green']]);
 });
 
+test('a near-white sample can use white fabric while six other threads remain available', () => {
+  const threadsInUse = Object.values(threads).slice(1, 7);
+  const colors = ['#FEFEFE', ...threadsInUse];
+  const onFabric = matchMaterials(colors, '#FFFFFF');
+  assert.deepEqual([...onFabric.thread.values()], ['#FFFFFF', ...threadsInUse]);
+  assert.equal(new Set(matchMaterials(colors).thread.values()).size, 6);
+  const more = matchMaterials([...colors, threads.Maroon], '#FFFFFF');
+  assert.equal(new Set([...more.thread.values()].filter((c) => c !== '#FFFFFF')).size, 6);
+});
+
 test('coated offset reference is conservative, neutral and idempotent', () => {
   assert.ok(inReference('#FFFFFF') && inReference('#777777'));
   assert.ok(!inReference('#00FF00') && !inReference('#BCF557'));

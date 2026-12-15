@@ -14,7 +14,7 @@ import {
   originalWeights,
   strokeWidth,
 } from './flat.mjs';
-import { palettes, outputPalette } from './palette.mjs';
+import { palettes, outputPalette, luminance } from './palette.mjs';
 import { targets, garmentAdvice } from './print-colors.mjs';
 import {
   flatRanges,
@@ -162,6 +162,7 @@ function updateHistory() {
 }
 
 const iconPaths = {
+  lock: '<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 15v2"/>',
   gallery:
     '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
   pin: '<path d="M8 3h8l-1 7 4 4v1H5v-1l4-4-1-7Zm4 12v6"/>',
@@ -533,19 +534,24 @@ for (const [key, name] of Object.entries(targets)) {
   button.onclick = () => change({ colorTarget: key });
   limits.append(button);
 }
-function updateLimits({ matches, target, requested }, colors) {
+const modeLabels = Array.from($('color-mode').options, (o) => o.textContent);
+function updateLimits({ matches, target, requested, anchor }, colors) {
   $('print-limits').hidden = state.mode !== 'flat';
   $('product-advice').hidden = state.mode !== 'flat';
-  if (state.mode !== 'flat') {
-    $('color-mode').options[0].textContent = 'Pure black & white';
-    return;
-  }
+  $('mode-label').textContent = anchor ? 'Ink' : 'Light & dark';
+  const labels = anchor
+    ? ['Black or white', 'Curve start', 'Random sample', 'Lightest or darkest', 'Saved ink']
+    : modeLabels;
+  for (const [i, label] of labels.entries()) $('color-mode').options[i].textContent = label;
+  $('color-mode').disabled = false;
+  if (state.mode !== 'flat') return;
   const product = details(state.product);
   const total = matches.wanted.length;
+  const inks = colors.filter((c) => c.toUpperCase() !== anchor);
   $('color-mode').disabled = product?.method === 'LASER_ETCHED';
   $('material-bank').hidden = !['thread', 'knit'].includes(target);
   if (!$('material-bank').hidden) {
-    const picked = new Set(colors);
+    const picked = new Set(inks);
     $('material-bank').innerHTML = materialDots[target]
       .map(
         (c) =>
@@ -571,7 +577,7 @@ function updateLimits({ matches, target, requested }, colors) {
         ? 'Original sRGB colors'
         : targets[key] + ' · ' + n + ' of ' + total + ' original colors are close';
   }
-  const n = new Set(colors).size;
+  const n = new Set(inks).size;
   const descriptions = {
     screen: 'Close to original · ΔE76 ≤ 5',
     print: 'Coated paper guide · sRGB output',
@@ -587,7 +593,7 @@ function updateLimits({ matches, target, requested }, colors) {
   const merges = total - n;
   const notes = {
     screen:
-      garmentAdvice(colors) +
+      garmentAdvice(inks) +
       ' Sample posters and mugs to check color. CMYK uses a coated paper reference.',
     print:
       'FOGRA39 simulates coated offset paper. Check Fourthwall shirts, posters and mugs with a sample.',
@@ -607,8 +613,10 @@ function updateLimits({ matches, target, requested }, colors) {
         ? 'Single-color artwork for laser etching.'
         : notes[target]),
   );
-  $('color-mode').options[0].textContent =
-    target === 'screen' ? 'Pure black & white' : 'Nearest black & white';
+  if (target !== 'screen')
+    $('color-mode').options[0].textContent = anchor
+      ? 'Nearest black or white'
+      : 'Nearest black & white';
   $('dialog-swatches').classList.toggle('limited', target !== 'screen');
   for (const [i, swatch] of Array.from($('dialog-swatches').children).entries()) {
     const from = requested[i];
@@ -625,31 +633,35 @@ function drawPalette(output = outputPalette(state, dialog.open && state.mode ===
     colors: samples,
     base: { ink, paper },
     target,
+    anchor,
   } = output;
   $('palette-name').textContent = target === 'screen' ? 'Color curve' : targets[target];
   $('space-label').textContent =
     (state.space === 'lab' ? 'Lab' : state.space.toUpperCase()) + ' · ' + state.count + ' samples';
   const colors = [ink, ...samples, paper];
-  const display = colors.slice();
-  if (state.mode === 'flat' && details(state.product)?.background)
-    display[display.length - 1] = details(state.product).background;
-  const strip = display
-    .map((c) => '<span style="background-color:' + c + '" title="' + c + '"></span>')
+  const strip = colors
+    .map((c, i) => {
+      if (anchor && i === colors.length - 1) {
+        const contrast = luminance(c) > 0.179 ? 'black' : 'white';
+        return `<span class="product-anchor" style="background-color:${c};color:${contrast}" title="Locked product color · ${c}">${icon('lock')}</span>`;
+      }
+      return '<span style="background-color:' + c + '" title="' + c + '"></span>';
+    })
     .join('');
+  const label =
+    'Print palette. Ink ' +
+    ink +
+    ', curve samples ' +
+    samples.join(', ') +
+    (anchor ? ', locked product color ' + state.product.color + ' ' : ', paper ') +
+    paper;
   $('swatches').innerHTML = strip;
+  $('swatches').setAttribute('aria-label', label);
   renderCurveView(output);
   if (!dialog.open) return;
   $('dialog-swatches').innerHTML = strip;
   updateLimits(output, colors);
-  $('dialog-swatches').setAttribute(
-    'aria-label',
-    'Print palette. Ink ' +
-      ink +
-      ', curve samples ' +
-      colors.slice(1, -1).join(', ') +
-      ', paper ' +
-      paper,
-  );
+  $('dialog-swatches').setAttribute('aria-label', label);
   for (const btn of $('spaces').children)
     btn.setAttribute('aria-pressed', String(btn.dataset.space === state.space));
   $('color-mode').value = state.colorMode;

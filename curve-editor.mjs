@@ -1,6 +1,13 @@
 import { homeCamera, orbit } from './vendor/color-coordinates/camera.mjs';
 import { clamp } from './vendor/color-coordinates/model.mjs';
-import { curvePlot, plotSize, grabPoint, dragPoint } from './palette.mjs';
+import {
+  curvePlot,
+  curveStops,
+  productAnchor,
+  plotSize,
+  grabPoint,
+  dragPoint,
+} from './palette.mjs';
 
 const arrowOffsets = {
   ArrowRight: [1, 0],
@@ -18,13 +25,12 @@ export function createCurveEditor({ getSettings, edit, commit, cancel }) {
   let gesture = null;
   let pinch = null;
 
-  for (const [i, name] of ['Start', 'Handle 1', 'Handle 2', 'End'].entries()) {
+  const names = ['Start', 'Handle 1', 'Handle 2', 'End'];
+  for (const i of names.keys()) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'plot-point';
     button.dataset.point = i;
-    button.setAttribute('aria-label', name + ' curve point. Move with arrow keys.');
-    button.title = name + ' · drag or use arrow keys';
     handles.append(button);
   }
 
@@ -34,11 +40,18 @@ export function createCurveEditor({ getSettings, edit, commit, cancel }) {
     byId('mini-plot').innerHTML = scene.svg;
     if (!byId('palette-dialog').open) return;
     byId('plot').innerHTML = scene.svg;
+    const anchor = productAnchor(settings);
+    const stops = curveStops(settings);
     scene.handles.forEach(([x, y], i) => {
       const point = handles.children[i];
+      point.disabled = !!anchor && i === 3;
+      point.title = point.disabled
+        ? 'End locked to ' + settings.product.color + ' · ' + anchor
+        : names[i] + ' curve point · drag or use arrow keys';
+      point.setAttribute('aria-label', point.title);
       point.style.left = (100 * x) / plotSize.width + '%';
       point.style.top = (100 * y) / plotSize.height + '%';
-      point.style.setProperty('--point', settings.stops[i]);
+      point.style.setProperty('--point', stops[i]);
     });
     byId('gamut-note').hidden = !scene.clipped;
     byId('zoom-out').disabled = camera.zoom <= 0.1;
@@ -121,6 +134,7 @@ export function createCurveEditor({ getSettings, edit, commit, cancel }) {
     if (gesture) return;
     plot.setPointerCapture(e.pointerId);
     const point = e.target.closest('[data-point]');
+    if (point?.disabled) return;
     (point ?? plot).focus({ preventScroll: true });
     gesture = {
       id: e.pointerId,
@@ -199,6 +213,7 @@ export function createCurveEditor({ getSettings, edit, commit, cancel }) {
     }
     const direction = arrowOffsets[e.key];
     const point = e.target.closest('[data-point]');
+    if (point?.disabled) return;
     if (direction) {
       e.preventDefault();
       const [dx, dy] = direction;

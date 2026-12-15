@@ -444,10 +444,14 @@ export function renderFlat(settings, colors) {
   // reveal the solid ink beneath inverted motifs instead of the product.
   let drawing = body;
   if (details(settings.product)?.background) {
+    const paint = /(fill|stroke)="(#[a-f0-9]{6})"/gi;
+    const isGround = (value) => value.toUpperCase() === paper.toUpperCase();
     const stencil = body.replace(
-      /(fill|stroke)="(#[a-f0-9]{6})"/gi,
-      (_, key, value) =>
-        key + '="' + (value.toUpperCase() === paper.toUpperCase() ? 'black' : 'white') + '"',
+      paint,
+      (_, key, value) => key + '="' + (isGround(value) ? 'black' : 'white') + '"',
+    );
+    const inks = body.replace(paint, (match, key, value) =>
+      isGround(value) ? key + '="none"' : match,
     );
     drawing =
       '<defs><mask id="substrate" maskUnits="userSpaceOnUse" x="0" y="0" width="' +
@@ -457,7 +461,7 @@ export function renderFlat(settings, colors) {
       '">' +
       stencil +
       '</mask></defs><g mask="url(#substrate)">' +
-      body +
+      inks +
       '</g>';
   }
   return svgSheet(
