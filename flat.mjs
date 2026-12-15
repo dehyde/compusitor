@@ -75,8 +75,15 @@ export const weightLevels = scales.map((_, i) => i + 1);
 export const strokeWidth = (level) => scales[level - 1].stroke;
 export const originalWeights = [2, 3, 4];
 
+const gridRows = (width, height, columns) => Math.max(2, Math.round((columns * height) / width));
+
+export function tileSpanLimit(settings) {
+  const { w, h } = artboardSize(settings);
+  return Math.max(settings.columns, gridRows(w, h, settings.columns));
+}
+
 export function artboardGrid(width, height, columns, frame = 0) {
-  const rows = Math.max(2, Math.round((columns * height) / width));
+  const rows = gridRows(width, height, columns);
   const margin = Math.min(width, height) * 0.052;
   // Tile bounds already include half a gutter at each perimeter edge.
   // Reserve the other two halves before fitting the square cells.
@@ -377,6 +384,8 @@ export function renderFlat(settings, colors) {
     grid.x = (width - columns * grid.pitch) / 2;
     grid.y = (height - grid.rows * grid.pitch) / 2;
   }
+  // partition clips each axis at the grid boundary. Keep the original
+  // random distribution for a saved or pinned span from a larger grid.
   const tiles = partition(columns, grid.rows, span, flatSeed);
   const gap = (cell * gutter) / 100;
   const scale = grid.pitch / cell;

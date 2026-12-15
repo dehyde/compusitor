@@ -1,0 +1,93 @@
+// Shop-level keys never go into a saved composition or web storage. For
+// interactive connections, bind an encrypted HttpOnly cookie to this Sites
+// identity, origin and expiry. The encryption secret lives only on the Worker.
+const cookieName = '__Host-compusitor-fw';
+const lifetime = 4 * 60 * 60;
+const encoder = new TextEncoder();
+const encode = (bytes) => btoa(String.fromCharCode(...bytes));
+const decode = (value) => Uint8Array.from(atob(value), (c) => c.charCodeAt(0));
+const cookie = (value, age) =>
+  cookieName + '=' + value + '; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=' + age;
+export const clearSession = () => cookie('', 0);
+export const sessionAvailable = (env) => !!env.FOURTHWALL_SESSION_KEY;
+export function storeSlug(domain) {
+  if (typeof domain !== 'string') return;
+  return /^(?:https:\/\/)?([a-z0-9-]+)(?:\.fourthwall\.com)?\/?$/i
+    .exec(domain.trim())?.[1]
+    ?.toLowerCase();
+}
+
+async function encryption(request, env, iv) {
+  const secret = decode(env.FOURTHWALL_SESSION_KEY);
+  const key = await crypto.subtle.importKey('raw', secret, 'AES-GCM', false, [
+    'encrypt',
+    'decrypt',
+  ]);
+  const identity = [new URL(request.url).origin, request.headers.get('oai-authenticated-user-id')];
+  return {
+    key,
+    algorithm: { name: 'AES-GCM', iv, additionalData: encoder.encode(JSON.stringify(identity)) },
+  };
+}
+
+export async function connect(request, env, fetcher) {
+  const { username, password } = await request.json();
+  if (
+    typeof username !== 'string' ||
+    !username ||
+    username.includes(':') ||
+    typeof password !== 'string' ||
+    !password ||
+    username.length + password.length > 1000
+  )
+    throw Error();
+  const authorization = 'Basic ' + encode(encoder.encode(username + ':' + password));
+  const res = await fetcher('https://api.fourthwall.com/open-api/v1.0/shops/current', {
+    redirect: 'error',
+    headers: { Authorization: authorization },
+  });
+  if (!res.ok) throw Error();
+  const shop = await res.json();
+  const store = storeSlug(shop.domain);
+  if (!shop.id || !store) throw Error();
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const { key, algorithm } = await encryption(request, env, iv);
+  const payload = JSON.stringify({ authorization, store, expires: Date.now() + lifetime * 1000 });
+  const sealed = new Uint8Array(
+    await crypto.subtle.encrypt(algorithm, key, encoder.encode(payload)),
+  );
+  return cookie(encode(iv) + '.' + encode(sealed), lifetime);
+}
+
+export async function shopSession(request, env) {
+  const user = request.headers.get('oai-authenticated-user-id');
+  if (!user) return null;
+  if (
+    user === env.FOURTHWALL_OWNER_ID &&
+    env.FOURTHWALL_API_USERNAME &&
+    env.FOURTHWALL_API_PASSWORD
+  ) {
+    return {
+      authorization:
+        'Basic ' + btoa(env.FOURTHWALL_API_USERNAME + ':' + env.FOURTHWALL_API_PASSWORD),
+      store: storeSlug(env.FOURTHWALL_STORE),
+      fixed: true,
+    };
+  }
+  if (!sessionAvailable(env)) return null;
+  try {
+    const token = request.headers
+      .get('cookie')
+      ?.split(/;\s*/)
+      .find((c) => c.startsWith(cookieName + '='));
+    if (!token || token.length > 4096) return null;
+    const [iv, data, extra] = token.slice(cookieName.length + 1).split('.');
+    if (!iv || !data || extra !== undefined) return null;
+    const { key, algorithm } = await encryption(request, env, decode(iv));
+    const raw = await crypto.subtle.decrypt(algorithm, key, decode(data));
+    const session = JSON.parse(new TextDecoder().decode(raw));
+    return session.expires > Date.now() ? session : null;
+  } catch {
+    return null;
+  }
+}

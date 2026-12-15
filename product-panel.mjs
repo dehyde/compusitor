@@ -9,7 +9,7 @@ import {
 } from './products.mjs';
 import { artboardSize, matchingPreset, ratio } from './artboard.mjs';
 import { createAreaTray } from './area-tray.mjs';
-import { downloadProduct, artworkPNG } from './save-panel.mjs';
+import { createTransfer } from './transfer.mjs';
 
 const $ = (id) => document.getElementById(id);
 const catalog = Array.from(products.values()).sort((a, b) => a.name.localeCompare(b.name));
@@ -166,11 +166,11 @@ export function createProductPanel({
     colorTrigger = $('color-choice');
   const scroll = panel.querySelector('.product-scroll');
   let sendAfterSelection = false,
-    direct = false,
     filtered = [],
     shown = 0,
     lastSelection = null;
   const menus = createDropdowns((menu) => {
+    if (menu === transfer) delivery.clearForm();
     if (menu === panel) {
       $('send').setAttribute('aria-expanded', 'false');
       list.replaceChildren();
@@ -178,6 +178,7 @@ export function createProductPanel({
   });
   const close = () => menus.close();
   const renderAreas = createAreaTray(update);
+  const delivery = createTransfer(getState, menus);
   let pendingFamily = '',
     lastProduct = '',
     currentFamily = '';
@@ -369,10 +370,7 @@ export function createProductPanel({
     }
     closeEditors();
     menus.show(transfer, $('send'));
-    // Open synchronously within the user gesture. The browser may block
-    // a second tab if we wait for PNG encoding before following the link.
-    $('product-link').click();
-    prepareFiles();
+    delivery.open();
   }
   $('send').onclick = send;
   function bindMenu(button, menu, focus) {
@@ -464,63 +462,6 @@ export function createProductPanel({
       update({ color });
     }
   };
-  if (document.querySelector('meta[name="compusitor-account"]')) {
-    fetch('/api/fourthwall', { cache: 'no-store' })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        direct = data?.enabled === true;
-        lastSelection = null;
-        render();
-      })
-      .catch(() => {});
-  }
-  const draft = $('send-draft'),
-    message = $('transfer-status');
-  const download = $('download-product');
-  async function prepareFiles() {
-    if (download.disabled) return;
-    const key = lastSelection;
-    const report = (text) => {
-      if (key === lastSelection) message.textContent = text;
-    };
-    download.disabled = true;
-    try {
-      await downloadProduct(getState(), report);
-    } catch {
-      report('The package could not be prepared. Export each print area separately.');
-    } finally {
-      download.disabled = false;
-    }
-  }
-  download.onclick = prepareFiles;
-  draft.onclick = async () => {
-    const state = structuredClone(getState());
-    const key = lastSelection;
-    draft.disabled = true;
-    message.textContent = 'Preparing your print…';
-    try {
-      const file = await artworkPNG(state);
-      if (lastSelection !== key || !menus.is(transfer)) return;
-      message.textContent = 'Sending to Fourthwall…';
-      const res = await fetch('/api/fourthwall', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'image/png',
-          'X-Composition': encodeURIComponent(JSON.stringify(state.product)),
-        },
-        body: file,
-      });
-      const result = await res.json();
-      if (key !== lastSelection) return;
-      if (!res.ok || !result.id) throw Error();
-      message.textContent =
-        'Created a hidden product in Fourthwall. Review it in your dashboard before publishing.';
-    } catch {
-      if (key === lastSelection)
-        message.textContent =
-          'Could not confirm the transfer. Check your Fourthwall dashboard before trying again.';
-    }
-  };
   function render() {
     const state = getState(),
       product = state.product,
@@ -530,6 +471,7 @@ export function createProductPanel({
       pendingFamily = '';
     }
     const d = pendingFamily ? null : details(product);
+    delivery.render(flat ? d : null);
     $('product-actions').hidden = $('send').hidden = !flat;
     $('artboard-title').hidden = flat;
     $('send').setAttribute('aria-controls', d ? 'transfer' : 'catalog-menu');
@@ -566,7 +508,6 @@ export function createProductPanel({
       state.bleedMm,
       state.customSize,
       state.flatSeed,
-      direct,
     ]);
     const sizes = color?.sizes ?? [];
     const formats = areaFormats(region, sizes);
@@ -659,27 +600,7 @@ export function createProductPanel({
     $('product-link').href = templateURL(item);
     const count = state.otherAreas.length + 1;
     $('download-title').textContent = count > 1 ? 'Download ZIP' : 'Download PNG';
-    $('send').title =
-      'Open ' +
-      item.name +
-      ' and download ' +
-      (count > 1 ? count + ' print areas' : 'the print file');
-    $('send-note').textContent =
-      'Upload the downloaded artwork in Fourthwall. Check the color, size and placement before saving.';
-    message.textContent = '';
-    const canSend =
-      direct &&
-      color &&
-      region?.region &&
-      d.dimensions &&
-      width === Math.round(d.dimensions.width + (2 * d.dimensions.bleedMm * ppi) / 25.4) &&
-      height === Math.round(d.dimensions.height + (2 * d.dimensions.bleedMm * ppi) / 25.4);
-    draft.hidden = !canSend;
-    draft.disabled = false;
-    if (canSend)
-      draft.textContent =
-        'Create hidden product with ' +
-        (region.name === 'Default' ? 'this print' : region.name + ' only');
+    $('send').title = 'Send ' + item.name + ' to Fourthwall';
   }
   return { render, close };
 }

@@ -5,7 +5,7 @@ import { artboardSize, validArtboard } from '../artboard.mjs';
 import { example } from '../print-study/materials.mjs';
 import { readSnapshot } from '../compositions.mjs';
 import { variation } from '../variation.mjs';
-import { renderFlat } from '../flat.mjs';
+import { renderFlat, tileSpanLimit, partition } from '../flat.mjs';
 import { outputPalette } from '../palette.mjs';
 import { fourthwallRequest } from '../fourthwall-worker.mjs';
 
@@ -258,4 +258,34 @@ test('switching product, print area or size fully replaces the previous sheet ev
     [3000, 3000, 300, 0],
   );
   assert.deepEqual(switchTo('Plastic Yard Sign', { size: '18 x 24' }), [5550, 7350, 300, 6.35]);
+});
+
+test('span follows the longer trim axis in saved prints, variations and pinned grids', () => {
+  const landscape = readSnapshot({ ...example(), columns: 14, span: 14, format: 'Landscape' });
+  const tall = readSnapshot({
+    ...landscape,
+    trim: { width: 300, height: 2700, ppi: 150 },
+    span: 126,
+    bleedMm: 4,
+  });
+  assert.equal(tileSpanLimit(landscape), 14);
+  assert.equal(tileSpanLimit(tall), 126);
+  assert.throws(() => readSnapshot({ ...tall, span: 127 }));
+  assert.equal(tileSpanLimit({ ...tall, trim: { width: 900, height: 1200, ppi: 300 } }), 19);
+  let largest = 0;
+  for (let seed = 1; seed <= 60; seed++) {
+    const changed = { ...tall, ...variation({ ...tall, pins: ['columns', 'output'] }, seed) };
+    assert.ok(changed.span >= 1 && changed.span <= tileSpanLimit(changed));
+    largest = Math.max(largest, changed.span);
+    const next = { ...landscape, ...variation({ ...landscape, pins: [] }, seed) };
+    assert.ok(next.span >= 1 && next.span <= tileSpanLimit(next));
+    assert.equal(variation({ ...tall, pins: ['span'] }, seed).span, undefined);
+  }
+  assert.ok(largest > 14);
+  const tiles = partition(14, 126, 126, 42);
+  assert.ok(tiles.some((tile) => tile.h > 14));
+  assert.equal(
+    tiles.reduce((total, t) => total + t.w * t.h, 0),
+    14 * 126,
+  );
 });

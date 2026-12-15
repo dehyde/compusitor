@@ -32,11 +32,19 @@ export async function libraryRequest(request, env) {
           .filter((o) => o.key.startsWith(prefix))
           .map(async (o) => {
             const file = await bucket.get(o.key);
-            return file ? file.json() : null;
+            if (!file) return null;
+            try {
+              return await file.json();
+            } catch (error) {
+              // A malformed file must not block this page or the next one.
+              if (error instanceof SyntaxError) return null;
+              throw error;
+            }
           }),
       );
       return json({
         entries: entries.filter(Boolean),
+        unavailable: entries.filter((entry) => !entry).length,
         cursor: page.truncated ? page.cursor : null,
       });
     }

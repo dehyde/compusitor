@@ -49,7 +49,7 @@ def compact(entry, detail):
         d = area['dimensions']
         area_size = [d['pixelsWidth'], d['pixelsHeight'], d['dpi']] if d else None
         areas.append([area['type'], area['name'], area['productionMethod'] or detail['productionMethod'],
-                      area_size, area['regionId'] if area['supportsBackendRendering'] else None])
+                      area_size, area['regionId'] if detail['supportsBackendRendering'] and area['supportsBackendRendering'] else None])
     return dict(id=detail['productId'], name=detail['name'].strip(), brand=detail['brand'],
                 category=detail['category'], slug=detail['slug'], method=detail['productionMethod'],
                 thumbnail=entry['thumbnail'], colors=colors, areas=areas)

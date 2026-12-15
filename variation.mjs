@@ -1,5 +1,5 @@
 import { outputPalette, luminance } from './palette.mjs';
-import { motifs, weightLevels, originalWeights } from './flat.mjs';
+import { motifs, weightLevels, originalWeights, tileSpanLimit } from './flat.mjs';
 import { presets, trimPatch } from './artboard.mjs';
 import { randomStream } from './geometry.mjs';
 import { details, selectionPatch, selectionFor } from './products.mjs';
@@ -35,7 +35,7 @@ export function variation(state, seed) {
   }
   put('flatSeed', seed);
   put('columns', 3 + Math.floor(random() * 12));
-  put('span', 1 + Math.floor(random() * 5));
+  const spanRoll = random();
   put('gutter', Math.round(random() ** 1.5 * 23));
   put('solidFrame', random() < 0.52);
   if ((patch.solidFrame ?? state.solidFrame) && patch.gutter === 0) patch.gutter = 3;
@@ -65,6 +65,8 @@ export function variation(state, seed) {
       Object.assign(patch, selectionPatch(current, options));
     } else Object.assign(patch, trimPatch(pick(presets)), { bleedMm: 0, customSize: false });
   }
+  // Draw against the new grid, including a newly selected print area.
+  put('span', 1 + Math.floor(spanRoll * tileSpanLimit({ ...state, ...patch })));
   put('edgeToEdge', random() < 0.5);
   if (!fixed('palette')) {
     put('space', pick(['rgb', 'hsl', 'lab']));

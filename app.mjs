@@ -7,6 +7,7 @@ import { createSizePanel } from './size-panel.mjs';
 import { textures, renderPrint } from './geometry.mjs';
 import {
   renderFlat,
+  tileSpanLimit,
   motifs,
   frameSwatches,
   weightLevels,
@@ -161,7 +162,10 @@ function updateHistory() {
 }
 
 const iconPaths = {
+  gallery:
+    '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
   pin: '<path d="M8 3h8l-1 7 4 4v1H5v-1l4-4-1-7Zm4 12v6"/>',
+  eye: '<path d="M2 12Q12-3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/>',
   bag: '<path d="M5 7h14l1 14H4L5 7Zm4 1V6a3 3 0 0 1 6 0v2"/>',
   flat: '<rect x="3" y="3" width="18" height="18" rx="1"/><path d="M3 13h18M13 3v10m-6 0v8"/>',
   cube: '<path d="m12 2 9 5v10l-9 5-9-5V7Zm0 10 9-5m-9 5L3 7m9 5v10"/>',
@@ -433,7 +437,6 @@ const savePanel = createSavePanel({
     commit();
   },
   mobileLayout,
-  icon,
   announce,
 });
 
@@ -655,9 +658,12 @@ function draw() {
   for (const [key, [, min, max, suffix]] of Object.entries(ranges)) {
     if (!$(key)) continue;
     const input = $(key);
-    input.value = state[key];
-    input.style.setProperty('--progress', ((state[key] - min) / (max - min)) * 100 + '%');
-    $(key + '-value').textContent = state[key] + suffix;
+    const limit = key === 'span' ? tileSpanLimit(state) : max;
+    const value = Math.min(state[key], limit);
+    input.max = limit;
+    input.value = value;
+    input.style.setProperty('--progress', ((value - min) / (limit - min)) * 100 + '%');
+    $(key + '-value').textContent = value + suffix;
   }
   const flat = state.mode === 'flat';
   $('flat-controls').hidden = !flat;

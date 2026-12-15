@@ -1,12 +1,14 @@
 import { products, selectionFor, details, selectionPatch } from './products.mjs';
-import { validArtboard } from './artboard.mjs';
+import { validArtboard, maxAspectRatio } from './artboard.mjs';
 import { targets } from './print-colors.mjs';
 import { formats } from './geometry.mjs';
 import { motifs, weightLevels } from './flat.mjs';
 
+const maxColumns = 14;
 export const flatRanges = {
-  columns: ['Grid columns', 3, 14, ''],
-  span: ['Maximum tile span', 1, 5, ''],
+  columns: ['Grid columns', 3, maxColumns, ''],
+  // Serialization bounds include pinned spans saved on taller artboards.
+  span: ['Maximum tile span', 1, maxColumns * maxAspectRatio, ''],
   gutter: ['Gutter', 0, 30, '%'],
   count: ['Curve samples', 2, 12, ''],
   shift: ['Sample shift', -100, 100, '%'],
@@ -184,13 +186,31 @@ function readArea(data) {
   return s;
 }
 
+export function readEntry(entry) {
+  if (typeof entry?.id !== 'string' || typeof entry.name !== 'string')
+    throw new Error('Invalid entry');
+  return { id: entry.id, name: entry.name, settings: readSnapshot(entry.settings) };
+}
+
+// Listing is tolerant of individual old or damaged projects. Writes and imports
+// remain strict so a partial read can never overwrite a collection.
+export function readGallery(records) {
+  const entries = [];
+  for (const record of records) {
+    try {
+      entries.push(readEntry(record));
+    } catch {
+      /* Leave the stored original intact. */
+    }
+  }
+  return { entries, unavailable: records.length - entries.length };
+}
+export function previousGallery(storage) {
+  return readGallery(JSON.parse(storage.getItem(libraryKey) ?? '[]'));
+}
 export function savedCompositions(storage) {
   const entries = JSON.parse(storage.getItem(libraryKey) ?? '[]');
-  return entries.map((entry) => {
-    if (typeof entry.id !== 'string' || typeof entry.name !== 'string')
-      throw new Error('Invalid entry');
-    return { id: entry.id, name: entry.name, settings: readSnapshot(entry.settings) };
-  });
+  return entries.map(readEntry);
 }
 
 export function saveComposition(storage, name, state) {

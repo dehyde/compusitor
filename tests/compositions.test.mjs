@@ -155,3 +155,22 @@ test('prints without weight settings preserve the original ring thickness', () =
   assert.equal(artwork(before), artwork({ ...before, weights: [3] }));
   assert.equal(artwork(readSnapshot(snapshot(before))), artwork(before));
 });
+
+test('legacy browser gallery recovers older prints without writing or discarding a damaged original', async () => {
+  const { previousGallery } = await import('../compositions.mjs');
+  const old = makeState();
+  delete old.roundWaveStyle;
+  delete old.weights;
+  let reads = 0;
+  const result = previousGallery({
+    getItem(key) {
+      assert.equal(key, 'compusitor-gallery-v1');
+      reads++;
+      return JSON.stringify([null, { name: 'Previous print', id: 'legacy', settings: old }]);
+    },
+  });
+  assert.equal(reads, 1);
+  assert.equal(result.entries[0].settings.roundWaveStyle, 'semicircles');
+  assert.equal(result.entries[0].settings.weights, null);
+  assert.equal(result.unavailable, 1);
+});

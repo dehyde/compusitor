@@ -113,3 +113,47 @@ test('a 13-area project reopens in the same account with every area intact', asy
   const library = await (await client(bucket, 'alice')()).json();
   assert.deepEqual(library.entries[0].settings, settings);
 });
+
+test('an unreadable file does not prevent other saves from loading or hide storage failures', async () => {
+  const bucket = store();
+  const account = client(bucket, 'alice');
+  const valid = (await (await account('POST', '', { name: 'Artwork', settings: example() })).json())
+    .entry;
+  const list = bucket.list;
+  bucket.list = (opts) => {
+    const page = list(opts);
+    page.objects.unshift({ key: opts.prefix + 'broken.json' });
+    return page;
+  };
+  const get = bucket.get;
+  bucket.get = (key) =>
+    key.endsWith('broken.json') ? { json: async () => JSON.parse('{') } : get(key);
+  const page = await (await account()).json();
+  assert.deepEqual(page.entries, [valid]);
+  assert.equal(page.unavailable, 1);
+  bucket.get = async () => {
+    throw Error('offline');
+  };
+  assert.equal((await account()).status, 503);
+});
+
+test('reading an account page keeps its cursor and good entries around a bad snapshot', async (t) => {
+  const { listPrints } = await import('../account.mjs');
+  const valid = { id: 'one', name: 'Artwork', settings: example() };
+  t.mock.method(globalThis, 'fetch', async (url, opts) => {
+    assert.equal(url, '/api/compositions?cursor=a%2Fb');
+    assert.equal(opts.cache, 'no-store');
+    return Response.json({
+      entries: [valid, { id: 'old', name: 'Damaged', settings: {} }, { ...valid, id: 'two' }],
+      cursor: 'next',
+      unavailable: 1,
+    });
+  });
+  const page = await listPrints('a/b');
+  assert.equal(page.cursor, 'next');
+  assert.equal(page.unavailable, 2);
+  assert.deepEqual(
+    page.entries.map((e) => e.id),
+    ['one', 'two'],
+  );
+});

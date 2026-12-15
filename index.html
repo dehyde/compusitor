@@ -60,6 +60,15 @@
           >
             <i data-icon="bookmark"></i>Save
           </button>
+          <button
+            type="button"
+            id="gallery"
+            class="plain-btn"
+            aria-controls="gallery-dialog"
+            aria-haspopup="dialog"
+          >
+            <i data-icon="gallery"></i>Gallery
+          </button>
           <div class="export-wrap">
             <button
               id="export"
@@ -177,6 +186,25 @@
           </div>
           <div class="stage" id="stage">
             <div id="print" aria-live="off"></div>
+            <div id="product-preview" hidden>
+              <div id="preview-images">
+                <img id="preview-blank" alt="Catalog photo" referrerpolicy="no-referrer" hidden />
+                <img id="mockup-image" alt="" referrerpolicy="no-referrer" />
+              </div>
+              <div class="preview-controls">
+                <button
+                  id="mockup-prev"
+                  aria-label="Previous mockup"
+                  data-icon="down"
+                  hidden
+                ></button>
+                <span id="preview-caption" aria-live="polite"></span>
+                <button id="mockup-next" aria-label="Next mockup" data-icon="down" hidden></button>
+              </div>
+            </div>
+            <button id="preview-toggle" aria-pressed="false" aria-controls="product-preview" hidden>
+              <i data-icon="eye"></i><span id="preview-label">Preview</span>
+            </button>
             <button
               id="bleed-control"
               type="button"
@@ -291,6 +319,14 @@
       >
         <i data-icon="bookmark"></i>Save
       </button>
+      <button
+        id="mobile-gallery"
+        type="button"
+        aria-controls="gallery-dialog"
+        aria-expanded="false"
+      >
+        <i data-icon="gallery"></i>Gallery
+      </button>
     </nav>
     <div
       class="canvas-menu"
@@ -361,18 +397,75 @@
     <div id="transfer" class="canvas-menu" role="dialog" aria-label="Send to Fourthwall" hidden>
       <strong id="product-name"></strong>
       <p id="transfer-detail"></p>
-      <p id="product-note"></p>
-      <p id="send-note"></p>
-      <button id="send-draft" class="primary" hidden>Create hidden Fourthwall product</button>
-      <div class="transfer-buttons">
-        <button class="plain-btn" id="download-product">
-          <i data-icon="download"></i><span id="download-title">Download PNG</span>
-        </button>
-        <a id="product-link" class="primary" target="_blank" rel="noopener noreferrer"
-          >Open Fourthwall</a
-        >
+      <div id="fw-session" hidden>
+        <span id="fw-store"></span><button id="fw-disconnect">Disconnect</button>
       </div>
+      <p id="send-note"></p>
+      <details id="fw-connect" hidden>
+        <summary>Connect Fourthwall</summary>
+        <form id="fw-login" method="post" autocomplete="off">
+          <p>
+            Use the Open API credentials from
+            <a
+              href="https://docs.fourthwall.com/guides/authentication"
+              target="_blank"
+              rel="noopener noreferrer"
+              >Fourthwall developer settings</a
+            >. These grant full shop access. The encrypted session lasts four hours.
+          </p>
+          <label
+            >API username<input
+              id="fw-username"
+              required
+              maxlength="256"
+              autocomplete="off"
+              autocapitalize="none"
+              spellcheck="false"
+          /></label>
+          <label
+            >API password<input
+              id="fw-password"
+              type="password"
+              required
+              maxlength="650"
+              autocomplete="off"
+          /></label>
+          <button id="fw-connect-submit" class="primary">Connect shop</button>
+        </form>
+      </details>
+      <fieldset id="fw-areas" hidden>
+        <legend>Include in this design</legend>
+        <div id="fw-choices"></div>
+      </fieldset>
+      <button class="plain-btn" id="fw-preview" hidden>Preview on Fourthwall</button>
+      <button id="send-draft" class="primary" hidden>
+        Create &amp; open designer<i data-icon="arrow"></i>
+      </button>
       <p id="transfer-status" role="status"></p>
+      <a class="primary" id="fw-editor" target="_blank" rel="noopener noreferrer" hidden
+        >Open in designer<i data-icon="arrow"></i
+      ></a>
+      <button class="plain-btn" id="fw-view" hidden>View mockups</button>
+      <a
+        id="fw-products"
+        href="https://admin.fourthwall.com/?redirectPath=/products/all/"
+        target="_blank"
+        rel="noopener noreferrer"
+        hidden
+        >Go to my products</a
+      >
+      <details id="manual-transfer">
+        <summary>Manual upload</summary>
+        <p id="product-note"></p>
+        <div class="transfer-buttons">
+          <button class="plain-btn" id="download-product">
+            <i data-icon="download"></i><span id="download-title">Download PNG</span>
+          </button>
+          <a id="product-link" class="plain-btn" target="_blank" rel="noopener noreferrer"
+            >Open template &amp; download</a
+          >
+        </div>
+      </details>
     </div>
     <dialog id="save-dialog" aria-labelledby="save-heading">
       <div class="dialog-head">
@@ -404,14 +497,6 @@
           <button class="plain-btn" id="save-svg"><i data-icon="download"></i>Save SVG</button>
         </div>
         <p id="save-status" role="status"></p>
-        <div class="library-head">
-          <h3 id="library-title">Account library</h3>
-          <button id="open-svg"><i data-icon="open"></i>Open SVG</button>
-          <input type="file" accept=".svg,image/svg+xml" id="svg-file" hidden />
-        </div>
-        <div id="library"></div>
-        <button id="more-prints" class="plain-btn" hidden>Load more</button>
-        <button id="retry-prints" class="plain-btn" hidden>Retry library</button>
         <p class="library-hint">
           <span id="save-hint"
             >Your saved prints are private and available wherever you sign in.</span
@@ -420,6 +505,65 @@
             >Touch and hold the artwork above for more image options.</span
           >
         </p>
+      </div>
+    </dialog>
+    <dialog id="gallery-dialog" aria-labelledby="gallery-heading">
+      <div class="dialog-head">
+        <h2 id="gallery-heading">Gallery</h2>
+        <button id="open-svg"><i data-icon="open"></i>Open SVG</button>
+        <input type="file" accept=".svg,image/svg+xml" id="svg-file" hidden />
+        <button
+          type="button"
+          class="icon-btn"
+          id="close-gallery"
+          aria-label="Close gallery"
+          data-icon="close"
+          autofocus
+        ></button>
+      </div>
+      <div class="gallery-content">
+        <div id="gallery-selection" hidden>
+          <div id="gallery-view"><img id="gallery-art" draggable="false" alt="" /></div>
+          <div class="gallery-nav">
+            <button
+              class="icon-btn"
+              id="gallery-prev"
+              aria-label="Previous print"
+              data-icon="down"
+            ></button>
+            <div aria-live="polite">
+              <strong id="gallery-name"></strong><small id="gallery-info"></small>
+            </div>
+            <button
+              class="icon-btn"
+              id="gallery-next"
+              aria-label="Next print"
+              data-icon="down"
+            ></button>
+            <button id="open-in-editor" class="primary">Open in editor</button>
+            <button
+              class="icon-btn"
+              id="delete-print"
+              aria-label="Delete print"
+              data-icon="trash"
+            ></button>
+          </div>
+        </div>
+        <div class="gallery-list">
+          <input
+            id="gallery-search"
+            type="search"
+            aria-label="Search gallery"
+            placeholder="Search by name or product"
+            autocomplete="off"
+          />
+          <div id="gallery-scroll">
+            <p id="gallery-status" role="status"></p>
+            <button id="retry-prints" class="plain-btn" hidden>Retry loading</button>
+            <div id="library"></div>
+            <button id="more-prints" class="plain-btn" hidden>Load more</button>
+          </div>
+        </div>
       </div>
     </dialog>
     <dialog id="size-dialog" aria-labelledby="size-heading">

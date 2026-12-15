@@ -12,6 +12,8 @@ export function artboardSize(settings) {
   return { w, h, ppi, inset: extra / 2, width: w + extra, height: h + extra };
 }
 
+export const maxAspectRatio = 9;
+
 export function validArtboard(s) {
   if (typeof s.edgeToEdge !== 'boolean' || !Number.isFinite(s.bleedMm) || s.bleedMm < 0)
     return false;
@@ -22,7 +24,7 @@ export function validArtboard(s) {
       ppi < 1 ||
       ppi > 1200 ||
       Math.min(width, height) < 1 ||
-      Math.max(width, height) > 9 * Math.min(width, height)
+      Math.max(width, height) > maxAspectRatio * Math.min(width, height)
     )
       return false;
   }

@@ -1,10 +1,11 @@
 import { details } from './products.mjs';
-import { listPrints, savePrint, deletePrint, site } from './account.mjs';
+import { createGallery } from './gallery.mjs';
+import { savePrint, site } from './account.mjs';
 import { artboardSize } from './artboard.mjs';
 import { tagPNG, pngArchive } from './png.mjs';
 import { renderFlat } from './flat.mjs';
 import { outputPalette } from './palette.mjs';
-import { metadataId, snapshot, readSnapshot, savedCompositions } from './compositions.mjs';
+import { snapshot, readSnapshot } from './compositions.mjs';
 
 const $ = (id) => document.getElementById(id);
 const svgBlob = () =>
@@ -86,7 +87,11 @@ export async function downloadProduct(state, progress) {
   progress(notes.join(' '));
 }
 
-export const artworkPNG = (state) => png(svgBlob(), state);
+export const artworkPNG = (state) =>
+  png(new Blob([printSVG(state)], { type: 'image/svg+xml;charset=utf-8' }), {
+    ...state,
+    mode: 'flat',
+  });
 export async function exportArtwork(state, ext, filename) {
   const stem =
     state.mode === 'flat'
@@ -98,151 +103,32 @@ export async function exportArtwork(state, ext, filename) {
   download(ext === 'svg' ? svg : await png(svg, state), (filename ?? stem) + '.' + ext);
 }
 
-export function createSavePanel({ getState, load, closeEditors, mobileLayout, icon, announce }) {
+export function createSavePanel({ getState, load, closeEditors, mobileLayout, announce }) {
   const dialog = $('save-dialog');
-  const gallery = $('library');
   const status = $('save-status');
   const name = $('save-name');
   const imageAction = $('save-image');
   let preview;
   let imageFile, canShare;
-  const thumbs = new Map();
-
-  // Only render library artwork as it scrolls into view. Blob images isolate
-  // each drawing from the live SVG and don't need persistent thumbnail storage.
-  const observer = new IntersectionObserver((entries) => {
-    for (const { target, isIntersecting } of entries) {
-      const item = thumbs.get(target);
-      if (!isIntersecting || !item || item.url) continue;
-      observer.unobserve(target);
-      const { colors, base } = outputPalette(item.settings);
-      const svg = renderFlat({ ...item.settings, ...base }, colors);
-      item.url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
-      target.style.background = details(item.settings.product)?.background ?? '';
-      target.src = item.url;
-    }
-  });
-  function clearGallery() {
-    observer.disconnect();
-    for (const { url } of thumbs.values()) if (url) URL.revokeObjectURL(url);
-    thumbs.clear();
-    gallery.replaceChildren();
-  }
-  function openComposition(settings) {
-    close();
-    load(settings);
-    announce('Composition opened');
-  }
   const submit = $('save-submit');
-  const more = $('more-prints');
-  const retry = $('retry-prints');
   const hosted = !!document.querySelector('meta[name="compusitor-account"]');
-  let requestId = 0;
-  let items = [];
-  let cursor = null;
+  const gallery = createGallery({
+    hosted,
+    mobileLayout,
+    printSVG,
+    beforeOpen() {
+      closeSave();
+      closeEditors();
+    },
+    openComposition(settings) {
+      load(settings);
+      announce('Composition opened');
+    },
+  });
+  if (!hosted)
+    $('save-hint').textContent =
+      'Continue to the private site with your composition to save it online.';
   let saving = false;
-  let loading = false;
-  function renderGallery() {
-    clearGallery();
-    submit.disabled = saving;
-    more.hidden = !cursor;
-    more.disabled = loading;
-    if (!items.length) {
-      gallery.textContent = loading
-        ? 'Loading your prints…'
-        : hosted
-          ? 'Your saved compositions will appear here.'
-          : 'Open the signed-in site to see your account library.';
-      return;
-    }
-    for (const item of items) {
-      const card = document.createElement('div');
-      card.className = 'saved-print';
-      const open = document.createElement('button');
-      open.className = 'open-print';
-      open.title = 'Open ' + item.name;
-      const img = document.createElement('img');
-      img.alt = '';
-      const label = document.createElement('span');
-      label.textContent = item.name;
-      open.append(img, label);
-      open.onclick = () => openComposition(item.settings);
-      card.append(open);
-      if (hosted) {
-        const remove = document.createElement('button');
-        remove.className = 'icon-btn';
-        remove.innerHTML = icon('trash');
-        remove.setAttribute('aria-label', 'Delete ' + item.name);
-        remove.onclick = async () => {
-          if (!window.confirm('Delete “' + item.name + '” from your account on all devices?'))
-            return;
-          remove.disabled = true;
-          try {
-            await deletePrint(item.id);
-            items = items.filter((entry) => entry.id !== item.id);
-            if (dialog.open) {
-              renderGallery();
-              status.textContent = 'Composition deleted from your account.';
-            }
-          } catch {
-            remove.disabled = false;
-            status.textContent = 'Could not delete this composition. Please retry.';
-          }
-        };
-        card.append(remove);
-      }
-      gallery.append(card);
-      thumbs.set(img, item);
-      observer.observe(img);
-    }
-  }
-
-  async function refresh(append = false) {
-    const id = ++requestId;
-    if (!append) {
-      items = [];
-      cursor = null;
-    }
-    retry.hidden = true;
-    if (!hosted) {
-      try {
-        items = savedCompositions(localStorage);
-      } catch {
-        items = [];
-      }
-      $('library-title').textContent = items.length ? 'Previous browser saves' : 'Account library';
-      $('save-hint').textContent = items.length
-        ? 'Open an old print, then continue to your account to save it online. The original stays here.'
-        : 'Continue to the private site with your composition to save it online.';
-      renderGallery();
-      return;
-    }
-    loading = true;
-    renderGallery();
-    try {
-      const result = await listPrints(cursor);
-      if (id !== requestId) return;
-      const byId = new Map(items.map((item) => [item.id, item]));
-      for (const item of result.entries) byId.set(item.id, item);
-      items = [...byId.values()];
-      cursor = result.cursor;
-    } catch (error) {
-      if (id !== requestId) return;
-      retry.hidden = false;
-      status.textContent = error.message;
-    } finally {
-      if (id === requestId) {
-        loading = false;
-        renderGallery();
-        if (!retry.hidden && !items.length) gallery.textContent = 'Library unavailable.';
-      }
-    }
-  }
-  more.onclick = () => refresh(true);
-  retry.onclick = () => {
-    status.textContent = '';
-    refresh();
-  };
   $('save-form').onsubmit = async (e) => {
     e.preventDefault();
     if (saving) return;
@@ -259,15 +145,14 @@ export function createSavePanel({ getState, load, closeEditors, mobileLayout, ic
     status.textContent = 'Saving to your account…';
     try {
       const item = await savePrint(name.value, settings);
+      gallery.saved(item);
       if (dialog.open) {
-        items = [item, ...items.filter((entry) => entry.id !== item.id)];
         name.value = '';
         name.blur();
-        renderGallery();
         status.textContent = 'Saved “' + item.name + '” to your account.';
       } else announce('Saved “' + item.name + '” to your account.');
     } catch {
-      const message = 'Save not confirmed. Check your library or retry.';
+      const message = 'Save not confirmed. Check Gallery or retry.';
       if (dialog.open) status.textContent = message;
       else announce(message);
     } finally {
@@ -275,22 +160,6 @@ export function createSavePanel({ getState, load, closeEditors, mobileLayout, ic
       submit.disabled = false;
     }
   };
-  $('open-svg').onclick = () => $('svg-file').click();
-  $('svg-file').onchange = async (e) => {
-    const file = e.target.files[0];
-    e.target.value = '';
-    if (!file) return;
-    try {
-      const doc = new DOMParser().parseFromString(await file.text(), 'application/xml');
-      const data = doc.querySelector('svg:root > metadata#' + metadataId);
-      const settings = readSnapshot(JSON.parse(data.textContent));
-      if (dialog.open) openComposition(settings);
-    } catch {
-      status.textContent =
-        'Choose a Memphis SVG saved with editable settings from this playground.';
-    }
-  };
-
   function clearPreview() {
     if (preview) {
       URL.revokeObjectURL(preview.src);
@@ -353,18 +222,29 @@ export function createSavePanel({ getState, load, closeEditors, mobileLayout, ic
   function update() {
     const state = getState();
     const flat = state.mode === 'flat';
-    $('save').hidden = $('mobile-save').hidden = !flat;
+    $('save').hidden =
+      $('mobile-save').hidden =
+      $('gallery').hidden =
+      $('mobile-gallery').hidden =
+        !flat;
     if (!flat) close();
     if (!dialog.open) return;
     name.placeholder = 'Memphis ' + state.flatSeed;
     status.textContent = '';
     updatePreview(state);
   }
+  function closeSave() {
+    if (!dialog.open) return;
+    dialog.close();
+    clearSave();
+  }
   function close() {
-    if (dialog.open) dialog.close();
+    closeSave();
+    gallery.close();
   }
   function toggle() {
     if (dialog.open) return close();
+    gallery.close();
     closeEditors();
     if (mobileLayout.matches) {
       dialog.show();
@@ -373,17 +253,15 @@ export function createSavePanel({ getState, load, closeEditors, mobileLayout, ic
     } else dialog.showModal();
     dialog.querySelector('.dialog-body').scrollTop = 0;
     update();
-    refresh();
   }
-  dialog.onclose = () => {
-    if (dialog.open) return;
+  function clearSave() {
     document.body.classList.remove('save-open');
     $('mobile-save').setAttribute('aria-expanded', 'false');
-    requestId++;
-    loading = false;
     name.value = '';
     clearPreview();
-    clearGallery();
+  }
+  dialog.onclose = () => {
+    if (!dialog.open && !gallery.isOpen()) clearSave();
   };
   dialog.onclick = (e) => {
     if (e.target !== dialog) return;
