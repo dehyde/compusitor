@@ -414,12 +414,29 @@
       aria-label="Choose a Fourthwall product"
       hidden
     >
-      <nav id="catalog-path" aria-label="Catalog breadcrumb">
-        <button id="catalog-back" data-icon="down" aria-label="Back one level"></button>
-        <button data-depth="0">All</button>
-        <button data-depth="1"></button>
-        <button data-depth="2"></button>
-      </nav>
+      <div class="catalog-heading">
+        <nav id="catalog-path" aria-label="Catalog breadcrumb">
+          <button id="catalog-back" data-icon="down" aria-label="Back one level"></button>
+          <button data-depth="0">All</button>
+          <button data-depth="1"></button>
+          <button data-depth="2"></button>
+        </nav>
+        <button id="tier-toggle" aria-controls="tier-panel" aria-expanded="false">
+          <i data-icon="sliders"></i>Tiers<span id="tier-summary"></span>
+        </button>
+      </div>
+      <section id="tier-panel" aria-labelledby="tier-title" hidden>
+        <div class="tier-heading">
+          <button id="tier-back" data-icon="down" aria-label="Back to catalog"></button>
+          <strong id="tier-title">Product tiers</strong>
+          <button id="tier-all">Select all</button>
+        </div>
+        <div id="tier-list" role="group" aria-label="Product tiers across all categories"></div>
+        <div class="tier-footer">
+          <button id="tier-reset">Reset to defaults</button>
+          <button id="tier-apply" class="primary">Apply filters</button>
+        </div>
+      </section>
       <div class="catalog-filters">
         <input
           id="product-search"
@@ -429,12 +446,7 @@
           autocomplete="off"
         />
         <span id="product-count" role="status"></span>
-        <div id="product-filters" hidden>
-          <select id="method" aria-label="Print method"></select>
-          <label id="auto-filter"
-            ><input type="checkbox" id="automatic-only" />Automatic placement only</label
-          >
-        </div>
+        <select id="method" aria-label="Print method" hidden></select>
       </div>
       <div class="catalog-window">
         <div id="catalog-pages">

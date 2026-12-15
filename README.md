@@ -56,13 +56,24 @@ The checked-in [public template catalog](https://docs.fourthwall.com/api-referen
 
 - Black and white products leave the curve endpoint free to edit, pin or randomize. This includes variants named Black or White and surfaces with pure black or white hex values. Other surface colors lock the right end of the curve so each variation samples toward the product color. Choose another color in the product menu to update all print areas. Switching back to Screen or Custom restores the previous endpoint. Frame colors, mug interiors and trim leave the curve free.
 - The SVG and PNG leave the surface transparent, including reversed motifs. The surface uses no thread slot. **Black or white** chooses the higher contrast ink for the selected color.
-- Fourthwall provides at least one usable area on 555 templates. The rest need a size check in the product designer. When an area has no usable dimensions, Compusitor clears the previous size and bleed. A labeled preview follows the listed physical proportions at up to 150 ppi, or uses a neutral 1400 × 1400 square when no proportions are given. Use **Set size** to enter the designer’s measurements. Refer to the [designer overlays](https://help.fourthwall.com/create-and-sell-products/best-practices/design-file-guidelines-and-templates-for-merchandise#visual-template-overlays) for final placement and safe zones.
+- Of the templates with available variants, 554 have usable dimensions for at least one area. The rest need a size check in the product designer. When an area has no usable dimensions, Compusitor clears the previous size and bleed. A labeled preview follows the listed physical proportions at up to 150 ppi, or uses a neutral 1400 × 1400 square when no proportions are given. Use **Set size** to enter the designer’s measurements. Refer to the [designer overlays](https://help.fourthwall.com/create-and-sell-products/best-practices/design-file-guidelines-and-templates-for-merchandise#visual-template-overlays) for final placement and safe zones.
 - For size-dependent flat designs, we scale from the first size only where the print region and physical trim agree on both axes. When both axes have the same known surplus, half of it on each side is marked as estimated bleed. Other templates use the supplied print dimensions with zero added bleed. The API does not report separate numeric bleed for every product.
 - **Size & bleed** accepts pixels, inches or millimeters. Changing a known product’s dimensions manually creates a custom artboard. For Full grid, bleed extends the border or reflects the pattern when **Fill to the edge** is on. For floating shapes, bleed stays transparent. Very large PNGs depend on your device’s canvas memory. SVG preserves vector geometry.
 
 **Preview** shows the active print on a local illustration for supported caps, shirts, totes, mugs and flat prints. For other shapes it shows the artwork alongside the catalog photo. These are placement estimates. The preview excludes bleed and never changes the exported artwork.
 
-Filter the product picker by **Automatic placement only** to see the 466 catalog templates with at least one supported area. Fourthwall requires manual placement for some individual panels even on supported products. Products marked **Manual on desktop** use the embedded Printful designer.
+Open **Tiers** at any level of the product picker. **Full**, **Partial** and **Manual · Sized** are selected on each new visit. Filters apply to the whole catalog, including search, and stay in effect as you move between categories. **Reset to defaults** restores these three tiers. **Browse products with automatic placement** temporarily shows Full and Partial in the current category without changing your preferences.
+
+| Tier | Templates | Artwork placement | Print dimensions |
+| --- | ---: | --- | --- |
+| Full | 284 | Automatic for every available area and size | All |
+| Partial | 181 | Automatic for some areas or sizes | 177 complete, 4 partial |
+| Manual · Sized | 78 | Place artwork in Fourthwall at the supplied ratio | All |
+| Manual · Check size | 104 | Check dimensions in Fourthwall before placement | 11 partial, 93 missing |
+| Limited | 28 | Export artwork only | No available areas |
+| Unavailable | 4 | No available size and color combination | No usable variant |
+
+Counts reflect this catalog snapshot. Each print method counts as a separate template. Each hat appears once in the total. Print dimensions describe whether Compusitor can size the artboard using the template and its available variants. Separate bleed, safe zones and a placement grid are not guaranteed. Custom bleed can still require manual placement on an automatic template.
 
 **Send to Fourthwall** starts with product selection when no product is selected. On the signed-in site, choose **Connect Fourthwall** on a compatible product and use [Fourthwall Open API credentials](https://docs.fourthwall.com/guides/authentication). These grant full shop access. Use the private site only. The active area is selected by default. Check any additional compatible areas you want to send.
 

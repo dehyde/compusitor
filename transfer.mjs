@@ -1,4 +1,5 @@
 import { createProductPreview } from './product-preview.mjs';
+import { ratio } from './artboard.mjs';
 import { catalogOptions } from './product-picker.mjs';
 import { details, hasAutomaticPlacement, productArtwork, templateURL } from './products.mjs';
 import { snapshot } from './compositions.mjs';
@@ -60,6 +61,9 @@ export function createTransfer(getState, menus) {
     $('fw-disconnect').disabled = busy;
     $('fw-connect-submit').disabled = busy;
     const desktop = manual && d.item.desktopDesigner;
+    const selectedFiles = downloadAreas();
+    const count = selectedFiles.length;
+    const sized = manual && count > 0 && selectedFiles.every((area) => area.templateSized);
     const restore = choices[0].reason === 'Restore template bleed';
     const alternatives = $('fw-alternatives');
     alternatives.hidden =
@@ -70,16 +74,35 @@ export function createTransfer(getState, menus) {
       );
     alternatives.disabled = $('fw-restore').disabled = busy;
     $('fw-restore').hidden = !restore;
-    $('fw-mode').textContent = !allowed
+    $('fw-mode').textContent = !d.color
       ? 'Unavailable'
-      : manual
-        ? desktop
-          ? 'Manual placement on desktop'
-          : 'Manual placement'
-        : 'Automatic placement';
+      : !d.area
+        ? 'Limited · Artwork only'
+        : manual
+          ? desktop
+            ? 'Manual placement on desktop'
+            : 'Manual placement'
+          : 'Automatic placement';
     let note;
-    if (!allowed) note = 'Fourthwall has no available print area or variant for this product.';
-    else if (desktop)
+    if (!d.color) note = 'Fourthwall has no available color and size combination for this product.';
+    else if (!d.area)
+      note =
+        'Fourthwall lists no usable print areas for this product. Download your artwork and check the template in Fourthwall.';
+    else if (sized) {
+      const match =
+        count === 1
+          ? 'Your PNG matches Fourthwall’s listed ' +
+            ratio(selectedFiles[0].width, selectedFiles[0].height) +
+            ' print ratio. '
+          : 'Each PNG matches its print area. ';
+      note =
+        match +
+        (desktop
+          ? 'Download the artwork and use Add image in the desktop designer.'
+          : connected
+            ? 'Save to your library, then place the artwork in the designer without stretching.'
+            : 'Download the artwork and place it in the designer without stretching.');
+    } else if (desktop)
       note =
         'Download the artwork, then choose Add image in the blank designer. Fourthwall can’t place files from your library on this template.';
     else if (manual) {
@@ -98,7 +121,6 @@ export function createTransfer(getState, menus) {
     $('send-note').textContent = session.unavailable
       ? 'Shop connection unavailable. You can still download the artwork.'
       : note;
-    const count = downloadAreas().length;
     const link = $('product-link');
     link.href = templateURL(d.item);
     link.textContent = count && (!desktop || !hosted) ? 'Open product & download' : 'Open product';

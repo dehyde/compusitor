@@ -195,10 +195,40 @@ export function templateURL(item) {
   );
 }
 
-// Eligibility is per area. A template may include both automatic surfaces
-// and manual-only placements such as inside labels.
-export const hasAutomaticPlacement = (item) =>
-  item.colors.length > 0 && item.areas.some((area) => area.region && area.dimensions);
+// Catalog support is independent of the current composition's custom bleed.
+// Check the same size calculation as the artboard. A base print rectangle
+// may cover only the first size, and dimensions alone don't imply placement.
+const support = new WeakMap();
+export function productSupport(item) {
+  if (support.has(item)) return support.get(item);
+  let total = 0,
+    sized = 0,
+    automatic = 0,
+    automaticAreas = 0;
+  for (const area of item.areas) {
+    const before = automatic;
+    for (const { sizes } of item.colors) {
+      for (const size of sizes) {
+        total++;
+        if (!areaSize(area, sizes, size)) continue;
+        sized++;
+        if (area.region) automatic++;
+      }
+    }
+    if (automatic > before) automaticAreas++;
+  }
+  let tier;
+  if (!item.colors.length) tier = 'unavailable';
+  else if (!item.areas.length) tier = 'limited';
+  else if (!automatic) tier = sized === total ? 'sized' : 'manual';
+  else tier = automatic === total ? 'full' : 'partial';
+  const sizing = !sized ? 'none' : sized === total ? 'all' : 'some';
+  const info = { tier, sizing, automaticAreas };
+  support.set(item, info);
+  return info;
+}
+
+export const hasAutomaticPlacement = (item) => productSupport(item).automaticAreas > 0;
 
 // Unsized previews are for layout only. Export their vector artwork at a
 // useful resolution for manual fitting, without inventing a factory template.
@@ -207,17 +237,17 @@ export function productArtwork(design) {
   const { width, height, ppi } = artboardSize(design);
   const provisional = !dimensions && !design.customSize;
   const scale = provisional ? Math.max(1, 4000 / Math.max(width, height)) : 1;
+  const extra = dimensions && Math.round((dimensions.bleedMm * 2 * dimensions.ppi) / 25.4);
+  const templateSized =
+    !!dimensions && width === dimensions.width + extra && height === dimensions.height + extra;
   let reason = '';
   if (!area?.region || !dimensions) reason = 'Manual placement';
-  else {
-    const extra = Math.round((dimensions.bleedMm * 2 * dimensions.ppi) / 25.4);
-    if (width !== dimensions.width + extra || height !== dimensions.height + extra)
-      reason = 'Restore template bleed';
-  }
+  else if (!templateSized) reason = 'Restore template bleed';
   return {
     key: design.product.area,
     label: area?.name ?? 'Artwork',
     reason,
+    templateSized,
     provisional,
     width: Math.round(width * scale),
     height: Math.round(height * scale),

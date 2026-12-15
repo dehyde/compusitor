@@ -1,8 +1,22 @@
-import { products, hasAutomaticPlacement, methodName } from './products.mjs';
+import { products, productSupport, methodName } from './products.mjs';
 import { artboardSize, matchingPreset } from './artboard.mjs';
 
 const $ = (id) => document.getElementById(id);
-const catalog = Array.from(products.values()).sort((a, b) => a.name.localeCompare(b.name));
+export const tiers = {
+  full: ['Full', 'Automatic placement and print dimensions for every area and size.'],
+  partial: ['Partial', 'Automatic placement for some areas or sizes.'],
+  sized: ['Manual · Sized', 'Matches the listed print dimensions. Place it in Fourthwall.'],
+  manual: ['Manual · Check size', 'Some or all print dimensions are missing.'],
+  limited: ['Limited', 'Artwork only. Fourthwall lists no usable print areas.'],
+  unavailable: ['Unavailable', 'No color and size combination is currently available.'],
+};
+const automaticTiers = ['full', 'partial'];
+export const defaultTiers = [...automaticTiers, 'sized'];
+const tierKeys = Object.keys(tiers);
+const rank = (item) => tierKeys.indexOf(productSupport(item).tier);
+const catalog = Array.from(products.values()).sort(
+  (a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name),
+);
 const families = [...new Set(catalog.map((p) => p.category))].sort();
 // Fourthwall splits headwear between Apparel and Accessories. Both links
 // browse the same templates, while global search still visits each ID once.
@@ -26,10 +40,39 @@ for (const family of families) {
   if (!departments.has(parent)) departments.set(parent, []);
   departments.get(parent).push(family);
 }
-export function catalogOptions(department = '', family = '') {
-  if (family) return byFamily.get(family) ?? [];
-  if (!department) return catalog;
-  return departments.get(department)?.flatMap((key) => byFamily.get(key)) ?? [];
+export function catalogOptions(department = '', family = '', enabled = tierKeys) {
+  const options = family
+    ? (byFamily.get(family) ?? [])
+    : department
+      ? catalog.filter(
+          (item) =>
+            departments.get(department)?.includes(item.category) ||
+            (item.category.endsWith('/Hats') && byFamily.has(department + '/Hats')),
+        )
+      : catalog;
+  return options.filter((item) => enabled.includes(productSupport(item).tier));
+}
+
+function supportText(item) {
+  const { tier, sizing, automaticAreas } = productSupport(item);
+  const parts = [tiers[tier][0]];
+  if (tier === 'partial')
+    parts.push(
+      automaticAreas === item.areas.length
+        ? 'Some sizes automatic'
+        : automaticAreas + ' of ' + item.areas.length + ' areas automatic',
+    );
+  if (item.desktopDesigner && item.areas.length) parts.push('Desktop');
+  if (tier === 'limited') parts.push('Artwork only');
+  else if (tier !== 'unavailable' && tier !== 'sized')
+    parts.push(
+      {
+        all: 'Print dimensions available',
+        some: 'Partial print dimensions',
+        none: 'No print dimensions',
+      }[sizing],
+    );
+  return parts.join(' · ');
 }
 
 export function matchesProduct(item, terms) {
@@ -100,6 +143,11 @@ export function createProductPicker({
     method = $('method'),
     list = $('catalog');
   const scroll = panel.querySelector('.product-scroll');
+  const tierButton = $('tier-toggle'),
+    tierPanel = $('tier-panel'),
+    tierList = $('tier-list');
+  let preference = defaultTiers,
+    enabled = preference;
   let selected = '',
     selectedFamily = '',
     chosenPath = null,
@@ -110,6 +158,69 @@ export function createProductPicker({
   let scope = catalog,
     filtered = [],
     shown = 0;
+
+  // Show catalog-wide counts once per template, even for cross-listed hats.
+  const checks = tierKeys.map((key) => {
+    const entries = catalogOptions('', '', [key]);
+    const row = document.createElement('label');
+    const check = document.createElement('input');
+    check.type = 'checkbox';
+    check.value = key;
+    const text = document.createElement('span');
+    const description = document.createElement('small');
+    text.textContent = tiers[key][0];
+    description.textContent = tiers[key][1];
+    text.append(description);
+    if (key === 'manual' || key === 'partial') {
+      const sizes = document.createElement('small');
+      const breakdown = { all: 'complete', some: 'partial', none: 'missing' };
+      sizes.textContent =
+        'Print dimensions  ·  ' +
+        Object.entries(breakdown)
+          .flatMap(([level, label]) => {
+            const n = entries.filter((item) => productSupport(item).sizing === level).length;
+            return n ? [n + ' ' + label] : [];
+          })
+          .join(' · ');
+      text.append(sizes);
+    }
+    const count = document.createElement('span');
+    count.textContent = entries.length;
+    row.append(check, text, count);
+    tierList.append(row);
+    return check;
+  });
+  const checked = () => checks.filter((el) => el.checked).map((el) => el.value);
+  function setChecks(keys) {
+    for (const check of checks) check.checked = keys.includes(check.value);
+    $('tier-apply').disabled = !keys.length;
+    $('tier-all').textContent = keys.length === tierKeys.length ? 'Clear all' : 'Select all';
+  }
+  function showTiers(show) {
+    tierPanel.hidden = !show;
+    tierButton.setAttribute('aria-expanded', String(show));
+    if (show) {
+      setChecks(enabled);
+      tierList.scrollTop = 0;
+    }
+    menus.position();
+    (show ? checks[0] : tierButton).focus({ preventScroll: true });
+  }
+  tierButton.onclick = () => showTiers(true);
+  $('tier-back').onclick = () => showTiers(false);
+  tierList.onchange = () => setChecks(checked());
+  $('tier-all').onclick = () => setChecks(checked().length === tierKeys.length ? [] : tierKeys);
+  $('tier-reset').onclick = () => setChecks(defaultTiers);
+  $('tier-apply').onclick = () => {
+    preference = enabled = checked();
+    refreshScope();
+    showTiers(false);
+    revealChoice();
+  };
+  tierPanel.onkeydown = (event) => {
+    event.stopPropagation();
+    if (event.key === 'Escape') showTiers(false);
+  };
 
   function canvasIcon(key) {
     const el = document.createElement('span');
@@ -144,10 +255,16 @@ export function createProductPicker({
       $('product-thumb').replaceChildren(thumb(item));
     } else $('family-thumb').replaceChildren(canvasIcon(key));
   }
+  function visibleFamilies(parent) {
+    return departments.get(parent).filter((key) => catalogOptions('', key, enabled).length);
+  }
   function branch(key, parent = false) {
     const button = document.createElement('button');
     const label = document.createElement('span');
-    const group = byFamily.get(parent ? key + '/' + featured[key] : key);
+    const keys = parent ? visibleFamilies(key) : [];
+    const preferred = key + '/' + featured[key];
+    const sampleKey = parent ? (keys.includes(preferred) ? preferred : keys[0]) : key;
+    const group = byFamily.has(sampleKey) ? catalogOptions('', sampleKey, enabled) : null;
     // Fourthwall also files headbands under Hats. Prefer a recognizable cap.
     const sample =
       (key.endsWith('/Hats') ? group?.find((x) => x.thumbnail && /\bcap\b/i.test(x.name)) : null) ??
@@ -159,7 +276,7 @@ export function createProductPicker({
     button.append(sample ? thumb(sample) : canvasIcon(key), label);
     if (parent || group) {
       const count = document.createElement('small');
-      const length = parent ? departments.get(key).length : group.length;
+      const length = parent ? keys.length : group.length;
       const unit = parent ? 'type' : 'product';
       count.textContent = length + ' ' + unit + (length === 1 ? '' : 's');
       label.append(count);
@@ -172,25 +289,26 @@ export function createProductPicker({
     return button;
   }
   function methodOptions() {
+    const previous = method.value;
     const keys = [...new Set(scope.map((p) => p.method))].sort();
     method.replaceChildren(
       new Option('All methods', ''),
       ...keys.map((key) => new Option(methodName(key), key)),
     );
-    method.hidden = keys.length <= 1;
+    if (keys.includes(previous)) method.value = previous;
   }
   function page(index) {
     [...pages.children].forEach((section, i) => {
       section.inert = i !== index;
     });
     pages.style.transform = 'translateX(' + -100 * index + '%)';
-    $('product-filters').hidden = index !== 2;
+    method.hidden = index !== 2 || method.options.length <= 2;
     menus.position();
   }
-  function navigate(to, automaticOnly = false) {
+  function navigate(to) {
     depth = to;
     search.value = '';
-    $('automatic-only').checked = automaticOnly;
+    method.value = '';
     $('catalog-back').hidden = !depth;
     const labels = [depth ? 'All' : 'All products', department, familyName(family)];
     crumbs.forEach((button, i) => {
@@ -200,22 +318,36 @@ export function createProductPicker({
       if (i === depth) button.setAttribute('aria-current', 'page');
       else button.removeAttribute('aria-current');
     });
-    scope = catalogOptions(depth ? department : '', depth === 2 ? family : '');
-    if (depth === 0) {
-      const buttons = [...departments.keys()].map((key) => branch(key, true));
-      if (!sendAfterSelection) buttons.unshift(branch('screen'), branch('custom'));
-      $('category-list').replaceChildren(...buttons);
-    } else if (depth === 1) {
-      const keys = departments.get(department);
-      $('family-list').replaceChildren(...keys.map((key) => branch(key)));
-    }
-    methodOptions();
-    filter();
+    refreshScope();
     // Avoid popping up the mobile keyboard when drilling into a level.
     if (!panel.hidden) {
       revealChoice();
       panel.focus({ preventScroll: true });
     }
+  }
+
+  function refreshScope() {
+    const summary =
+      enabled.length === tierKeys.length
+        ? 'All'
+        : enabled.length > 2
+          ? enabled.length + ' selected'
+          : enabled.map((key) => tiers[key][0]).join(' + ');
+    $('tier-summary').textContent = summary;
+    tierButton.setAttribute('aria-label', 'Product tiers · ' + summary);
+    scope = catalogOptions(depth ? department : '', depth === 2 ? family : '', enabled);
+    if (depth === 0) {
+      const buttons = [...departments.keys()]
+        .filter((key) => visibleFamilies(key).length)
+        .map((key) => branch(key, true));
+      if (!sendAfterSelection) buttons.unshift(branch('screen'), branch('custom'));
+      $('category-list').replaceChildren(...buttons);
+    } else if (depth === 1) {
+      const keys = visibleFamilies(department);
+      $('family-list').replaceChildren(...keys.map((key) => branch(key)));
+    }
+    methodOptions();
+    filter();
   }
 
   function revealChoice() {
@@ -245,12 +377,12 @@ export function createProductPicker({
         technique.toLowerCase() === variants.toLowerCase()
           ? technique
           : technique + ' · ' + variants;
-      if (!hasAutomaticPlacement(item)) {
-        label.textContent =
-          technique + (item.desktopDesigner ? ' · Manual on desktop' : ' · Manual placement');
-        if (!item.colors.length) label.textContent = 'Unavailable';
-      }
-      caption.append(label);
+      if (!item.colors.length) label.textContent = technique;
+      const support = document.createElement('small');
+      support.className = 'product-support';
+      support.textContent = supportText(item);
+      button.dataset.tier = productSupport(item).tier;
+      caption.append(label, support);
       if (item.description) {
         const description = document.createElement('span');
         description.className = 'product-description';
@@ -266,16 +398,14 @@ export function createProductPicker({
 
   function filter() {
     const query = search.value.toLowerCase().trim();
-    if (depth < 2 && !query) {
+    if (depth < 2 && !query && scope.length) {
       $('product-count').textContent = scope.length + ' products';
       method.value = '';
-      $('automatic-only').checked = false;
       page(depth);
       return;
     }
     const terms = query.split(/\s+/);
     filtered = scope.filter((item) => {
-      if ($('automatic-only').checked && !hasAutomaticPlacement(item)) return false;
       if (method.value && item.method !== method.value) return false;
       return matchesProduct(item, terms);
     });
@@ -283,13 +413,14 @@ export function createProductPicker({
     list.replaceChildren();
     $('product-count').textContent =
       filtered.length + ' product' + (filtered.length === 1 ? '' : 's');
-    if (!filtered.length) list.textContent = 'No matching products. Try a different search.';
+    if (!filtered.length)
+      list.textContent = 'No products match here. Change the tiers or try a different search.';
     shown = 0;
     appendPage();
     page(2);
   }
   $('more-products').onclick = appendPage;
-  search.oninput = method.onchange = $('automatic-only').onchange = filter;
+  search.oninput = method.onchange = filter;
 
   function open(level, fromSend = false, automaticOnly = false) {
     const anchor = fromSend ? $('send') : triggers[level];
@@ -302,7 +433,10 @@ export function createProductPicker({
     family = selectedFamily;
     department = family.split('/')[0];
     sendAfterSelection = fromSend;
-    navigate(level, automaticOnly);
+    tierPanel.hidden = true;
+    tierButton.setAttribute('aria-expanded', 'false');
+    enabled = automaticOnly ? automaticTiers : preference;
+    navigate(level);
     menus.show(panel, anchor);
     revealChoice();
     (mobileLayout.matches ? panel : search).focus({ preventScroll: true });
