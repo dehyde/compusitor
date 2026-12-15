@@ -402,7 +402,6 @@ const productPanel = createProductPanel({
   },
 });
 const sizePanel = createSizePanel({
-  products: productPanel,
   getState: () => state,
   change,
   mobileLayout,

@@ -94,7 +94,9 @@
           class="primary"
           id="send"
           aria-label="Send to Fourthwall"
-          aria-controls="product-dialog"
+          aria-controls="transfer"
+          aria-haspopup="dialog"
+          aria-expanded="false"
         >
           <span>Send<span class="send-destination"> to Fourthwall</span></span
           ><i data-icon="arrow"></i>
@@ -112,15 +114,39 @@
                 id="product-choice"
                 class="plain-btn"
                 aria-haspopup="dialog"
-                aria-controls="product-dialog"
+                aria-controls="catalog-menu"
+                aria-expanded="false"
               >
-                <span id="product-dot"></span><span id="product-label">Choose product</span
+                <span id="product-thumb" hidden></span><span id="product-label">Choose product</span
                 ><i data-icon="down"></i>
               </button>
             </div>
             <h2 id="artboard-title"><i data-icon="frame"></i>Artboard</h2>
+            <div id="product-options" hidden>
+              <div class="variant-option">
+                <div class="variant-caption"><label for="product-size">Size</label></div>
+                <select id="product-size"></select>
+              </div>
+              <div class="variant-option">
+                <div class="variant-caption"><label for="area">Print area</label></div>
+                <select id="area"></select>
+              </div>
+              <div id="product-background" class="variant-option">
+                <div class="variant-caption"><span id="color-label">Background</span></div>
+                <button
+                  type="button"
+                  id="color-choice"
+                  aria-haspopup="dialog"
+                  aria-controls="color-menu"
+                  aria-expanded="false"
+                >
+                  <span id="product-dot"></span><span id="color-value"></span
+                  ><i data-icon="down"></i>
+                </button>
+              </div>
+            </div>
             <div class="format-tools">
-              <div class="format">
+              <div class="format" id="format-picker">
                 <i data-icon="ratio"></i>
                 <select id="format" aria-label="Artboard format"></select>
                 <i class="small" data-icon="down"></i>
@@ -131,11 +157,28 @@
                 aria-controls="size-dialog"
                 aria-expanded="false"
               >
-                <span id="size-action">Size</span><span class="size-suffix"> &amp; bleed</span>
+                <span id="print-ratio" class="mono" hidden></span><span id="size-action">Size</span
+                ><span class="size-suffix"> &amp; bleed</span>
               </button>
             </div>
+            <div id="product-specs" hidden>
+              <span id="product-method"></span>
+              <span class="mono" id="product-pixels"></span>
+            </div>
           </div>
-          <div class="stage" id="stage"><div id="print" aria-live="off"></div></div>
+          <div class="stage" id="stage">
+            <div id="print" aria-live="off"></div>
+            <button
+              id="bleed-control"
+              type="button"
+              aria-controls="bleed-menu"
+              aria-haspopup="dialog"
+              aria-expanded="false"
+            >
+              <span class="bleed-key" aria-hidden="true"></span
+              ><span id="bleed-status">Bleed 0 mm</span><i data-icon="down"></i>
+            </button>
+          </div>
           <div class="art-foot">
             <div class="seed">
               <label for="seed">Seed</label
@@ -215,12 +258,7 @@
       </div>
     </main>
     <nav class="mobile-toolbar" aria-label="Composition tools">
-      <button
-        id="mobile-product"
-        type="button"
-        aria-controls="product-dialog"
-        aria-expanded="false"
-      >
+      <button id="mobile-product" type="button" aria-controls="catalog-menu" aria-expanded="false">
         <i data-icon="bag"></i>Product
       </button>
       <button
@@ -244,75 +282,70 @@
         <i data-icon="bookmark"></i>Save
       </button>
     </nav>
-    <dialog id="product-dialog" aria-labelledby="product-heading">
-      <div class="dialog-head">
-        <h2 id="product-heading">Fourthwall</h2>
-        <button
-          id="close-product"
-          class="icon-btn"
-          aria-label="Close product settings"
-          data-icon="close"
-        ></button>
+    <div
+      class="canvas-menu"
+      id="catalog-menu"
+      tabindex="-1"
+      role="dialog"
+      aria-label="Choose a Fourthwall product"
+      hidden
+    >
+      <div class="catalog-filters">
+        <select id="category" aria-label="Fourthwall family">
+          <option value="">All families</option>
+        </select>
+        <select id="method" aria-label="Print method">
+          <option value="">All methods</option>
+        </select>
+        <input
+          id="product-search"
+          type="search"
+          aria-label="Search products"
+          placeholder="Product or brand"
+          autocomplete="off"
+        />
+        <span id="product-count" role="status"></span>
       </div>
-      <div id="browse-products">
-        <div class="catalog-filters">
-          <select id="category" aria-label="Fourthwall family">
-            <option value="">All families</option>
-          </select>
-          <select id="method" aria-label="Print method">
-            <option value="">All methods</option>
-          </select>
-          <input
-            id="product-search"
-            type="search"
-            aria-label="Search products"
-            placeholder="Search products or brands"
-            autocomplete="off"
-          />
-          <span id="product-count" role="status"></span>
-        </div>
-        <div class="product-scroll">
-          <div id="catalog"></div>
-          <button class="plain-btn" id="more-products">More products</button>
-        </div>
+      <div class="product-scroll">
+        <div id="catalog"></div>
+        <button class="plain-btn" id="more-products">More products</button>
       </div>
-      <div id="product-detail" class="dialog-body" hidden>
-        <div class="selected-product">
-          <div id="product-thumb"></div>
-          <div><strong id="product-name"></strong><small id="product-method"></small></div>
-          <button id="change-product">Change</button>
-        </div>
-        <div class="variant-fields">
-          <label>Product size<select id="product-size"></select></label>
-          <label>Print area<select id="area"></select></label>
-        </div>
-        <div id="product-background">
-          <div class="color-caption">
-            <strong id="color-label">Background</strong><span id="color-value"></span>
-          </div>
-          <div id="variants" role="group" aria-label="Fourthwall colors"></div>
-        </div>
-        <div class="product-proof">
-          <strong id="product-pixels"></strong>
-          <p id="product-note"></p>
-          <button id="set-product-size" hidden>Set size &amp; bleed</button>
-        </div>
-        <div id="transfer" hidden>
-          <p id="send-note"></p>
-          <button id="send-draft" class="primary" hidden>Create hidden Fourthwall product</button>
-          <div class="transfer-buttons">
-            <button class="plain-btn" id="download-product">
-              <i data-icon="download"></i>Download PNG
-            </button>
-            <a id="product-link" class="primary" target="_blank" rel="noopener noreferrer"
-              >Open Fourthwall</a
-            >
-          </div>
-          <p id="transfer-status" role="status"></p>
-        </div>
-        <button id="apply-product" class="primary done">Done</button>
+    </div>
+    <div
+      class="canvas-menu"
+      id="color-menu"
+      role="dialog"
+      aria-label="Fourthwall product colors"
+      hidden
+    >
+      <div id="variants" role="group" aria-label="Fourthwall colors"></div>
+    </div>
+    <div class="canvas-menu" id="bleed-menu" role="dialog" aria-label="Bleed settings" hidden>
+      <strong>Bleed per side</strong>
+      <p id="bleed-hint"></p>
+      <div id="quick-bleed" role="group" aria-label="Choose bleed"></div>
+      <button type="button" id="restore-bleed" hidden></button>
+      <label><input id="quick-guide" type="checkbox" checked />Show bleed and trim</label>
+      <button id="custom-bleed" class="edit-btn">
+        Size &amp; bleed<i class="last" data-icon="arrow"></i>
+      </button>
+    </div>
+    <div id="transfer" class="canvas-menu" role="dialog" aria-label="Send to Fourthwall" hidden>
+      <strong id="product-name"></strong>
+      <p id="transfer-detail"></p>
+      <p id="product-note"></p>
+      <p id="send-note"></p>
+      <button id="send-draft" class="primary" hidden>Create hidden Fourthwall product</button>
+      <div class="transfer-buttons">
+        <button class="plain-btn" id="download-product">
+          <i data-icon="download"></i>Download PNG
+        </button>
+        <a id="product-link" class="primary" target="_blank" rel="noopener noreferrer"
+          >Open Fourthwall</a
+        >
       </div>
-    </dialog>
+      <p id="transfer-status" role="status"></p>
+    </div>
     <dialog id="save-dialog" aria-labelledby="save-heading">
       <div class="dialog-head">
         <h2 id="save-heading">Save to account</h2>
@@ -374,7 +407,8 @@
       </div>
       <div class="dialog-body">
         <div class="size-line">
-          <select id="size-preset" aria-label="Ratio or product"></select>
+          <select id="size-preset" aria-label="Artboard format"></select>
+          <strong id="size-context" hidden></strong>
           <button
             id="swap-size"
             class="icon-btn"
@@ -421,7 +455,7 @@
         <div class="size-summary">
           <div><strong>Export</strong><span class="mono" id="file-size"></span></div>
           <label id="trim-toggle" hidden
-            ><input id="show-trim" type="checkbox" checked />Show trim line</label
+            ><input id="show-trim" type="checkbox" checked />Show bleed and trim</label
           >
           <p class="size-info" id="size-note"></p>
         </div>
