@@ -219,14 +219,11 @@ export function orderedMockups(images, d, size) {
     });
 }
 
-async function getPhoto(d, index) {
+export async function getPhoto(d, index) {
   if (index === 0 && (d.item.photoColor ?? d.item.colors[0]?.name) === d.color.name && d.item.photo)
     return d.item.photo;
-  if (!document.querySelector('meta[name="compusitor-account"]')) return null;
-  const query = new URLSearchParams({ action: 'photos', id: d.item.id, color: d.color.name });
-  const response = await fetch('/api/fourthwall?' + query);
-  if (!response.ok) return null;
-  return (await response.json()).photos[index];
+  const { default: variants } = await import('./catalog-photos.mjs');
+  return variants[d.item.id]?.[d.color.name]?.[index] ?? null;
 }
 
 export function createProductPreview(getState) {

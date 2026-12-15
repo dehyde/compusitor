@@ -126,26 +126,6 @@ function imageURL(url) {
     : null;
 }
 
-// Public template photography only. No account credentials, artwork, or
-// shop writes. Keep the photo indexes intact even if one URL is unusable.
-async function photos(params, fetcher) {
-  const selected = details({ id: params.get('id'), color: params.get('color') });
-  if (!selected?.color) return json({ photos: [] }, 400);
-  const { item, color } = selected;
-  try {
-    const res = await fetcher(endpoint + 'product-templates/' + item.id, { method: 'GET' });
-    if (!res.ok) throw Error();
-    const template = await res.json();
-    if (template.productId !== item.id) throw Error();
-    const variant = template.colorVariants.find((v) => v.color.name === color.name);
-    return json({ photos: variant.photos.slice(0, 6).map((p) => imageURL(p?.url)) }, 200, {
-      'Cache-Control': 'private, max-age=900',
-    });
-  } catch {
-    return json({ photos: [] }, 502);
-  }
-}
-
 function images(result) {
   if (!Array.isArray(result.images)) return [];
   return result.images.flatMap((image) => {
@@ -179,8 +159,6 @@ export async function fourthwallRequest(request, env, send = fetch) {
   const fetcher = (url, init) => send(url, { ...init, redirect: 'manual' });
   const url = new URL(request.url);
   const user = request.headers.get('oai-authenticated-user-id');
-  if (request.method === 'GET' && url.searchParams.get('action') === 'photos')
-    return photos(url.searchParams, fetcher);
   const session = await shopSession(request, env);
   if (request.method === 'GET') {
     const data = { enabled: !!session };

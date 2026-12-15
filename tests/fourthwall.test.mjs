@@ -406,36 +406,3 @@ test('unauthorized requests and invalid areas or media sizes never spend an uplo
   }
   assert.equal(calls.length, 0);
 });
-
-test('variant photos use a public read without shop credentials or artwork and preserve camera indexes', async () => {
-  const id = 'pro_RqkX3NcxTcaflqbVdCaH7g';
-  const apiCalls = [];
-  const get = async (color) =>
-    fourthwallRequest(request('photos&id=' + id + '&color=' + color), env, async (url, options) => {
-      assert.equal(options.method, 'GET');
-      assert.equal(options.headers, undefined);
-      assert.equal(options.body, undefined);
-      apiCalls.push(url);
-      return Response.json({
-        productId: id,
-        colorVariants: [
-          { color: { name: 'White' }, photos: [{ url: 'https://imgproxy.fourthwall.dev/white' }] },
-          {
-            color: { name: 'Black' },
-            photos: [
-              { url: 'https://imgproxy.fourthwall.dev/front' },
-              { url: 'https://fourthwall.com.evil.test/bad' },
-              { url: 'https://imgproxy.fourthwall.dev/side' },
-            ],
-          },
-        ],
-      });
-    });
-  assert.equal((await get('Missing')).status, 400);
-  assert.deepEqual((await (await get('Black')).json()).photos, [
-    'https://imgproxy.fourthwall.dev/front',
-    null,
-    'https://imgproxy.fourthwall.dev/side',
-  ]);
-  assert.deepEqual(apiCalls, ['https://api.fourthwall.com/open-api/v1.0/product-templates/' + id]);
-});

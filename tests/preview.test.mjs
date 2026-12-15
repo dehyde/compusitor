@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { knitPanel, photoPlacement, photoViews } from '../mockup-layer.mjs';
-import { orderedMockups, placementStudy } from '../product-preview.mjs';
+import { getPhoto, orderedMockups, placementStudy } from '../product-preview.mjs';
 import { catalogOptions, defaultTiers } from '../product-picker.mjs';
 import { details, products, selectionFor } from '../products.mjs';
 import { selectProduct } from '../compositions.mjs';
@@ -77,4 +77,23 @@ test('every default Full print area has a product view even before upload', () =
       }
     }
   }
+});
+
+test('photo layers resolve the right camera for each available catalog color', async () => {
+  const unique = new Set();
+  for (const item of catalogOptions('', '', defaultTiers)) {
+    for (const color of item.colors) {
+      for (const area of item.areas) {
+        const selection = selectionFor(item, { color: color.name, area: area.key });
+        const d = details(selection);
+        for (const view of photoViews(d, selection.size)) {
+          const url = await getPhoto(d, view.photo);
+          assert.ok(url, [item.slug, color.name, view.photo].join(' '));
+          assert.equal(new URL(url).origin, 'https://imgproxy.fourthwall.dev');
+          if (item === zip) unique.add(url);
+        }
+      }
+    }
+  }
+  assert.equal(unique.size, zip.colors.length * 4);
 });
