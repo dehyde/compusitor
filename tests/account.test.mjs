@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { libraryRequest } from '../account-worker.mjs';
+import { selectProduct } from '../compositions.mjs';
+import { products, selectionFor } from '../products.mjs';
 import { example } from '../print-study/materials.mjs';
 
 function store() {
@@ -93,4 +95,21 @@ test('an account library can be paged without losing earlier saves', async () =>
   assert.equal(two.entries.length, 3);
   assert.equal(two.cursor, null);
   assert.equal(new Set([...one.entries, ...two.entries].map((e) => e.id)).size, 23);
+});
+
+test('a 13-area project reopens in the same account with every area intact', async () => {
+  const bucket = store();
+  const item = products.get('pro_kETxMZCkQXyYsLwxFU4GYg');
+  const settings = selectProduct(example(), selectionFor(item));
+  assert.equal(settings.product.area, 'cover');
+  assert.equal(settings.otherAreas.length, 12);
+  for (const [i, area] of settings.otherAreas.entries()) {
+    area.flatSeed = 300 + i;
+    area.pins = Array.from({ length: 42 }, (_, index) => 'motifs:option' + index);
+  }
+  assert.ok(JSON.stringify(settings).length > 16384);
+  const response = await client(bucket, 'alice')('POST', '', { name: 'Calendar', settings });
+  assert.equal(response.status, 201);
+  const library = await (await client(bucket, 'alice')()).json();
+  assert.deepEqual(library.entries[0].settings, settings);
 });

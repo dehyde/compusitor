@@ -1,4 +1,4 @@
-import { products, selectionFor, details } from './products.mjs';
+import { products, selectionFor, details, selectionPatch } from './products.mjs';
 import { validArtboard } from './artboard.mjs';
 import { targets } from './print-colors.mjs';
 import { formats } from './geometry.mjs';
@@ -68,7 +68,56 @@ export function snapshot(state) {
   return structuredClone(values);
 }
 
+// The active area stays at the top level for old files and single-image SVG
+// export. Account saves also include the other areas, never nested workspaces.
 export function readSnapshot(data) {
+  const current = readArea(data);
+  if (data.otherAreas === undefined) return current;
+  const others = data.otherAreas;
+  const product = current.product;
+  const expected = product ? products.get(product.id).areas.length : 0;
+  if (!Array.isArray(others) || others.length > Math.max(0, expected - 1))
+    throw Error('Invalid print areas');
+  if (!others.length) return current;
+  const seen = new Set([product.area]);
+  current.otherAreas = others.map((entry) => {
+    if (!entry || entry.otherAreas !== undefined) throw Error('Nested print areas');
+    const area = readArea(entry);
+    const next = area.product;
+    if (
+      !next ||
+      next.id !== product.id ||
+      next.color !== product.color ||
+      next.size !== product.size ||
+      seen.has(next.area)
+    )
+      throw Error('Inconsistent product areas');
+    seen.add(next.area);
+    return area;
+  });
+  return current;
+}
+
+// The physical product (color and size) is shared. Each printable surface
+// owns its own artwork, palette, bleed and other editing controls.
+export function selectProduct(state, product) {
+  if (!product) return { product: null, otherAreas: [] };
+  const item = products.get(product.id);
+  const current = snapshot(state);
+  const previous = new Map();
+  if (state.product?.id === product.id) {
+    for (const design of [current, ...(state.otherAreas ?? [])])
+      previous.set(design.product.area, design);
+  }
+  const designFor = (area) => {
+    const from = previous.get(area) ?? current;
+    return { ...structuredClone(from), ...selectionPatch(from.product, { ...product, area }) };
+  };
+  const otherAreas = item.areas.filter((a) => a.key !== product.area).map((a) => designFor(a.key));
+  return { ...designFor(product.area), otherAreas };
+}
+
+function readArea(data) {
   const s = snapshot(data);
   // Preserve each previous wave construction in gallery entries and SVGs.
   if (s.roundWaveStyle === undefined) s.roundWaveStyle = 'semicircles';

@@ -30,9 +30,11 @@ The pin beside a control keeps its current value through variations. Pin a singl
 
 ## Fourthwall
 
-In the canvas header, start with **Screen**, choose **Custom** for an exact artboard, or choose a Fourthwall family. **Choose product** opens a thumbnail dropdown with family and print method filters. Search by name or brand. Selecting a product puts its size, print area and available colors directly in the header. On a phone, the **Product** shortcut opens the same dropdown.
+Choose **Screen** for an aspect ratio, **Custom** for an exact artboard or a Fourthwall family from the photo menu. Choosing a family filters **Choose product**. If the family has just one product, it is selected immediately. Use the larger product photos, search by brand or name, and filter by print method. Controls with no alternatives stay out of the way.
 
-Changing the product replaces the canvas dimensions, aspect ratio and bleed together, even when output is pinned. A color-only change preserves manual bleed. Size and print area determine the artboard and color limits together. A garment size alone does not define a print rectangle.
+Each printable surface has its own preview above the canvas. Select a preview to edit it, or use the arrows to move between areas. The first time you choose a product, each surface starts with your artwork fitted to that area. Each keeps its own seed, motifs, weights, palette and bleed. Use **Save to account** to keep the whole product. **Export** and individual image downloads use the active surface.
+
+The physical size and blank color apply across the product. For products sold by dimensions, **Ratio & size** lists the actual variants. Selecting a ratio on a preview selects the corresponding size for both sides. Garment sizes keep the print ratio supplied for the selected area. Changes to physical size reload the template dimensions and bleed. A color-only change preserves manual bleed.
 
 The **Bleed** control on the canvas shows the allowance per side. Choose a preset, restore the template value or open **Size & bleed** for a custom amount. The shaded band extends beyond the dashed trim line. Exports include the artwork in this band and omit both guides. **Bleed 0 mm** means no extra area has been added.
 
@@ -43,7 +45,9 @@ The checked-in [public template catalog](https://docs.fourthwall.com/api-referen
 - For size-dependent flat designs, we scale from the first size only where the print region and physical trim agree on both axes. When both axes have the same known surplus, half of it on each side is marked as estimated bleed. Other templates use the supplied print dimensions with zero added bleed. The API does not report separate numeric bleed for every product.
 - **Size & bleed** accepts pixels, inches or millimeters. Changing a known product’s dimensions manually creates a custom artboard. Bleed extends the border or reflects the pattern when **Fill to the edge** is on. Very large PNGs depend on your device’s canvas memory. SVG preserves vector geometry.
 
-**Send to Fourthwall** opens product selection or reviews the chosen variant. Download the file and open that template for manual upload. An optional single-shop connection supports hidden products on compatible regions. On an authenticated private deployment, configure `FOURTHWALL_OWNER_ID` for the owning Sites user and set `FOURTHWALL_API_USERNAME` and `FOURTHWALL_API_PASSWORD` as server-only Platform API credentials. The separate draft button uses [Fourthwall’s upload and design workflow](https://docs.fourthwall.com/guides/create-design-products) with the current size, color and region and `publishOnCreate: false`. It never orders merchandise. Check the dashboard after an uncertain result before resending.
+**Send to Fourthwall** opens the selected template with production method recommendations disabled. It automatically downloads one PNG for a single print area or a ZIP containing one named PNG per area. Each file uses its own resolution, density and bleed. If Fourthwall has no dimensions for a surface, enter its size first. The handoff lists skipped areas. When no product is selected, Send starts with product selection.
+
+The public product link cannot carry artwork. Upload the PNG files in the Fourthwall designer and confirm size, color and placement. The optional single-shop connection supports creating a hidden product from the active surface on compatible regions. On an authenticated private deployment, configure `FOURTHWALL_OWNER_ID` for the owning Sites user and set `FOURTHWALL_API_USERNAME` and `FOURTHWALL_API_PASSWORD` as server-only Platform API credentials. The separate draft button uses [Fourthwall’s upload and design workflow](https://docs.fourthwall.com/guides/create-design-products) with the current size, color and region and `publishOnCreate: false`. It never orders merchandise. Check the dashboard after an uncertain result before resending.
 
 ## Color limits for flat prints
 

@@ -37,7 +37,7 @@ export function createSizePanel({ getState, change, mobileLayout, closeEditors }
       }
       group.append(new Option(p.name, p.id));
     }
-    select.add(new Option('Custom…', 'custom'));
+    if (select === preset) select.add(new Option('Custom…', 'custom'));
   }
   function close() {
     if (panel.open) panel.close();
@@ -193,7 +193,7 @@ export function createSizePanel({ getState, change, mobileLayout, closeEditors }
           : 'The shaded border extends past the dashed trim line. Both guides stay out of exports.';
     $('quick-guide').checked = $('show-trim').checked;
     $('quick-guide').parentElement.hidden = !inset;
-    $('print-ratio').hidden = !selected;
+    $('print-ratio').hidden = !selected || (!template && !state.customSize);
     $('print-ratio').textContent = ratio(w, h);
 
     $('open-size').hidden = !flat;
@@ -233,9 +233,10 @@ export function createSizePanel({ getState, change, mobileLayout, closeEditors }
     } else {
       for (const select of [picker, preset]) {
         const predefined = state.customSize ? null : match;
-        select.options[select.options.length - 1].text = predefined
-          ? 'Custom…'
-          : ratio(w, h) + ' · ' + label;
+        if (select === preset)
+          select.options[select.options.length - 1].text = predefined
+            ? 'Custom…'
+            : ratio(w, h) + ' · ' + label;
         select.value = predefined?.id ?? 'custom';
         select.title = select.selectedOptions[0]?.text ?? '';
       }

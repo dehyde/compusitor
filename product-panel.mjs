@@ -1,27 +1,38 @@
 import {
   products,
   selectionFor,
-  selectionPatch,
+  areaFormats,
+  templateURL,
   details,
   methodName,
   sizeNote,
 } from './products.mjs';
 import { artboardSize, matchingPreset } from './artboard.mjs';
-import { exportArtwork, artworkPNG } from './save-panel.mjs';
+import { createAreaTray } from './area-tray.mjs';
+import { downloadProduct, artworkPNG } from './save-panel.mjs';
 
 const $ = (id) => document.getElementById(id);
 const catalog = Array.from(products.values()).sort((a, b) => a.name.localeCompare(b.name));
 const families = [...new Set(catalog.map((p) => p.category))].sort();
+const byFamily = new Map(
+  families.map((name) => [name, catalog.filter((p) => p.category === name)]),
+);
+function familyName(key) {
+  if (key === 'screen') return 'Screen';
+  if (key === 'custom') return 'Custom';
+  const name = key.split('/')[1];
+  return name === 'Hats' ? 'Hats & caps' : (name ?? 'Other accessories');
+}
 function addFamilies(select) {
   let group;
   for (const family of families) {
-    const [parent, name] = family.split('/');
+    const [parent] = family.split('/');
     if (group?.label !== parent) {
       group = document.createElement('optgroup');
       group.label = parent;
       select.append(group);
     }
-    group.append(new Option(name === 'Hats' ? 'Hats & caps' : (name ?? 'Other'), family));
+    group.append(new Option(familyName(family), family));
   }
 }
 function thumb(item) {
@@ -100,10 +111,10 @@ function createDropdowns(onClose) {
     return current && (current.menu.contains(el) || current.anchor.contains(el));
   }
   document.addEventListener('pointerdown', (e) => {
-    if (!contains(e.target) && !e.target.closest('#mobile-product')) close();
+    if (!contains(e.target)) close();
   });
   document.addEventListener('focusin', (e) => {
-    if (!contains(e.target) && !e.target.closest('#mobile-product')) close();
+    if (!contains(e.target)) close();
   });
   document.addEventListener('keydown', (e) => {
     if (!current) return;
@@ -113,7 +124,11 @@ function createDropdowns(onClose) {
       return;
     }
     if (!['ArrowDown', 'ArrowUp'].includes(e.key) || e.target.tagName === 'SELECT') return;
-    const buttons = [...current.menu.querySelectorAll('#catalog button,#variants button')];
+    const buttons = [
+      ...current.menu.querySelectorAll(
+        '#catalog button,#variants button,#family-list button:not([hidden])',
+      ),
+    ];
     if (!buttons.length) return;
     e.preventDefault();
     const i = buttons.indexOf(e.target);
@@ -129,7 +144,14 @@ function createDropdowns(onClose) {
   return { show, close, position, is: (menu) => current?.menu === menu };
 }
 
-export function createProductPanel({ getState, change, closeEditors, mobileLayout, openSize }) {
+export function createProductPanel({
+  getState,
+  change,
+  closeEditors,
+  mobileLayout,
+  openSize,
+  icon,
+}) {
   const panel = $('catalog-menu'),
     colorMenu = $('color-menu'),
     transfer = $('transfer');
@@ -138,7 +160,7 @@ export function createProductPanel({ getState, change, closeEditors, mobileLayou
     method = $('method');
   const search = $('product-search'),
     list = $('catalog'),
-    area = $('area'),
+    familyMenu = $('family-menu'),
     size = $('product-size');
   const trigger = $('product-choice'),
     colorTrigger = $('color-choice');
@@ -150,31 +172,108 @@ export function createProductPanel({ getState, change, closeEditors, mobileLayou
     lastSelection = null;
   const menus = createDropdowns((menu) => {
     if (menu === panel) {
-      $('mobile-product').setAttribute('aria-expanded', 'false');
       $('send').setAttribute('aria-expanded', 'false');
       list.replaceChildren();
-      syncFamily();
     }
   });
   const close = () => menus.close();
-  addFamilies(family);
+  const renderAreas = createAreaTray(update);
+  let pendingFamily = '',
+    lastProduct = '',
+    currentFamily = '';
   addFamilies(category);
-  for (const key of [...new Set(catalog.map((p) => p.method))].sort())
-    method.add(new Option(methodName(key), key));
-  function syncFamily() {
-    const state = getState();
-    const selected = details(state.product)?.item;
-    const changedFamily =
-      menus.is(panel) && category.value && category.value !== selected?.category;
-    $('product-label').textContent = changedFamily
-      ? 'Choose product'
-      : (selected?.name ?? 'Choose product');
-    $('product-thumb').hidden = !selected || !!changedFamily;
+  function familyThumb(key) {
+    const group = byFamily.get(key);
+    if (group) {
+      const item =
+        group.find((x) => x.thumbnail && x.colors.length && x.areas.length) ??
+        group.find((x) => x.thumbnail) ??
+        group[0];
+      return thumb(item);
+    }
+    const el = document.createElement('span');
+    el.className = 'thumbnail';
+    el.innerHTML = icon(key === 'custom' ? 'frame' : 'ratio');
+    return el;
+  }
+  function buildFamilies() {
+    let section = '';
+    for (const key of ['screen', 'custom', ...families]) {
+      const parent = byFamily.has(key) ? key.split('/')[0] : '';
+      if (parent !== section) {
+        const heading = document.createElement('strong');
+        heading.textContent = section = parent;
+        $('family-list').append(heading);
+      }
+      const button = document.createElement('button');
+      button.dataset.family = key;
+      button.append(familyThumb(key), familyName(key));
+      $('family-list').append(button);
+    }
+  }
+  function filterFamilies() {
+    const query = $('family-search').value.trim().toLowerCase();
+    const list = $('family-list');
+    let heading,
+      count = 0;
+    for (const el of list.children) {
+      if (!el.dataset.family) {
+        heading = el;
+        el.hidden = true;
+      } else {
+        el.hidden = !(el.dataset.family + ' ' + el.textContent).toLowerCase().includes(query);
+        if (!el.hidden) {
+          count++;
+          if (heading) heading.hidden = false;
+        }
+        el.setAttribute('aria-pressed', String(el.dataset.family === currentFamily));
+      }
+    }
+    $('family-empty').hidden = !!count;
+    list.scrollTop = 0;
+    menus.position();
+  }
+  $('family-search').oninput = filterFamilies;
+  family.onclick = () => {
+    if (menus.is(familyMenu)) {
+      menus.close(true);
+      return;
+    }
+    closeEditors();
+    if (!$('family-list').children.length) buildFamilies();
+    $('family-search').value = '';
+    filterFamilies();
+    menus.show(familyMenu, family);
+    (mobileLayout.matches ? familyMenu : $('family-search')).focus({ preventScroll: true });
+  };
+  function syncFamily(state, d) {
     const custom = state.customSize || (state.trim && !matchingPreset(artboardSize(state)));
-    family.value =
-      menus.is(panel) && category.value
-        ? category.value
-        : (selected?.category ?? (custom ? 'custom' : 'screen'));
+    const key = pendingFamily || d?.item.category || (custom ? 'custom' : 'screen');
+    if (currentFamily !== key) {
+      currentFamily = key;
+      $('family-label').textContent = familyName(key);
+      family.setAttribute('aria-label', 'Product family, ' + familyName(key));
+      $('family-thumb').replaceChildren(familyThumb(key));
+    }
+    const group = byFamily.get(key);
+    const single = group?.length === 1;
+    const header = $('canvas-header');
+    header.dataset.view = group ? (pendingFamily ? 'choosing' : 'product') : key;
+    $('single-product').hidden = !single;
+    if (single) $('single-product').textContent = group[0].name;
+    trigger.hidden = !group || single;
+    $('product-label').textContent = d?.item.name ?? 'Choose product';
+    $('product-thumb').hidden = !d;
+    $('format-picker').hidden = !!group || key === 'custom';
+  }
+  function methods() {
+    const scope = byFamily.get(category.value) ?? catalog;
+    const keys = [...new Set(scope.map((p) => p.method))].sort();
+    method.replaceChildren(
+      new Option('All methods', ''),
+      ...keys.map((key) => new Option(methodName(key), key)),
+    );
+    method.hidden = keys.length <= 1;
   }
   function appendPage() {
     for (const item of filtered.slice(shown, shown + 24)) {
@@ -219,7 +318,7 @@ export function createProductPanel({ getState, change, closeEditors, mobileLayou
     list.replaceChildren();
     $('product-count').textContent =
       filtered.length + ' product' + (filtered.length === 1 ? '' : 's');
-    if (!filtered.length) list.textContent = 'No matching products. Try another family or method.';
+    if (!filtered.length) list.textContent = 'No matching products. Try a different search.';
     shown = 0;
     appendPage();
     menus.position();
@@ -227,8 +326,8 @@ export function createProductPanel({ getState, change, closeEditors, mobileLayou
   $('more-products').onclick = appendPage;
   search.oninput = method.onchange = filter;
   category.onchange = () => {
+    methods();
     filter();
-    syncFamily();
   };
   function positionSend() {
     const target = mobileLayout.matches ? $('canvas-header') : document.querySelector('.intro');
@@ -236,38 +335,39 @@ export function createProductPanel({ getState, change, closeEditors, mobileLayou
   }
   positionSend();
   mobileLayout.addEventListener('change', positionSend);
-  function open(browse = true, send = false, group = '') {
-    closeEditors();
-    close();
-    sendAfterSelection = send;
-    if (!browse && getState().product) {
-      menus.show(transfer, $('send'));
-      $('download-product').focus({ preventScroll: true });
-      return;
-    }
-    category.value = group;
-    method.value = '';
-    search.value = '';
-    filter();
-    menus.show(panel, trigger);
-    syncFamily();
-    $('mobile-product').setAttribute('aria-expanded', 'true');
-    if (send) $('send').setAttribute('aria-expanded', 'true');
-    if (mobileLayout.matches) {
-      // Keep the mobile keyboard closed until the user touches search.
-      panel.focus({ preventScroll: true });
-    } else search.focus({ preventScroll: true });
-  }
-  function toggleCatalog() {
+  function openCatalog(send) {
     if (menus.is(panel)) {
       menus.close(true);
       return;
     }
-    open(true, false, details(getState().product)?.item.category ?? '');
+    closeEditors();
+    sendAfterSelection = send;
+    category.value = byFamily.has(currentFamily) ? currentFamily : '';
+    category.hidden = !!category.value;
+    methods();
+    search.value = '';
+    filter();
+    menus.show(panel, send ? $('send') : trigger);
+    (mobileLayout.matches ? panel : search).focus({ preventScroll: true });
   }
-  trigger.onclick = $('mobile-product').onclick = toggleCatalog;
-  $('send').onclick = () =>
-    menus.is(transfer) ? menus.close(true) : open(!getState().product, true);
+  trigger.onclick = () => openCatalog(false);
+  function send() {
+    if (menus.is(transfer)) {
+      menus.close(true);
+      return;
+    }
+    if (!getState().product || pendingFamily) {
+      openCatalog(true);
+      return;
+    }
+    closeEditors();
+    menus.show(transfer, $('send'));
+    // Open synchronously within the user gesture. The browser may block
+    // a second tab if we wait for PNG encoding before following the link.
+    $('product-link').click();
+    prepareFiles();
+  }
+  $('send').onclick = send;
   function bindMenu(button, menu, focus) {
     button.onclick = () => {
       if (menus.is(menu)) {
@@ -289,7 +389,7 @@ export function createProductPanel({ getState, change, closeEditors, mobileLayou
   });
   $('restore-bleed').addEventListener('click', () => menus.close(true));
   $('quick-guide').addEventListener('change', () => menus.close(true));
-  for (const el of [trigger, colorTrigger, $('bleed-control')]) {
+  for (const el of [family, trigger, colorTrigger, $('bleed-control')]) {
     el.onkeydown = (e) => {
       if (e.key === 'ArrowDown' && el.getAttribute('aria-expanded') !== 'true') {
         e.preventDefault();
@@ -298,41 +398,58 @@ export function createProductPanel({ getState, change, closeEditors, mobileLayou
       }
     };
   }
-  family.onchange = () => {
-    const value = family.value;
+  $('family-list').onclick = (e) => {
+    const value = e.target.closest('[data-family]')?.dataset.family;
+    if (!value) return;
+    menus.close(true);
+    pendingFamily = '';
+    const state = getState();
     if (value === 'screen' || value === 'custom') {
-      const state = getState();
-      close();
       const { w, h, ppi } = artboardSize(state);
-      change({
-        product: null,
-        colorTarget: 'screen',
-        customSize: value === 'custom',
-        trim: value === 'custom' ? { width: w, height: h, ppi } : null,
-        bleedMm: 0,
-      });
+      if (state.product || value !== currentFamily || value === 'custom')
+        change({
+          product: null,
+          colorTarget: 'screen',
+          customSize: value === 'custom',
+          trim: value === 'custom' ? { width: w, height: h, ppi } : null,
+          bleedMm: 0,
+        });
+      else render();
       if (value === 'custom') openSize();
-    } else open(true, false, value);
+      return;
+    }
+    const group = byFamily.get(value);
+    if (details(state.product)?.item.category !== value) {
+      if (group.length === 1) {
+        choose(group[0], {});
+        return;
+      }
+      pendingFamily = value;
+    }
+    lastSelection = null;
+    render();
+    if (!trigger.hidden) trigger.focus({ preventScroll: true });
   };
   function choose(item, opts) {
-    const product = selectionFor(item, opts);
-    change(selectionPatch(getState().product, product));
+    pendingFamily = '';
+    lastSelection = null;
+    change({ product: selectionFor(item, opts) });
   }
   list.onclick = (e) => {
     const id = e.target.closest('[data-product]')?.dataset.product;
     if (!id) return;
     const existing = getState().product;
-    const send = sendAfterSelection;
+    const autoSend = sendAfterSelection;
     menus.close(true);
     choose(products.get(id), existing?.id === id ? existing : {});
-    if (send) open(false, true);
+    if (autoSend) send();
   };
   function update(patch) {
     const product = getState().product;
     choose(products.get(product.id), { ...product, ...patch });
   }
   size.onchange = () => update({ size: size.value });
-  area.onchange = () => update({ area: area.value });
+
   $('variants').onclick = (e) => {
     const color = e.target.closest('[data-color]')?.dataset.color;
     if (color) {
@@ -352,15 +469,23 @@ export function createProductPanel({ getState, change, closeEditors, mobileLayou
   }
   const draft = $('send-draft'),
     message = $('transfer-status');
-  $('download-product').onclick = async () => {
+  const download = $('download-product');
+  async function prepareFiles() {
+    if (download.disabled) return;
+    const key = lastSelection;
+    const report = (text) => {
+      if (key === lastSelection) message.textContent = text;
+    };
+    download.disabled = true;
     try {
-      const state = getState();
-      await exportArtwork(state, 'png', details(state.product).item.slug + '-' + state.flatSeed);
-      message.textContent = 'PNG prepared. Open Fourthwall and upload the downloaded file.';
+      await downloadProduct(getState(), report);
     } catch {
-      message.textContent = 'Could not encode this size on this device. Try SVG from Export.';
+      report('The package could not be prepared. Export each print area separately.');
+    } finally {
+      download.disabled = false;
     }
-  };
+  }
+  download.onclick = prepareFiles;
   draft.onclick = async () => {
     const state = structuredClone(getState());
     const key = lastSelection;
@@ -392,22 +517,30 @@ export function createProductPanel({ getState, change, closeEditors, mobileLayou
   function render() {
     const state = getState(),
       product = state.product,
-      d = details(product),
       flat = state.mode === 'flat';
-    $('product-actions').hidden = $('mobile-product').hidden = $('send').hidden = !flat;
+    if (lastProduct !== product?.id) {
+      lastProduct = product?.id;
+      pendingFamily = '';
+    }
+    const d = pendingFamily ? null : details(product);
+    $('product-actions').hidden = $('send').hidden = !flat;
     $('artboard-title').hidden = flat;
     $('send').setAttribute('aria-controls', d ? 'transfer' : 'catalog-menu');
-    $('product-options').hidden = $('product-specs').hidden = !flat || !d;
-    $('format-picker').hidden = flat && !!d;
-    $('print').style.backgroundColor = (flat && d?.background) || '';
+    $('product-specs').hidden = !flat || !d;
+    $('print').style.backgroundColor = (flat && details(product)?.background) || '';
+    renderAreas(state, flat ? d : null);
+    if (!flat || !d) $('product-options').hidden = true;
     if (!flat) {
       close();
+      lastSelection = null;
+      $('format-picker').hidden = false;
       return;
     }
-    syncFamily();
+    syncFamily(state, d);
     trigger.title = d ? 'Change product · ' + d.item.name : 'Choose a Fourthwall product';
     trigger.setAttribute('aria-label', trigger.title);
     if (!d) {
+      $('send').title = 'Select a Fourthwall product';
       if (menus.is(colorMenu) || menus.is(transfer)) close();
       lastSelection = null;
       return;
@@ -427,7 +560,13 @@ export function createProductPanel({ getState, change, closeEditors, mobileLayou
     if (lastSelection === key) return;
     lastSelection = key;
     $('product-name').textContent = item.name;
-    $('product-method').textContent = methodName(technique);
+    $('product-method').textContent = [
+      methodName(technique),
+      color?.sizes.length === 1 && !/^one size$/i.test(product.size) ? product.size : '',
+      item.colors.length === 1 && background ? color.name : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
     $('transfer-detail').textContent = [
       methodName(technique),
       product.size,
@@ -441,14 +580,22 @@ export function createProductPanel({ getState, change, closeEditors, mobileLayou
       $('product-thumb').replaceChildren(thumb(item));
       $('product-thumb').dataset.id = item.id;
     }
-    setOptions(size, color ? color.sizes.map((s) => [s, s]) : [['Unavailable', '']], product.size);
-    setOptions(
-      area,
-      region ? item.areas.map((a) => [a.name, a.key]) : [['Check designer', '']],
-      product.area,
-    );
-    $('product-background').hidden = !color;
-    $('product-options').classList.toggle('no-colors', !color);
+    const sizes = color?.sizes ?? [];
+    const formats = areaFormats(region, sizes);
+    const physical = formats.some((entry) => entry.physical);
+    $('size-label').textContent = physical ? 'Ratio & size' : 'Size';
+    $('size-options').hidden = sizes.length < 2;
+    $('product-background').hidden = item.colors.length < 2;
+    $('product-options').hidden = sizes.length < 2 && item.colors.length < 2;
+    const options = formats.map((entry) => {
+      const label = entry.size.replace(' x ', ' × ');
+      const prefix =
+        entry.physical && entry.ratio
+          ? (entry.preview ? 'Preview ' : '') + entry.ratio + ' · '
+          : '';
+      return [prefix + label, entry.size];
+    });
+    setOptions(size, options, product.size);
     if (color) {
       $('color-label').textContent = background
         ? 'Background'
@@ -493,7 +640,16 @@ export function createProductPanel({ getState, change, closeEditors, mobileLayou
       (background ? 'The product shows through transparent areas in the file. ' : '') +
       note;
 
-    $('product-link').href = 'https://products.fourthwall.com/' + encodeURIComponent(item.slug);
+    $('product-link').href = templateURL(item);
+    const count = state.otherAreas.length + 1;
+    $('download-title').textContent = count > 1 ? 'Download ZIP' : 'Download PNG';
+    $('send').title =
+      'Open ' +
+      item.name +
+      ' and download ' +
+      (count > 1 ? count + ' print areas' : 'the print file');
+    $('send-note').textContent =
+      'Upload the downloaded artwork in Fourthwall. Check the color, size and placement before saving.';
     message.textContent = '';
     const canSend =
       direct &&
@@ -504,9 +660,10 @@ export function createProductPanel({ getState, change, closeEditors, mobileLayou
       height === Math.round(d.dimensions.height + (2 * d.dimensions.bleedMm * ppi) / 25.4);
     draft.hidden = !canSend;
     draft.disabled = false;
-    $('send-note').textContent = canSend
-      ? 'Send the current print, color and size to your shop as a hidden product.'
-      : 'Download the PNG, then open this product in Fourthwall to upload it and check placement. This step is manual.';
+    if (canSend)
+      draft.textContent =
+        'Create hidden product with ' +
+        (region.name === 'Default' ? 'this print' : region.name + ' only');
   }
   return { render, close };
 }

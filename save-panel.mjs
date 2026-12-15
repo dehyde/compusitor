@@ -1,10 +1,10 @@
 import { details } from './products.mjs';
 import { listPrints, savePrint, deletePrint, site } from './account.mjs';
 import { artboardSize } from './artboard.mjs';
-import { tagPNG } from './png.mjs';
+import { tagPNG, pngArchive } from './png.mjs';
 import { renderFlat } from './flat.mjs';
 import { outputPalette } from './palette.mjs';
-import { metadataId, readSnapshot, savedCompositions } from './compositions.mjs';
+import { metadataId, snapshot, readSnapshot, savedCompositions } from './compositions.mjs';
 
 const $ = (id) => document.getElementById(id);
 const svgBlob = () =>
@@ -44,9 +44,56 @@ async function png(blob, state) {
   }
 }
 
+export function printSVG(design) {
+  const { colors, base } = outputPalette(design);
+  return renderFlat({ ...design, ...base }, colors);
+}
+export async function downloadProduct(state, progress) {
+  const { item } = details(state.product);
+  const designs = [snapshot(state), ...structuredClone(state.otherAreas ?? [])];
+  const files = [],
+    missing = [],
+    failed = [];
+  for (const design of designs) {
+    const { dimensions, area } = details(design.product);
+    const label = area?.name ?? item.name;
+    if (!dimensions && !design.customSize) {
+      missing.push(label);
+      continue;
+    }
+    const { width, height } = artboardSize(design);
+    const name = [item.slug, area?.key, width + 'x' + height].filter(Boolean).join('-') + '.png';
+    progress('Preparing ' + label + ' · ' + width + ' × ' + height + ' px');
+    try {
+      const svg = new Blob([printSVG(design)], { type: 'image/svg+xml;charset=utf-8' });
+      files.push({ name, blob: await png(svg, { ...design, mode: 'flat' }) });
+    } catch {
+      failed.push(label);
+    }
+  }
+  if (files.length === 1) download(files[0].blob, files[0].name);
+  if (files.length > 1) download(await pngArchive(files), item.slug + '-print-areas.zip');
+  const notes = [];
+  if (files.length)
+    notes.push(
+      files.length === 1
+        ? 'PNG prepared.'
+        : files.length + ' PNGs prepared. Unzip them before uploading.',
+    );
+  if (missing.length) notes.push('Set dimensions before exporting ' + missing.join(', ') + '.');
+  if (failed.length)
+    notes.push('Could not encode ' + failed.join(', ') + '. Try another device or export SVG.');
+  progress(notes.join(' '));
+}
+
 export const artworkPNG = (state) => png(svgBlob(), state);
 export async function exportArtwork(state, ext, filename) {
-  const stem = state.mode === 'flat' ? 'memphis-' + state.flatSeed : 'box-matrix-' + state.seed;
+  const stem =
+    state.mode === 'flat'
+      ? ['memphis', state.flatSeed, state.product?.area]
+          .filter((x) => x !== undefined && x !== '')
+          .join('-')
+      : 'box-matrix-' + state.seed;
   const svg = svgBlob();
   download(ext === 'svg' ? svg : await png(svg, state), (filename ?? stem) + '.' + ext);
 }

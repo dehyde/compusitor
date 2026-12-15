@@ -40,11 +40,11 @@ export function setupPins({ getState, change, icon }) {
   }
   for (const [id, key, label] of [
     ['product-size', 'productSize', 'product size'],
-    ['area', 'productArea', 'print area'],
     ['color-choice', 'productColor', 'product color'],
   ]) {
     $(id).parentElement.querySelector('.variant-caption').append(make(key, label));
   }
+  $('area-controls').prepend(make('productArea', 'print area'));
   $('seed').after(make('flatSeed', 'layout seed'));
   $('open-size').after(make('output', 'output format and product options'));
   $('solid-frame').parentElement.after(make('solidFrame', 'solid frame'));

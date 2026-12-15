@@ -106,10 +106,17 @@
         <section class="artboard" aria-label="Artboard">
           <div class="bar" id="canvas-header">
             <div id="product-actions">
-              <select id="family" aria-label="Product family">
-                <option value="screen">Screen</option>
-                <option value="custom">Custom</option>
-              </select>
+              <button
+                id="family"
+                class="plain-btn"
+                aria-haspopup="dialog"
+                aria-controls="family-menu"
+                aria-expanded="false"
+              >
+                <span id="family-thumb"></span><span id="family-label">Screen</span
+                ><i data-icon="down"></i>
+              </button>
+              <span id="single-product" hidden></span>
               <button
                 id="product-choice"
                 class="plain-btn"
@@ -123,13 +130,11 @@
             </div>
             <h2 id="artboard-title"><i data-icon="frame"></i>Artboard</h2>
             <div id="product-options" hidden>
-              <div class="variant-option">
-                <div class="variant-caption"><label for="product-size">Size</label></div>
+              <div id="size-options" class="variant-option">
+                <div class="variant-caption">
+                  <label id="size-label" for="product-size">Size</label>
+                </div>
                 <select id="product-size"></select>
-              </div>
-              <div class="variant-option">
-                <div class="variant-caption"><label for="area">Print area</label></div>
-                <select id="area"></select>
               </div>
               <div id="product-background" class="variant-option">
                 <div class="variant-caption"><span id="color-label">Background</span></div>
@@ -165,6 +170,13 @@
               <span id="product-method"></span>
               <span class="mono" id="product-pixels"></span>
             </div>
+          </div>
+          <div id="area-tray" role="group" aria-label="Printable areas" hidden>
+            <div id="area-controls">
+              <button id="area-prev" aria-label="Previous print area" data-icon="down"></button>
+            </div>
+            <div id="area-list"></div>
+            <button id="area-next" aria-label="Next print area" data-icon="down"></button>
           </div>
           <div class="stage" id="stage">
             <div id="print" aria-live="off"></div>
@@ -258,9 +270,6 @@
       </div>
     </main>
     <nav class="mobile-toolbar" aria-label="Composition tools">
-      <button id="mobile-product" type="button" aria-controls="catalog-menu" aria-expanded="false">
-        <i data-icon="bag"></i>Product
-      </button>
       <button
         id="mobile-structure"
         type="button"
@@ -282,6 +291,24 @@
         <i data-icon="bookmark"></i>Save
       </button>
     </nav>
+    <div
+      class="canvas-menu"
+      id="family-menu"
+      role="dialog"
+      tabindex="-1"
+      aria-label="Product family"
+      hidden
+    >
+      <input
+        id="family-search"
+        aria-label="Find a family"
+        type="search"
+        autocomplete="off"
+        placeholder="Find a family"
+      />
+      <div id="family-list"></div>
+      <p id="family-empty" hidden>No matching families.</p>
+    </div>
     <div
       class="canvas-menu"
       id="catalog-menu"
@@ -338,7 +365,7 @@
       <button id="send-draft" class="primary" hidden>Create hidden Fourthwall product</button>
       <div class="transfer-buttons">
         <button class="plain-btn" id="download-product">
-          <i data-icon="download"></i>Download PNG
+          <i data-icon="download"></i><span id="download-title">Download PNG</span>
         </button>
         <a id="product-link" class="primary" target="_blank" rel="noopener noreferrer"
           >Open Fourthwall</a

@@ -1,3 +1,4 @@
+import { ratio } from './artboard.mjs';
 import catalog from './catalog.mjs';
 
 export const products = new Map(
@@ -69,7 +70,7 @@ export function areaSize(area, sizes, size) {
 }
 
 function priority(area, product) {
-  const main = ['front', 'embroidery_front', 'default', 'front_large'].indexOf(area.key);
+  const main = ['front', 'embroidery_front', 'default', 'front_large', 'cover'].indexOf(area.key);
   // A label called “Outside Front” isn't the front of the garment.
   // Prefer an area with known dimensions over one with no template.
   const rank = main >= 0 ? main : /front/.test(area.key) ? 4 : 6;
@@ -164,4 +165,29 @@ export function sizeNote(detail, state) {
   if (detail.dimensions.estimated)
     return 'Estimated bleed from the difference between the print area and finished size. Verify the trim in Fourthwall.';
   return 'Using the Fourthwall print area. No separate bleed is specified. Check the safe zone in its designer.';
+}
+
+// List only actual size variants for this blank. A physical size with no
+// print specification can inform a preview, never a verified print ratio.
+export function areaFormats(area, sizes) {
+  return sizes.map((size) => {
+    const d = areaSize(area, sizes, size);
+    const physical = dimensionsInches(size);
+    const trim = d ?? (physical ? previewTrim(size) : null);
+    return {
+      size,
+      ratio: trim ? ratio(trim.width, trim.height) : null,
+      preview: !d,
+      physical: !!physical,
+    };
+  });
+}
+
+export function templateURL(item) {
+  // Fourthwall's own method-switcher disables automatic method recommendations.
+  return (
+    'https://products.fourthwall.com/' +
+    encodeURIComponent(item.slug) +
+    '?recommendProductionMethod=false'
+  );
 }

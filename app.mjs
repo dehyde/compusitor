@@ -20,6 +20,7 @@ import {
   metadataId,
   snapshot,
   readSnapshot,
+  selectProduct,
   isColorMode,
   isFreeHandle,
 } from './compositions.mjs';
@@ -49,6 +50,7 @@ const defaults = {
   format: 'Landscape',
   trim: null,
   product: null,
+  otherAreas: [],
   pins: ['output'],
   paletteSeed: null,
   customSize: false,
@@ -115,7 +117,10 @@ function restore() {
     return structuredClone(defaults);
   }
 }
-let state = restore();
+function openArtwork(value) {
+  return { ...value, ...selectProduct(value, value.product) };
+}
+let state = openArtwork(restore());
 const requestedMode = new URLSearchParams(location.search).get('mode');
 if (['flat', 'cube'].includes(requestedMode)) state.mode = requestedMode;
 const seedKey = () => (state.mode === 'flat' ? 'flatSeed' : 'seed');
@@ -136,6 +141,9 @@ function commit() {
 }
 function change(patch) {
   begin();
+  if (Object.hasOwn(patch, 'product') && !Object.hasOwn(patch, 'otherAreas')) {
+    Object.assign(state, selectProduct(state, patch.product));
+  }
   Object.assign(state, patch);
   commit();
   draw();
@@ -389,6 +397,7 @@ function closeColors() {
 }
 const renderPins = setupPins({ getState: () => state, change, icon });
 const productPanel = createProductPanel({
+  icon,
   getState: () => state,
   change,
   mobileLayout,
@@ -415,7 +424,7 @@ const sizePanel = createSizePanel({
 });
 const savePanel = createSavePanel({
   getState: () => state,
-  load: change,
+  load: (settings) => change(openArtwork(settings)),
   closeEditors: () => {
     productPanel.close();
     sizePanel.close();
@@ -745,7 +754,7 @@ if (location.hash.startsWith('#composition=')) {
     const value = JSON.parse(decodeURIComponent(location.hash.slice('#composition='.length)));
     const print = readSnapshot(value.settings);
     if (typeof value.name !== 'string' || value.name.length > 60) throw Error();
-    state = { ...state, ...print, mode: 'flat' };
+    state = { ...state, ...openArtwork(print), mode: 'flat' };
     received = value.name;
   } catch {
     announce('Could not open that print. Try Open SVG.');

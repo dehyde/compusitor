@@ -20,6 +20,7 @@ for (const name of [
   'catalog.mjs',
   'products.mjs',
   'product-panel.mjs',
+  'area-tray.mjs',
   'variation.mjs',
   'pins.mjs',
   'artboard.mjs',

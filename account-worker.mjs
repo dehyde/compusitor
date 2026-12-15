@@ -1,6 +1,8 @@
 import { fourthwallRequest } from './fourthwall-worker.mjs';
 import { readSnapshot } from './compositions.mjs';
 
+// One account entry can include all 13 surfaces of a calendar.
+const projectLimit = 96 * 1024;
 const route = '/api/compositions';
 const validId = /^\d{13}-[a-f0-9-]{36}$/;
 const json = (body, status = 200) =>
@@ -41,12 +43,12 @@ export async function libraryRequest(request, env) {
     if (request.method === 'POST' && url.pathname === route) {
       if (request.headers.get('content-type')?.split(';')[0] !== 'application/json')
         return json({ error: 'Expected a project file.' }, 415);
-      if (Number(request.headers.get('content-length')) > 16384)
+      if (Number(request.headers.get('content-length')) > projectLimit)
         return json({ error: 'Project is too large.' }, 413);
       let name, settings;
       try {
         const raw = await request.text();
-        if (raw.length > 16384) throw Error();
+        if (raw.length > projectLimit) throw Error();
         const data = JSON.parse(raw);
         settings = readSnapshot(data.settings);
         if (typeof data.name !== 'string' || data.name.length > 60) throw Error();
