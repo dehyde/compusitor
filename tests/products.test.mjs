@@ -151,7 +151,7 @@ test('server transfer requires the connected owner and uses one hidden product, 
   const env = {
     FOURTHWALL_OWNER_ID: 'owner',
     FOURTHWALL_API_USERNAME: 'name',
-    FOURTHWALL_API_PASSWORD: 'test',
+    FOURTHWALL_API_PASSWORD: crypto.randomUUID(),
   };
   const bytes = new Uint8Array(50);
   [0x89504e47, 0x0d0a1a0a, 13, 0x49484452, 1500, 1500].forEach((v, i) =>

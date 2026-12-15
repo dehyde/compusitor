@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { randomBytes } from 'node:crypto';
 import { fourthwallRequest } from '../fourthwall-worker.mjs';
 import { storeSlug } from '../fourthwall-session.mjs';
 import { products, selectionFor } from '../products.mjs';
 
 const origin = 'https://local.test';
-const env = { FOURTHWALL_SESSION_KEY: btoa('0123456789abcdef'.repeat(2)) };
+// The mocked login and its follow-up requests share only this test run's credentials.
+const password = crypto.randomUUID();
+const encodedCredentials = btoa('sample:' + password);
+const env = { FOURTHWALL_SESSION_KEY: randomBytes(32).toString('base64') };
 function request(action, body, cookie = '', user = 'alice', host = origin) {
   return new Request(host + '/api/fourthwall?action=' + action, {
     method: body ? 'POST' : 'GET',
@@ -19,13 +23,13 @@ function request(action, body, cookie = '', user = 'alice', host = origin) {
   });
 }
 async function login() {
-  const credentials = JSON.stringify({ username: 'sample', password: 'not-real' });
+  const credentials = JSON.stringify({ username: 'sample', password });
   const res = await fourthwallRequest(
     request('connect', credentials),
     env,
     async (url, options) => {
       assert.equal(url, 'https://api.fourthwall.com/open-api/v1.0/shops/current');
-      assert.equal(options.headers.Authorization, 'Basic ' + btoa('sample:not-real'));
+      assert.equal(options.headers.Authorization, 'Basic ' + encodedCredentials);
       return Response.json({
         id: 'shp_1',
         domain: 'example.fourthwall.com',
@@ -36,7 +40,7 @@ async function login() {
   assert.deepEqual(await res.json(), { enabled: true });
   const header = res.headers.get('set-cookie');
   assert.match(header, /Secure; HttpOnly; SameSite=Strict; Path=\/; Max-Age=14400/);
-  assert.ok(!header.includes('not-real') && !header.includes(btoa('sample:not-real')));
+  assert.ok(!header.includes(password) && !header.includes(encodedCredentials));
   return header.split(';')[0];
 }
 
@@ -80,7 +84,7 @@ function api(calls) {
       assert.equal(options.headers['x-goog-content-length-range'], '0,50');
       return new Response();
     }
-    assert.equal(options.headers.Authorization, 'Basic ' + btoa('sample:not-real'));
+    assert.equal(options.headers.Authorization, 'Basic ' + encodedCredentials);
     if (action === 'upload-url')
       return Response.json({
         uploadUrl: 'https://storage.googleapis.com/upload',
