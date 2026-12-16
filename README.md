@@ -22,7 +22,12 @@ Under **Structure → Composition**, choose **Full grid**, **Square** or **Circl
 
 Set the number of columns, maximum tile span, and gutter. The maximum span follows the longer grid axis. Floating shapes use a square grid. Choose **Shapes** for single marks, **Bands** for directional repeats or **Patterns** for fields of texture. The same groups appear when editing one tile. Chevrons follow the longer side. Choose the inset stack or Full chevrons for complete folds. Chevron strip repeats past both ends and Chevron field fills the tile with zigzags. The smiley has cutout features. Diamonds, hearts and suns have separate solid and outline versions. The diamond, plus, heart, smiley, peace sign and sun stay centered and retain their proportions at all five weights. Saved compositions keep their existing motifs except for Steps. If Steps was the only selection, the playground switches to Round waves.
 
-**Structure → Tile motifs → Shapes on 1×1 tiles only** limits standalone shapes to one whole grid cell. Merged tiles (including 2×2 squares) and smaller fragments can still use bands and patterns. Pills are a band. When only shapes are selected, larger tiles fall back to solid colors. The rule applies to tile editing, variations and exports. Turning it off restores any earlier shape choices on the same tiles. Pin Tile motifs to carry the rule across print areas.
+**Structure → Tile motifs** has two independent rules for square tiles of any size, including 1×1, 3×3, 4×4 and square fragments.
+
+- **Shapes on square tiles only** keeps standalone shapes off non-square tiles. Those tiles use bands (including Pills) and patterns, or solid colors when only shapes are selected.
+- **Every square gets a shape** gives each square a shape whenever at least one shape is selected. Other tiles keep their usual choices unless the first rule is also on.
+
+Both rules apply to tile editing, variations and exports. Turning them off restores earlier choices on the same tiles. Pin Tile motifs to carry the rules across print areas.
 
 Under **Structure → Stroke weights**, select one weight or mix Fine, Light, Regular, Bold and Heavy. The seed picks a weight for each tile from the selected set. Changing the set keeps the layout, motifs and palette in place. Solid pills retain their shape. New gallery entries and editable SVGs remember the selection. Older saved prints keep their original weights.
 

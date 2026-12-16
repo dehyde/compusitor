@@ -54,6 +54,7 @@ test('each authenticated visitor can reopen their own prints across sessions and
     ...example(),
     colorTarget: 'knit',
     singleCellShapes: true,
+    requireSquareShapes: true,
     product: null,
     pins: ['output', 'columns'],
     paletteSeed: null,

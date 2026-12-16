@@ -15,35 +15,94 @@ function render(state) {
 }
 const pieces = (svg) => svg.match(/<svg x="[^"]+"[\s\S]*?<\/svg>/g);
 
-test('single-cell shapes exclude merged squares and rectangles without reshuffling other tiles', () => {
-  const state = { ...example(), flatSeed: 2, motifs: ['Heart', 'Pills'] };
+test('square-only shapes keep all square sizes without reshuffling other tiles', () => {
+  const state = { ...example(), columns: 12, span: 5, flatSeed: 70, motifs: ['Heart', 'Pills'] };
   const before = render(state);
   const limited = render({ ...state, singleCellShapes: true });
-  assert.ok(limited.tiles.some((t) => t.id.endsWith(':16:16')));
+  for (const n of [1, 2, 3, 4])
+    assert.ok(limited.tiles.some((t) => t.id.endsWith(`:${8 * n}:${8 * n}`) && t.shapesAllowed));
   assert.ok(limited.tiles.some((t) => t.motif === 'Heart'));
   assert.ok(limited.tiles.some((t) => t.width !== t.height && t.motif === 'Pills'));
   for (const [i, tile] of limited.tiles.entries()) {
-    const single = tile.id.endsWith(':8:8');
+    const square = tile.width === tile.height;
     const original = before.tiles[i];
     assert.deepEqual(tile, {
       ...original,
-      shapesAllowed: single,
-      motif: single ? original.motif : 'Pills',
+      shapesAllowed: square,
+      motif: square ? original.motif : 'Pills',
     });
   }
   assert.equal(render({ ...state, singleCellShapes: false }).svg, before.svg);
 });
 
-test('a shape-only mix keeps larger tiles solid and permits local bands', () => {
-  const state = { ...example(), singleCellShapes: true, motifs: motifGroups.Shapes };
+test('a shape-only mix fills merged squares and leaves only non-square tiles solid', () => {
+  const state = {
+    ...example(),
+    columns: 12,
+    span: 5,
+    flatSeed: 70,
+    singleCellShapes: true,
+    motifs: motifGroups.Shapes,
+  };
   const { tiles, svg } = render(state);
-  for (const t of tiles) assert.equal(t.solid, !t.id.endsWith(':8:8'));
+  for (const t of tiles) assert.equal(t.solid, t.width !== t.height);
   assert.doesNotMatch(svg, /null|undefined|NaN/);
   const merged = tiles.find((t) => t.solid);
   state.tileEdits[merged.id] = { motif: 'Pills' };
   const edited = render(state).tiles.find((t) => t.id === merged.id);
   assert.equal(edited.solid, false);
   assert.equal(edited.motif, 'Pills');
+});
+
+test('requiring shapes on squares works independently of restricting them to squares', () => {
+  const state = { ...example(), columns: 12, span: 5, flatSeed: 70, motifs: ['Heart', 'Pills'] };
+  const original = render(state);
+  const forced = render({ ...state, requireSquareShapes: true });
+  const both = render({ ...state, requireSquareShapes: true, singleCellShapes: true });
+  assert.ok(original.tiles.some((t) => t.width === t.height && t.motif === 'Pills'));
+  assert.ok(original.tiles.some((t) => t.width !== t.height && t.motif === 'Heart'));
+  for (const [i, t] of original.tiles.entries()) {
+    const square = t.width === t.height;
+    assert.equal(forced.tiles[i].shapeRequired, square);
+    if (square) assert.equal(forced.tiles[i].motif, 'Heart');
+    else assert.deepEqual(forced.tiles[i], t);
+    assert.equal(both.tiles[i].motif, square ? 'Heart' : 'Pills');
+  }
+  const noShapes = { ...state, motifs: ['Pills', 'Grid'] };
+  assert.deepEqual(render({ ...noShapes, requireSquareShapes: true }), render(noShapes));
+});
+
+test('required shapes cover square scatter fragments and temporarily override incompatible edits', () => {
+  const state = {
+    ...example(),
+    shape: 'circle',
+    edgeStyle: 'scatter',
+    columns: 12,
+    scatter: 95,
+    motifs: ['Smiley', 'Plus', 'Pills'],
+    pins: ['motifs'],
+  };
+  const square = render(state).tiles.find((t) => t.width === t.height && !t.solid);
+  state.tileEdits[square.id] = { motif: 'Grid', solid: true };
+  const before = render(state);
+  const saved = readSnapshot(
+    JSON.parse(JSON.stringify(snapshot({ ...state, requireSquareShapes: true }))),
+  );
+  const after = render(saved);
+  for (const [i, t] of after.tiles.entries()) {
+    if (t.width !== t.height) assert.deepEqual(t, before.tiles[i]);
+    else {
+      assert.equal(t.solid, false);
+      assert.ok(['Smiley', 'Plus'].includes(t.motif));
+    }
+  }
+  assert.equal(printSVG(saved), after.svg);
+  assert.equal(render({ ...saved, requireSquareShapes: false }).svg, before.svg);
+  const other = readSnapshot(example());
+  assert.equal(other.requireSquareShapes, false);
+  syncAreaPins(saved, [other]);
+  assert.equal(other.requireSquareShapes, true);
+  assert.throws(() => readSnapshot({ ...saved, requireSquareShapes: 'true' }));
 });
 
 test('the rule applies after splitting, preserves overrides and round-trips through saved prints', () => {
@@ -65,7 +124,7 @@ test('the rule applies after splitting, preserves overrides and round-trips thro
   );
   const after = render(saved);
   for (const t of after.tiles) {
-    assert.equal(t.motif === 'Plus', t.id.endsWith(':8:8'));
+    assert.equal(t.motif === 'Plus', t.width === t.height);
     assert.equal(t.solid, false);
   }
   assert.equal(printSVG(saved), after.svg);

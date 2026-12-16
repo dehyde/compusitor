@@ -582,9 +582,14 @@ export function renderFlat(settings, colors, tileMap) {
         ? 'Concentric waves'
         : 'Round waves';
   const weights = settings.weights ?? originalWeights;
-  const continuous = settings.singleCellShapes
+  // Keep the original saved key so existing drafts retain the toggle.
+  const squareTilesOnly = settings.singleCellShapes;
+  const continuous = squareTilesOnly
     ? settings.motifs.filter((name) => !motifGroups.Shapes.includes(name))
     : null;
+  const squareShapes = settings.requireSquareShapes
+    ? settings.motifs.filter((name) => motifGroups.Shapes.includes(name))
+    : [];
   const random = randomStream(flatSeed ^ 0x9e3779b9);
   const retained = [];
   const palette = [ink, ...colors];
@@ -596,8 +601,16 @@ export function renderFlat(settings, colors, tileMap) {
     const tile = { ...defaults, ...edit };
     // Test the final grid piece, including splits and fractional scatter chips.
     // Keep manual overrides intact so disabling the rule restores them.
-    const shapesAllowed = !continuous || (w === 1 && h === 1);
-    if (!shapesAllowed && motifGroups.Shapes.includes(tile.motif)) {
+    const shapesAllowed = !squareTilesOnly || w === h;
+    const shapeRequired = w === h && squareShapes.length > 0;
+    if (shapeRequired) {
+      tile.solid = false;
+      if (!motifGroups.Shapes.includes(tile.motif)) {
+        tile.motif = squareShapes.includes(defaults.motif)
+          ? defaults.motif
+          : squareShapes[Math.floor(remainder * squareShapes.length)];
+      }
+    } else if (!shapesAllowed && motifGroups.Shapes.includes(tile.motif)) {
       tile.motif = motifGroups.Shapes.includes(defaults.motif)
         ? continuous[Math.floor(remainder * continuous.length)] ?? null
         : defaults.motif;
@@ -607,7 +620,8 @@ export function renderFlat(settings, colors, tileMap) {
     const background = paint(tile.background);
     const foreground = paint(tile.foreground);
     const { left, top, width, height } = bounds;
-    if (tileMap) tileMap.push({ id, ...bounds, ...tile, shapesAllowed, edited: !!edit });
+    if (tileMap)
+      tileMap.push({ id, ...bounds, ...tile, shapesAllowed, shapeRequired, edited: !!edit });
     if (solid)
       return `<rect x="${left}" y="${top}" width="${width}" height="${height}" fill="${background}"/>`;
     // Fragments can also hold a whole motif, scaled to their square.
@@ -750,6 +764,8 @@ function floatingArt(settings, grid, tiles, outline, art, frameColor, accents, d
         { left, top, width: size, height: size },
         { solid: true, background, foreground: background ? 0 : -1, motif: 'Dots', level: 3 },
         0,
+        false,
+        random(),
       );
     })
     .join('');

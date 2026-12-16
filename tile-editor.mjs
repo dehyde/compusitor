@@ -126,7 +126,11 @@ export function createTileEditor({ print, getState, change, mobileLayout, before
     $('tile-background-label').textContent = solid ? 'Fill color' : 'Background';
     $('tile-foreground-row').hidden = $('tile-swap').hidden = $('tile-motif-group').hidden = solid;
     $('tile-weight-group').hidden = solid || fixedMotifs.includes(motif);
-    $('tile-motifs').querySelector('[aria-label="Shapes"]').hidden = !selected.shapesAllowed;
+    $('tile-fill').hidden = selected.shapeRequired;
+    for (const group of $('tile-motifs').children)
+      group.hidden = group.getAttribute('aria-label') === 'Shapes'
+        ? !selected.shapesAllowed
+        : selected.shapeRequired;
     swatches('background');
     if (!solid) swatches('foreground');
     for (const button of $('tile-motifs').querySelectorAll('[data-motif]'))

@@ -419,10 +419,15 @@
                 <legend>Tile motifs</legend>
                 <label class="frame-toggle shape-rule">
                   <input type="checkbox" id="single-cell-shapes" />
-                  Shapes on 1×1 tiles only
+                  Shapes on square tiles only
                 </label>
+                <label class="frame-toggle shape-rule">
+                  <input type="checkbox" id="require-square-shapes" />
+                  Every square gets a shape
+                </label>
+                <small id="shape-needed" hidden>Select a shape to use it on square tiles.</small>
                 <small id="shape-fallback" hidden>
-                  Choose a band or pattern to fill larger tiles. Otherwise they stay solid.
+                  Choose a band or pattern to fill non-square tiles. Otherwise they stay solid.
                 </small>
                 <div class="texture-list" id="motifs"></div>
               </fieldset>

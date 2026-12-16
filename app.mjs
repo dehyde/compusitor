@@ -50,6 +50,7 @@ const defaults = {
   frameIndex: 0,
   motifs: [...motifs],
   singleCellShapes: false,
+  requireSquareShapes: false,
   tileEdits: {},
   weights: [...weightLevels],
   roundWaveStyle: 'symmetric',
@@ -361,6 +362,7 @@ for (const level of [...weightLevels].reverse()) {
   $('weights').append(button);
 }
 $('single-cell-shapes').onchange = (e) => change({ singleCellShapes: e.target.checked });
+$('require-square-shapes').onchange = (e) => change({ requireSquareShapes: e.target.checked });
 for (const [label, names] of Object.entries(motifGroups)) {
   const row = document.createElement('div');
   row.className = 'motif-group';
@@ -864,6 +866,9 @@ function draw() {
       String((state.weights ?? originalWeights).includes(Number(btn.dataset.weight))),
     );
   $('single-cell-shapes').checked = state.singleCellShapes;
+  $('require-square-shapes').checked = state.requireSquareShapes;
+  $('shape-needed').hidden =
+    !state.requireSquareShapes || state.motifs.some((name) => motifGroups.Shapes.includes(name));
   $('shape-fallback').hidden =
     !state.singleCellShapes || state.motifs.some((name) => !motifGroups.Shapes.includes(name));
   for (const btn of $('motifs').querySelectorAll('[data-motif]'))
