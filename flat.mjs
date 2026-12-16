@@ -25,13 +25,30 @@ export const motifs = [
   'Peace',
   'Heart',
   'Sun',
+  'Solid diamond',
+  'Solid heart',
+  'Solid sun',
+  'Chevron strip',
+  'Full chevrons',
+  'Chevron field',
 ];
+
+export const fixedMotifs = ['Pills', 'Solid diamond', 'Solid heart'];
 
 // Group the controls independently of the seed order in saved prints.
 export const motifGroups = {
-  Shapes: ['Rings', 'Diamond', 'Pills', 'Crosses', 'Plus', 'Sun', 'Smiley', 'Peace', 'Heart'],
-  Bands: ['Stripes', 'Diagonals', 'Chevrons', 'Waves', 'Round waves', '1:1 waves'],
-  Patterns: ['Arcs', 'Spread arcs', 'Cropped waves', 'Dots', 'Checker', 'Grid'],
+  Shapes: [
+    'Rings', 'Crosses', 'Plus',
+    'Diamond', 'Heart', 'Sun',
+    'Solid diamond', 'Solid heart', 'Solid sun',
+    'Smiley', 'Peace', 'Pills',
+  ],
+  Bands: [
+    'Stripes', 'Diagonals', 'Cropped waves',
+    'Waves', 'Round waves', '1:1 waves',
+    'Chevrons', 'Chevron strip', 'Full chevrons',
+  ],
+  Patterns: ['Arcs', 'Spread arcs', 'Chevron field', 'Dots', 'Checker', 'Grid'],
 };
 
 // Like Memphis_patterns' randomFillGrid, each new rectangle can grow only
@@ -240,33 +257,75 @@ function waveBands(width, height, ink, level, name) {
   return `<path d="${tracks.join('')}" fill="none" stroke="${ink}" stroke-width="${stroke}"${rotate}/>`;
 }
 
-// A single 45° fold spans the short dimension. Solve for the band thickness
-// only after allocating the rise, two margins and an integer number of Vs.
-export function chevronLayout(width, height, level) {
+// Keep a 45° fold, with three units of ink for every two units of space.
+// Only the strip and field run beyond the tile. Full chevrons touch all
+// four sides, and the original inset version keeps equal outer margins.
+export function chevronLayout(width, height, level, name = 'Chevrons') {
   const short = Math.min(width, height);
   const length = Math.max(width, height);
-  const inset = short / 13;
-  const rise = short / 2 - inset;
+  const strip = name === 'Chevron strip';
+  const field = name === 'Chevron field';
+  const inset = name === 'Chevrons' ? short / 13 : strip ? short / 5 : 0;
+  const folds = field ? 3 : 1;
+  const rise = (short - 2 * inset) / (2 * folds);
+  const count = [2, 3, 4, 6, 9][level - 1];
+  const pitch = (short / 2 - inset) / (count - 0.4);
+  if (field || strip) {
+    // Center on a crest. Draw whole periods on both sides of the center
+    // so that narrow tiles never leave exposed corners.
+    const half = Math.ceil((length + rise) / (2 * pitch));
+    const start = (length - rise - pitch * 0.6) / 2 - half * pitch;
+    return { rows: 2 * half + 1, folds, inset, start, rise, band: pitch * 0.6, gap: pitch * 0.4 };
+  }
   const available = length - 2 * inset - rise;
-  const target = rise / (2 * scales[level - 1].rings - 1);
-  const rows = Math.max(2, Math.round((available / target + 1) / 2));
-  return { rows, inset, rise, band: available / (2 * rows - 1) };
+  const rows = Math.max(2, Math.round(available / pitch + 0.4));
+  const unit = available / (5 * rows - 2);
+  return { rows, folds, inset, start: inset, rise, band: 3 * unit, gap: 2 * unit };
 }
 
-function chevrons(width, height, level) {
-  const { rows, inset, rise, band } = chevronLayout(width, height, level);
+// Clip boundary bands explicitly. Some vector editors ignore overflow on
+// nested SVGs, letting the last fold spill into the gutter or adjacent tile.
+function trimFold(points, edge, direction) {
+  const inside = (y) => (y - edge) * direction >= 0;
+  const clipped = [];
+  let previous = points.at(-1);
+  for (const point of points) {
+    const [x, y] = point;
+    const [px, py] = previous;
+    if (inside(y) !== inside(py))
+      clipped.push([px + (x - px) * ((edge - py) / (y - py)), edge]);
+    if (inside(y)) clipped.push(point);
+    previous = point;
+  }
+  return clipped;
+}
+
+function chevrons(width, height, level, name) {
+  const { rows, folds, inset, start, rise, band, gap } = chevronLayout(width, height, level, name);
+  const length = Math.max(width, height);
   const rotate = width > height ? ` transform="translate(${width} 0) rotate(90)"` : '';
-  const fold = `l${rise} -${rise} ${rise} ${rise}v${band}l-${rise} -${rise} -${rise} ${rise}Z`;
-  const d = Array.from({ length: rows }, (_, i) =>
-    `M${inset} ${inset + rise + 2 * i * band}${fold}`,
-  ).join('');
+  const top = `l${rise} -${rise} ${rise} ${rise}`.repeat(folds);
+  const bottom = `l-${rise} -${rise} -${rise} ${rise}`.repeat(folds);
+  const d = Array.from({ length: rows }, (_, i) => {
+    const y = start + i * (band + gap);
+    if (y >= length || y + rise + band <= 0) return '';
+    if (y >= -1e-8 && y + rise + band <= length + 1e-8)
+      return `M${inset} ${y + rise}${top}v${band}${bottom}Z`;
+    const peaks = Array.from({ length: 2 * folds + 1 }, (_, k) =>
+      [inset + k * rise, k % 2 ? y : y + rise],
+    );
+    const outline = peaks.concat(peaks.map(([x, y]) => [x, y + band]).reverse());
+    const points = trimFold(trimFold(outline, 0, 1), length, -1);
+    return points.length > 2 ? 'M' + points.map((p) => p.join(' ')).join('L') + 'Z' : '';
+  }).join('');
   return `<path d="${d}"${rotate}/>`;
 }
 
 // As with Rings, the drawing is centered on a 13-unit square. Detail strokes
 // use less ink so the eyes, spokes and rays stay distinct at the heavy end.
 function symbol(name, cx, cy, size, ink, mark) {
-  const pen = name === 'Plus' ? mark
+  const solid = fixedMotifs.includes(name);
+  const pen = solid ? 0 : name === 'Plus' ? mark
     : name === 'Heart' || name === 'Diamond' ? 0.75 * mark
     : 0.45 * mark + 0.12;
   const radius = 5 - pen / 2;
@@ -276,12 +335,14 @@ function symbol(name, cx, cy, size, ink, mark) {
     case 'Plus':
       art = '<path d="M-4.5 0H4.5M0 -4.5V4.5"/>';
       break;
+    case 'Solid diamond':
     case 'Diamond': {
       // A miter projects farther than the stroke radius at each point.
       const r = 5.4 - pen / Math.SQRT2;
       art = `<path d="M0 -${r}L${r} 0 0 ${r} -${r} 0Z"/>`;
       break;
     }
+    case 'Solid heart':
     case 'Heart': {
       // Two semicircles tangent to the sides of a rotated square.
       const a = (5 - pen / 2) / (1 + Math.SQRT2);
@@ -297,18 +358,33 @@ function symbol(name, cx, cy, size, ink, mark) {
       break;
     }
     case 'Smiley': {
-      const eye = 0.33 + pen * 0.29;
-      art = ring + `<g stroke="none" fill="${ink}"><circle cx="-1.35" cy="-1.05" r="${eye}"/><circle cx="1.35" cy="-1.05" r="${eye}"/></g>` +
-        '<path d="M-1.95 0.55A2.05 2.05 0 0 0 1.95 0.55"/>';
+      // Even-odd holes expose the underlying tile or substrate, including
+      // transparent product colors. Never paint the features with white.
+      const eye = 0.36 + pen * 0.32;
+      const disc = (x, y, r) =>
+        `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 -${2 * r} 0Z`;
+      const arc = (r, sweep) => {
+        const x = r * Math.cos(Math.PI / 10);
+        const y = r * Math.sin(Math.PI / 10);
+        return `${sweep ? 'L' : 'M'}${sweep ? x : -x} ${y}A${r} ${r} 0 0 ${sweep} ${sweep ? -x : x} ${y}`;
+      };
+      const smile = arc(2.65 + pen / 2, 0) + arc(2.65 - pen / 2, 1) + 'Z';
+      const eyes = disc(-1.55, -1.34, eye) + disc(1.55, -1.34, eye);
+      art = `<path fill-rule="evenodd" fill="${ink}" stroke="none" d="${disc(0, 0, 5)}${eyes}${smile}"/>`;
       break;
     }
+    case 'Solid sun':
     case 'Sun': {
+      const center = name === 'Solid sun'
+        ? `<circle r="${1.85 + pen * 0.45}" fill="${ink}" stroke="none"/>`
+        : `<circle r="${2.55 - pen / 2}"/>`;
       const rays = '<path d="M0 -5.4V-3.4M0 3.4V5.4M-5.4 0H-3.4M3.4 0H5.4"/>';
-      art = `<circle r="${2.55 - pen / 2}"/>${rays}<g transform="rotate(45)">${rays}</g>`;
+      art = `${center}${rays}<g transform="rotate(45)">${rays}</g>`;
       break;
     }
   }
-  return `<g transform="translate(${cx} ${cy}) scale(${size / 13})" fill="none" stroke="${ink}" stroke-width="${pen}" stroke-linecap="butt" stroke-linejoin="miter">${art}</g>`;
+  const paint = solid ? `fill="${ink}" stroke="none"` : `fill="none" stroke="${ink}"`;
+  return `<g transform="translate(${cx} ${cy}) scale(${size / 13})" ${paint} stroke-width="${pen}" stroke-linecap="butt" stroke-linejoin="miter">${art}</g>`;
 }
 
 export function drawMotif(name, width, height, ink, turn, level, drawGaps = false) {
@@ -328,9 +404,15 @@ export function drawMotif(name, width, height, ink, turn, level, drawGaps = fals
     case 'Smiley':
     case 'Peace':
     case 'Sun':
+    case 'Solid sun':
+    case 'Solid heart':
+    case 'Solid diamond':
       return symbol(name, cx, cy, size, ink, mark);
     case 'Chevrons':
-      return chevrons(width, height, level);
+    case 'Chevron strip':
+    case 'Full chevrons':
+    case 'Chevron field':
+      return chevrons(width, height, level, name);
     case 'Arcs':
     case 'Spread arcs': {
       const length = name === 'Arcs' ? size : Math.hypot(width, height);

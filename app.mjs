@@ -320,11 +320,14 @@ function setupChoices(key, choices, attribute, hint, group = $(key)) {
       button.title = 'Shallow, overlapping waves with equal bands of both colors';
     if (name === 'Cropped waves') button.title = 'Round waves that extend past all four tile edges';
     if (name === '1:1 waves') button.title = 'The gap between waves equals the line width';
-    if (name === 'Chevrons') button.title = 'Stacked chevrons with equal bands and gaps';
+    if (name === 'Chevrons') button.title = 'A centered stack with an even inset';
+    if (name === 'Chevron strip') button.title = 'A centered stripe continuing beyond both ends';
+    if (name === 'Full chevrons') button.title = 'Whole chevrons reaching all four edges';
+    if (name === 'Chevron field') button.title = 'A repeating zigzag covering the tile';
     // Use the actual drawing for the new symbols, including their optical weights.
     const preview = iconPaths[name] ? icon(name) : key === 'motifs'
-      ? '<svg aria-hidden="true" viewBox="0 0 120 120" fill="currentColor">' +
-        drawMotif(name, 120, 120, 'currentColor', 0, name === 'Chevrons' ? 2 : 3) + '</svg>'
+      ? '<svg aria-hidden="true" viewBox="0 0 120 120" overflow="hidden" fill="currentColor">' +
+        drawMotif(name, 120, 120, 'currentColor', 0, /chevron/i.test(name) ? 2 : 3) + '</svg>'
       : '';
     button.innerHTML = preview + name;
     button.addEventListener('click', () => {

@@ -1,3 +1,5 @@
+import { fixedMotifs } from './flat.mjs';
+
 // A sibling SVG handles selection. The first SVG remains the exact print file,
 // even when the product uses a knockout mask or the trim includes bleed.
 const $ = (id) => document.getElementById(id);
@@ -119,7 +121,7 @@ export function createTileEditor({ print, getState, change, mobileLayout, before
       button.setAttribute('aria-pressed', String((button.value === 'solid') === solid));
     $('tile-background-label').textContent = solid ? 'Fill color' : 'Background';
     $('tile-foreground-row').hidden = $('tile-swap').hidden = $('tile-motif-group').hidden = solid;
-    $('tile-weight-group').hidden = solid || motif === 'Pills';
+    $('tile-weight-group').hidden = solid || fixedMotifs.includes(motif);
     swatches('background');
     if (!solid) swatches('foreground');
     for (const button of $('tile-motifs').querySelectorAll('[data-motif]'))
