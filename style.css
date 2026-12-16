@@ -914,6 +914,17 @@ input[type='color']::-webkit-color-swatch {
   gap: 10px;
   container-type: inline-size;
 }
+.frame-toggle.shape-rule {
+  clear: both;
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+#shape-fallback {
+  display: block;
+  color: var(--sub);
+  margin-bottom: 10px;
+}
 .motif-group {
   display: grid;
   gap: 5px;

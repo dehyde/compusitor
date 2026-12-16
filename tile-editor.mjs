@@ -15,7 +15,7 @@ export function createTileEditor({ print, getState, change, mobileLayout, before
     savedScroll = 0;
 
   // Use the same icons and scales as Structure, without its pin controls or
-  // multiple-selection handlers. Every motif is available for local edits.
+  // multiple-selection handlers. Eligibility follows the rendered tile.
   for (const key of ['weights', 'motifs']) {
     const group = $('tile-' + key);
     for (const child of $(key).children) group.append(child.cloneNode(true));
@@ -44,7 +44,11 @@ export function createTileEditor({ print, getState, change, mobileLayout, before
   }
   $('tile-fill').onclick = (e) => {
     const value = e.target.closest('button')?.value;
-    if (value && selected.solid !== (value === 'solid')) update({ solid: value === 'solid' });
+    if (value && selected.solid !== (value === 'solid')) {
+      // A solid fallback has no eligible generated motif to bring back.
+      if (value !== 'solid' && !selected.motif) update({ solid: false, motif: 'Stripes' });
+      else update({ solid: value === 'solid' });
+    }
   };
   $('tile-swap').onclick = swap;
   $('tile-reset').onclick = () => update(null);
@@ -122,6 +126,7 @@ export function createTileEditor({ print, getState, change, mobileLayout, before
     $('tile-background-label').textContent = solid ? 'Fill color' : 'Background';
     $('tile-foreground-row').hidden = $('tile-swap').hidden = $('tile-motif-group').hidden = solid;
     $('tile-weight-group').hidden = solid || fixedMotifs.includes(motif);
+    $('tile-motifs').querySelector('[aria-label="Shapes"]').hidden = !selected.shapesAllowed;
     swatches('background');
     if (!solid) swatches('foreground');
     for (const button of $('tile-motifs').querySelectorAll('[data-motif]'))

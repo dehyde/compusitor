@@ -49,6 +49,7 @@ const defaults = {
   fillMode: 'none',
   frameIndex: 0,
   motifs: [...motifs],
+  singleCellShapes: false,
   tileEdits: {},
   weights: [...weightLevels],
   roundWaveStyle: 'symmetric',
@@ -359,6 +360,7 @@ for (const level of [...weightLevels].reverse()) {
   };
   $('weights').append(button);
 }
+$('single-cell-shapes').onchange = (e) => change({ singleCellShapes: e.target.checked });
 for (const [label, names] of Object.entries(motifGroups)) {
   const row = document.createElement('div');
   row.className = 'motif-group';
@@ -861,6 +863,9 @@ function draw() {
       'aria-pressed',
       String((state.weights ?? originalWeights).includes(Number(btn.dataset.weight))),
     );
+  $('single-cell-shapes').checked = state.singleCellShapes;
+  $('shape-fallback').hidden =
+    !state.singleCellShapes || state.motifs.some((name) => !motifGroups.Shapes.includes(name));
   for (const btn of $('motifs').querySelectorAll('[data-motif]'))
     btn.setAttribute('aria-pressed', String(state.motifs.includes(btn.dataset.motif)));
   for (const btn of $('textures').children)

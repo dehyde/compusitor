@@ -41,12 +41,12 @@ export const motifGroups = {
     'Rings', 'Crosses', 'Plus',
     'Diamond', 'Heart', 'Sun',
     'Solid diamond', 'Solid heart', 'Solid sun',
-    'Smiley', 'Peace', 'Pills',
+    'Smiley', 'Peace',
   ],
   Bands: [
     'Stripes', 'Diagonals', 'Cropped waves',
     'Waves', 'Round waves', '1:1 waves',
-    'Chevrons', 'Chevron strip', 'Full chevrons',
+    'Chevrons', 'Chevron strip', 'Full chevrons', 'Pills',
   ],
   Patterns: ['Arcs', 'Spread arcs', 'Chevron field', 'Dots', 'Checker', 'Grid'],
 };
@@ -582,20 +582,32 @@ export function renderFlat(settings, colors, tileMap) {
         ? 'Concentric waves'
         : 'Round waves';
   const weights = settings.weights ?? originalWeights;
+  const continuous = settings.singleCellShapes
+    ? settings.motifs.filter((name) => !motifGroups.Shapes.includes(name))
+    : null;
   const random = randomStream(flatSeed ^ 0x9e3779b9);
   const retained = [];
   const palette = [ink, ...colors];
   const paint = (slot) => (slot === -1 ? paper : palette[Math.min(slot, colors.length)]);
-  function drawTile({ x, y, w, h }, bounds, defaults, turn, drawGaps = false) {
+  function drawTile({ x, y, w, h }, bounds, defaults, turn, drawGaps = false, remainder = 0) {
     // Eighth-cell units distinguish even the smallest scattered fragments.
     const id = [flatSeed, columns, grid.rows, x * 8, y * 8, w * 8, h * 8].join(':');
     const edit = settings.tileEdits?.[id];
     const tile = { ...defaults, ...edit };
+    // Test the final grid piece, including splits and fractional scatter chips.
+    // Keep manual overrides intact so disabling the rule restores them.
+    const shapesAllowed = !continuous || (w === 1 && h === 1);
+    if (!shapesAllowed && motifGroups.Shapes.includes(tile.motif)) {
+      tile.motif = motifGroups.Shapes.includes(defaults.motif)
+        ? continuous[Math.floor(remainder * continuous.length)] ?? null
+        : defaults.motif;
+      if (!tile.motif) tile.solid = true;
+    }
     const { motif, solid, level } = tile;
     const background = paint(tile.background);
     const foreground = paint(tile.foreground);
     const { left, top, width, height } = bounds;
-    if (tileMap) tileMap.push({ id, ...bounds, ...tile, edited: !!edit });
+    if (tileMap) tileMap.push({ id, ...bounds, ...tile, shapesAllowed, edited: !!edit });
     if (solid)
       return `<rect x="${left}" y="${top}" width="${width}" height="${height}" fill="${background}"/>`;
     // Fragments can also hold a whole motif, scaled to their square.
@@ -615,7 +627,9 @@ export function renderFlat(settings, colors, tileMap) {
 
   const art = tiles.map((tile) => {
     // Consume the same six draws even for a solid or fully customized tile.
-    const motif = settings.motifs[Math.floor(random() * settings.motifs.length)];
+    // Reuse the fractional part for a replacement without shifting later tiles.
+    const roll = random() * settings.motifs.length;
+    const motif = settings.motifs[Math.floor(roll)];
     const sample = Math.floor(random() * colors.length);
     const accent = colors[sample];
     const tint = random() * 100 < settings.coverage;
@@ -641,6 +655,7 @@ export function renderFlat(settings, colors, tileMap) {
         defaults,
         turn,
         drawGaps,
+        roll % 1,
       );
     if (!outline) return drawPiece(tile);
     const pieces = survivingTiles(tile, columns, outline.cells);

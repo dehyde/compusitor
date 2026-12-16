@@ -34,6 +34,7 @@ const fields = [
   'placement',
   'edgeStyle',
   'motifs',
+  'singleCellShapes',
   'tileEdits',
   'weights',
   'roundWaveStyle',
@@ -72,6 +73,7 @@ export function snapshot(state) {
   if (values.customSize === undefined) values.customSize = false;
   if (values.product === undefined) values.product = null;
   if (values.tileEdits === undefined) values.tileEdits = {};
+  if (values.singleCellShapes === undefined) values.singleCellShapes = false;
   if (values.pins === undefined) values.pins = defaultPins;
   // Legacy gallery entries and editable SVGs used a single frame checkbox.
   if (values.fillMode === undefined) {
@@ -152,6 +154,7 @@ export function syncAreaPins(source, areas = source.otherAreas) {
   }
   if (pins.has('motifs') || pins.has('motifs:Round waves'))
     shared.roundWaveStyle = source.roundWaveStyle;
+  if (pins.has('motifs')) shared.singleCellShapes = source.singleCellShapes;
   for (const key of ['motifs', 'weights']) {
     if (pins.has(key)) shared[key] = source[key];
   }
@@ -265,6 +268,7 @@ function readArea(data) {
     Object.hasOwn(formats, s.format) &&
     validArtboard(s) &&
     validTileEdits(s.tileEdits) &&
+    typeof s.singleCellShapes === 'boolean' &&
     Array.isArray(s.motifs) &&
     s.motifs.length > 0 &&
     s.motifs.length <= motifs.length &&

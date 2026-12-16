@@ -417,6 +417,13 @@
               </fieldset>
               <fieldset class="faces">
                 <legend>Tile motifs</legend>
+                <label class="frame-toggle shape-rule">
+                  <input type="checkbox" id="single-cell-shapes" />
+                  Shapes on 1×1 tiles only
+                </label>
+                <small id="shape-fallback" hidden>
+                  Choose a band or pattern to fill larger tiles. Otherwise they stay solid.
+                </small>
                 <div class="texture-list" id="motifs"></div>
               </fieldset>
             </div>

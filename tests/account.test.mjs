@@ -53,6 +53,7 @@ test('each authenticated visitor can reopen their own prints across sessions and
   const settings = {
     ...example(),
     colorTarget: 'knit',
+    singleCellShapes: true,
     product: null,
     pins: ['output', 'columns'],
     paletteSeed: null,

@@ -11,6 +11,7 @@ const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-8, a + ' != ' + b);
 test('both motif pickers expose each generator choice exactly once', () => {
   assert.deepEqual(Object.values(motifGroups).flat().sort(), [...motifs].sort());
   for (const name of symbols) assert.ok(motifGroups.Shapes.includes(name));
+  assert.ok(motifGroups.Bands.includes('Pills'));
   assert.ok(motifGroups.Bands.includes('Chevrons'));
 });
 

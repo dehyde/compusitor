@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readSnapshot, selectProduct, snapshot } from '../compositions.mjs';
-import { renderFlat, motifs } from '../flat.mjs';
+import { readSnapshot, selectProduct, snapshot, syncAreaPins } from '../compositions.mjs';
+import { renderFlat, motifs, motifGroups } from '../flat.mjs';
 import { outputPalette } from '../palette.mjs';
 import { products, selectionFor } from '../products.mjs';
 import { printSVG } from '../save-panel.mjs';
@@ -14,6 +14,68 @@ function render(state) {
   return { svg, tiles, colors };
 }
 const pieces = (svg) => svg.match(/<svg x="[^"]+"[\s\S]*?<\/svg>/g);
+
+test('single-cell shapes exclude merged squares and rectangles without reshuffling other tiles', () => {
+  const state = { ...example(), flatSeed: 2, motifs: ['Heart', 'Pills'] };
+  const before = render(state);
+  const limited = render({ ...state, singleCellShapes: true });
+  assert.ok(limited.tiles.some((t) => t.id.endsWith(':16:16')));
+  assert.ok(limited.tiles.some((t) => t.motif === 'Heart'));
+  assert.ok(limited.tiles.some((t) => t.width !== t.height && t.motif === 'Pills'));
+  for (const [i, tile] of limited.tiles.entries()) {
+    const single = tile.id.endsWith(':8:8');
+    const original = before.tiles[i];
+    assert.deepEqual(tile, {
+      ...original,
+      shapesAllowed: single,
+      motif: single ? original.motif : 'Pills',
+    });
+  }
+  assert.equal(render({ ...state, singleCellShapes: false }).svg, before.svg);
+});
+
+test('a shape-only mix keeps larger tiles solid and permits local bands', () => {
+  const state = { ...example(), singleCellShapes: true, motifs: motifGroups.Shapes };
+  const { tiles, svg } = render(state);
+  for (const t of tiles) assert.equal(t.solid, !t.id.endsWith(':8:8'));
+  assert.doesNotMatch(svg, /null|undefined|NaN/);
+  const merged = tiles.find((t) => t.solid);
+  state.tileEdits[merged.id] = { motif: 'Pills' };
+  const edited = render(state).tiles.find((t) => t.id === merged.id);
+  assert.equal(edited.solid, false);
+  assert.equal(edited.motif, 'Pills');
+});
+
+test('the rule applies after splitting, preserves overrides and round-trips through saved prints', () => {
+  const state = {
+    ...example(),
+    shape: 'circle',
+    edgeStyle: 'scatter',
+    columns: 12,
+    scatter: 95,
+    motifs: ['Checker'],
+    pins: ['motifs'],
+  };
+  const { tiles } = render(state);
+  assert.ok(tiles.some((t) => t.solid && t.width === t.height));
+  for (const t of tiles) state.tileEdits[t.id] = { motif: 'Plus', solid: false };
+  const before = render(state);
+  const saved = readSnapshot(
+    JSON.parse(JSON.stringify(snapshot({ ...state, singleCellShapes: true }))),
+  );
+  const after = render(saved);
+  for (const t of after.tiles) {
+    assert.equal(t.motif === 'Plus', t.id.endsWith(':8:8'));
+    assert.equal(t.solid, false);
+  }
+  assert.equal(printSVG(saved), after.svg);
+  assert.equal(render({ ...saved, singleCellShapes: false }).svg, before.svg);
+  const other = readSnapshot(example());
+  assert.equal(other.singleCellShapes, false);
+  syncAreaPins(saved, [other]);
+  assert.equal(other.singleCellShapes, true);
+  assert.throws(() => readSnapshot({ ...saved, singleCellShapes: 'false' }));
+});
 
 test('editing a single tile leaves the seeded sequence and other tiles unchanged', () => {
   const state = example();
