@@ -16,15 +16,14 @@ export function createTileEditor({ print, getState, change, mobileLayout, before
   // multiple-selection handlers. Every motif is available for local edits.
   for (const key of ['weights', 'motifs']) {
     const group = $('tile-' + key);
-    for (const original of $(key).querySelectorAll('.texture-btn')) {
-      const button = original.cloneNode(true);
+    for (const child of $(key).children) group.append(child.cloneNode(true));
+    for (const button of group.querySelectorAll('.texture-btn')) {
       button.onclick = () =>
         update(
           key === 'weights'
             ? { level: Number(button.dataset.weight) }
             : { motif: button.dataset.motif },
         );
-      group.append(button);
     }
   }
 
@@ -123,7 +122,7 @@ export function createTileEditor({ print, getState, change, mobileLayout, before
     $('tile-weight-group').hidden = solid || motif === 'Pills';
     swatches('background');
     if (!solid) swatches('foreground');
-    for (const button of $('tile-motifs').children)
+    for (const button of $('tile-motifs').querySelectorAll('[data-motif]'))
       button.setAttribute('aria-pressed', String(!solid && button.dataset.motif === motif));
     for (const button of $('tile-weights').children)
       button.setAttribute('aria-pressed', String(Number(button.dataset.weight) === level));

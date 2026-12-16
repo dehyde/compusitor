@@ -18,7 +18,21 @@ export const motifs = [
   'Round waves',
   'Cropped waves',
   '1:1 waves',
+  'Chevrons',
+  'Diamond',
+  'Plus',
+  'Smiley',
+  'Peace',
+  'Heart',
+  'Sun',
 ];
+
+// Group the controls independently of the seed order in saved prints.
+export const motifGroups = {
+  Shapes: ['Rings', 'Diamond', 'Pills', 'Crosses', 'Plus', 'Sun', 'Smiley', 'Peace', 'Heart'],
+  Bands: ['Stripes', 'Diagonals', 'Chevrons', 'Waves', 'Round waves', '1:1 waves'],
+  Patterns: ['Arcs', 'Spread arcs', 'Cropped waves', 'Dots', 'Checker', 'Grid'],
+};
 
 // Like Memphis_patterns' randomFillGrid, each new rectangle can grow only
 // through empty grid cells. Shuffling the start cells avoids repeated retries.
@@ -226,6 +240,77 @@ function waveBands(width, height, ink, level, name) {
   return `<path d="${tracks.join('')}" fill="none" stroke="${ink}" stroke-width="${stroke}"${rotate}/>`;
 }
 
+// A single 45° fold spans the short dimension. Solve for the band thickness
+// only after allocating the rise, two margins and an integer number of Vs.
+export function chevronLayout(width, height, level) {
+  const short = Math.min(width, height);
+  const length = Math.max(width, height);
+  const inset = short / 13;
+  const rise = short / 2 - inset;
+  const available = length - 2 * inset - rise;
+  const target = rise / (2 * scales[level - 1].rings - 1);
+  const rows = Math.max(2, Math.round((available / target + 1) / 2));
+  return { rows, inset, rise, band: available / (2 * rows - 1) };
+}
+
+function chevrons(width, height, level) {
+  const { rows, inset, rise, band } = chevronLayout(width, height, level);
+  const rotate = width > height ? ` transform="translate(${width} 0) rotate(90)"` : '';
+  const fold = `l${rise} -${rise} ${rise} ${rise}v${band}l-${rise} -${rise} -${rise} ${rise}Z`;
+  const d = Array.from({ length: rows }, (_, i) =>
+    `M${inset} ${inset + rise + 2 * i * band}${fold}`,
+  ).join('');
+  return `<path d="${d}"${rotate}/>`;
+}
+
+// As with Rings, the drawing is centered on a 13-unit square. Detail strokes
+// use less ink so the eyes, spokes and rays stay distinct at the heavy end.
+function symbol(name, cx, cy, size, ink, mark) {
+  const pen = name === 'Plus' ? mark
+    : name === 'Heart' || name === 'Diamond' ? 0.75 * mark
+    : 0.45 * mark + 0.12;
+  const radius = 5 - pen / 2;
+  const ring = `<circle r="${radius}"/>`;
+  let art;
+  switch (name) {
+    case 'Plus':
+      art = '<path d="M-4.5 0H4.5M0 -4.5V4.5"/>';
+      break;
+    case 'Diamond': {
+      // A miter projects farther than the stroke radius at each point.
+      const r = 5.4 - pen / Math.SQRT2;
+      art = `<path d="M0 -${r}L${r} 0 0 ${r} -${r} 0Z"/>`;
+      break;
+    }
+    case 'Heart': {
+      // Two semicircles tangent to the sides of a rotated square.
+      const a = (5 - pen / 2) / (1 + Math.SQRT2);
+      const r = a * Math.SQRT2;
+      const top = -((5 * a - r) + pen * (Math.SQRT1_2 - 0.5)) / 2;
+      const lobe = `a${r} ${r} 0 0 1`;
+      art = `<path d="M0 ${top}${lobe} ${2 * a} ${2 * a}l-${2 * a} ${2 * a} -${2 * a} -${2 * a}${lobe} ${2 * a} -${2 * a}Z"/>`;
+      break;
+    }
+    case 'Peace': {
+      const end = radius / Math.SQRT2;
+      art = ring + `<path d="M0 -${radius}V${radius}M-${end} ${end}L0 0 ${end} ${end}"/>`;
+      break;
+    }
+    case 'Smiley': {
+      const eye = 0.33 + pen * 0.29;
+      art = ring + `<g stroke="none" fill="${ink}"><circle cx="-1.35" cy="-1.05" r="${eye}"/><circle cx="1.35" cy="-1.05" r="${eye}"/></g>` +
+        '<path d="M-1.95 0.55A2.05 2.05 0 0 0 1.95 0.55"/>';
+      break;
+    }
+    case 'Sun': {
+      const rays = '<path d="M0 -5.4V-3.4M0 3.4V5.4M-5.4 0H-3.4M3.4 0H5.4"/>';
+      art = `<circle r="${2.55 - pen / 2}"/>${rays}<g transform="rotate(45)">${rays}</g>`;
+      break;
+    }
+  }
+  return `<g transform="translate(${cx} ${cy}) scale(${size / 13})" fill="none" stroke="${ink}" stroke-width="${pen}" stroke-linecap="butt" stroke-linejoin="miter">${art}</g>`;
+}
+
 export function drawMotif(name, width, height, ink, turn, level, drawGaps = false) {
   const size = Math.min(width, height);
   const cx = width / 2;
@@ -237,6 +322,15 @@ export function drawMotif(name, width, height, ink, turn, level, drawGaps = fals
   const repeat = size < 2 * pitch + stroke ? 30 : pitch;
   const circle = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}"/>`;
   switch (name) {
+    case 'Plus':
+    case 'Diamond':
+    case 'Heart':
+    case 'Smiley':
+    case 'Peace':
+    case 'Sun':
+      return symbol(name, cx, cy, size, ink, mark);
+    case 'Chevrons':
+      return chevrons(width, height, level);
     case 'Arcs':
     case 'Spread arcs': {
       const length = name === 'Arcs' ? size : Math.hypot(width, height);

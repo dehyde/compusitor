@@ -10,6 +10,8 @@ import { createSizePanel } from './size-panel.mjs';
 import { textures, renderPrint } from './geometry.mjs';
 import {
   renderFlat,
+  motifGroups,
+  drawMotif,
   tileSpanLimit,
   motifs,
   frameSwatches,
@@ -308,8 +310,7 @@ function drawComposition() {
 }
 setupRanges('geometry-controls', ['cubes', 'spacing', 'angle']);
 setupRanges('palette-ranges', ['count', 'shift', 'coverage']);
-function setupChoices(key, choices, attribute, hint) {
-  const group = $(key);
+function setupChoices(key, choices, attribute, hint, group = $(key)) {
   for (const name of choices) {
     const button = document.createElement('button');
     button.type = 'button';
@@ -319,7 +320,13 @@ function setupChoices(key, choices, attribute, hint) {
       button.title = 'Shallow, overlapping waves with equal bands of both colors';
     if (name === 'Cropped waves') button.title = 'Round waves that extend past all four tile edges';
     if (name === '1:1 waves') button.title = 'The gap between waves equals the line width';
-    button.innerHTML = (iconPaths[name] ? icon(name) : '') + name;
+    if (name === 'Chevrons') button.title = 'Stacked chevrons with equal bands and gaps';
+    // Use the actual drawing for the new symbols, including their optical weights.
+    const preview = iconPaths[name] ? icon(name) : key === 'motifs'
+      ? '<svg aria-hidden="true" viewBox="0 0 120 120" fill="currentColor">' +
+        drawMotif(name, 120, 120, 'currentColor', 0, name === 'Chevrons' ? 2 : 3) + '</svg>'
+      : '';
+    button.innerHTML = preview + name;
     button.addEventListener('click', () => {
       const next = state[key].includes(name)
         ? state[key].filter((value) => value !== name)
@@ -349,7 +356,14 @@ for (const level of [...weightLevels].reverse()) {
   };
   $('weights').append(button);
 }
-setupChoices('motifs', motifs, 'motif', 'Keep at least one tile motif selected.');
+for (const [label, names] of Object.entries(motifGroups)) {
+  const row = document.createElement('div');
+  row.className = 'motif-group';
+  row.setAttribute('role', 'group');
+  row.setAttribute('aria-label', label);
+  setupChoices('motifs', names, 'motif', 'Keep at least one tile motif selected.', row);
+  $('motifs').append(row);
+}
 setupChoices('textures', textures, 'texture', 'Keep at least one face texture selected.');
 $('modes').onclick = (event) => {
   const mode = event.target.closest('[data-mode]')?.dataset.mode;

@@ -911,48 +911,35 @@ input[type='color']::-webkit-color-swatch {
 }
 :is(#motifs, #tile-motifs) {
   display: grid;
-  grid-template-columns: repeat(24, minmax(0, 1fr));
+  gap: 10px;
   container-type: inline-size;
 }
-:is(#motifs, #tile-motifs) .texture-btn {
-  grid-column: span 8;
+.motif-group {
   display: grid;
-  grid-template-rows: 18px 1fr;
+  gap: 5px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.motif-group::before {
+  content: attr(aria-label);
+  grid-column: 1 / -1;
+  color: var(--sub);
+  font-weight: 700;
+  font-size: 12px;
+  line-height: 1.25;
+}
+:is(#motifs, #tile-motifs) .texture-btn {
+  display: grid;
+  grid-template-rows: 20px 1fr;
   justify-items: center;
+  min-width: 0;
   gap: 3px;
   min-height: 46px;
   padding: 5px 1px;
-  white-space: nowrap;
+  line-height: 1.12;
 }
-:is(#motifs, #tile-motifs)
-  :is([data-motif='Crosses'], [data-motif='Dots'], [data-motif='Checker'], [data-motif='Grid']) {
-  grid-column: span 6;
-}
-:is(#motifs, #tile-motifs) [data-motif='Waves'] {
-  grid-column: span 4;
-}
-:is(#motifs, #tile-motifs) [data-motif='Round waves'] {
-  grid-column: span 7;
-}
-:is(#motifs, #tile-motifs) [data-motif='1:1 waves'] {
-  grid-column: span 5;
-}
-@container (max-width:310px) {
-  :is(#motifs, #tile-motifs) :is([data-motif$='waves'], [data-motif='Waves']) {
-    font-size: 11px;
-  }
-}
-@container (max-width:270px) {
-  :is(#motifs, #tile-motifs) :is([data-motif$='waves'], [data-motif='Waves']) {
-    grid-column: span 6;
-    white-space: normal;
-    line-height: 1.12;
-  }
-}
-:is(#motifs, #tile-motifs) svg {
-  flex: none;
-  width: 18px;
-  height: 18px;
+:is(#motifs, #tile-motifs) .texture-btn > svg {
+  width: 20px;
+  height: 20px;
 }
 @container (max-width: 255px) {
   :is(#motifs, #tile-motifs) .texture-btn {
@@ -1967,20 +1954,6 @@ input[type='color']::-webkit-color-swatch {
   display: flex;
   min-width: 0;
 }
-#motifs .choice-cell {
-  grid-column: span 8;
-}
-#motifs
-  .choice-cell:is(
-    [data-motif-cell='Crosses'],
-    [data-motif-cell='Dots'],
-    [data-motif-cell='Checker'],
-    [data-motif-cell='Grid'],
-    [data-motif-cell$='waves'],
-    [data-motif-cell='Waves']
-  ) {
-  grid-column: span 6;
-}
 #motifs .choice-cell .texture-btn {
   white-space: normal;
   line-height: 1.1;
@@ -2194,15 +2167,9 @@ input[type='color']::-webkit-color-swatch {
   .card .card-head {
     margin-bottom: 9px;
   }
-  #motifs .choice-cell {
-    grid-column: span 6;
-  }
   #motifs .choice-cell .texture-btn {
     min-height: 50px;
     font-size: 11px;
-  }
-  #motifs .choice-cell:nth-last-child(-n + 2) {
-    grid-column: span 12;
   }
   #frame-colors:not([hidden]) {
     margin-bottom: 0;
@@ -2380,7 +2347,7 @@ input[type='color']::-webkit-color-swatch {
     .faces legend {
       margin-bottom: 4px;
     }
-    #motifs {
+    #motifs .motif-group {
       gap: 4px;
     }
     #motifs .choice-cell .texture-btn {
