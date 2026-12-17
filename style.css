@@ -1105,7 +1105,7 @@ input[type='color']::-webkit-color-swatch {
     font-size: 11px;
   }
 }
-#print:is([data-mode='flat'], [data-mode='cube']) {
+#print:is([data-mode='flat'], [data-mode='cube'], [data-mode='ornament']) {
   cursor: default;
   touch-action: auto;
 }
@@ -1161,6 +1161,79 @@ input[type='color']::-webkit-color-swatch {
   background: #e6efcf;
   border-color: #b7c8a1;
   color: #27341d;
+}
+#modes small {
+  padding: 2px 4px;
+  border-radius: 4px;
+  font-size: 10px;
+  line-height: 1.2;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: #475b31;
+  background: #e2edce;
+}
+#ornament-controls > .range-label {
+  justify-content: flex-start;
+}
+#ornament-controls > .range-label:not(:first-child) {
+  margin-top: 9px;
+}
+#ornament-controls .range-label small {
+  margin-left: auto;
+  font-weight: 540;
+}
+#ornamentLayout button {
+  gap: 4px;
+  flex-direction: column;
+  padding-block: 7px;
+}
+#ornamentLayout svg {
+  width: 30px;
+  height: 23px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.65;
+}
+#symmetry-hint {
+  display: block;
+  margin: 6px 0 10px;
+  line-height: 1.35;
+}
+#band-selectors {
+  display: grid;
+  gap: 4px;
+  margin: 5px 0 9px;
+}
+#band-selectors > div {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 10px minmax(26px, .8fr) minmax(87px, 1.25fr) minmax(87px, 1.25fr);
+  gap: 6px;
+  font: 12px var(--mono);
+  color: var(--sub);
+}
+#band-selectors .band-head {
+  font: 650 11px Nunito, sans-serif;
+}
+#band-selectors .band-head span:first-child {
+  grid-column: span 2;
+}
+#band-selectors svg {
+  display: block;
+  width: 100%;
+  height: 24px;
+  color: #34402e;
+}
+#band-selectors select {
+  appearance: auto;
+  width: 100%;
+  min-height: 33px;
+  background: white;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  padding: 4px;
+  color: var(--ink);
+  font: 660 12px Nunito, sans-serif;
 }
 #cube-style { grid-template-columns: 1fr 1fr; }
 #cube-hint { display: block; color: var(--sub); margin: 6px 0 9px; line-height: 1.35; }
@@ -1352,10 +1425,14 @@ input[type='color']::-webkit-color-swatch {
   }
   #structure-panel #modes {
     display: grid;
-    grid-template-columns: 1.2fr 1fr;
+    grid-template-columns: .7fr 1fr 1fr;
     margin: 8px 0 14px;
   }
+  #structure-panel #modes :is(.mode-long, small) {
+    display: none;
+  }
   #structure-panel #modes button {
+    gap: 4px;
     justify-content: center;
     min-height: 40px;
     padding-inline: 3px;
@@ -1784,7 +1861,7 @@ input[type='color']::-webkit-color-swatch {
   display: none;
 }
 @container (min-height:165px) {
-  #stage:has(#bleed-control:not([hidden])) #print:is([data-mode='flat'], [data-mode='cube']) {
+  #stage:has(#bleed-control:not([hidden])) #print:is([data-mode='flat'], [data-mode='cube'], [data-mode='ornament']) {
     max-width: calc((100cqh - 56px) * var(--ratio));
     translate: 0 13px;
   }
@@ -1796,7 +1873,7 @@ input[type='color']::-webkit-color-swatch {
 }
 /* In landscape the space beside the artwork can hold the bleed control. */
 @container (max-height:245px) and (min-width:500px) {
-  #stage:has(#bleed-control:not([hidden])) #print:is([data-mode='flat'], [data-mode='cube']) {
+  #stage:has(#bleed-control:not([hidden])) #print:is([data-mode='flat'], [data-mode='cube'], [data-mode='ornament']) {
     width: min(calc(100cqw - 300px), calc((100cqh - 16px) * var(--ratio)));
     max-width: none;
     translate: none;
@@ -2460,6 +2537,10 @@ input[type='color']::-webkit-color-swatch {
       gap: 2px;
     }
   }
+  @media (max-width: 1310px) {
+    #modes .mode-long { display: none; }
+    .intro h1 { font-size: 28px; }
+  }
   @media (max-width: 1070px) {
     .intro h1 {
       font-size: 24px;
@@ -2478,7 +2559,7 @@ input[type='color']::-webkit-color-swatch {
       height: 30px;
     }
   }
-  @media (max-width: 882px) {
+  @media (max-width: 1090px) {
     .intro h1 {
       display: none;
     }
@@ -4680,4 +4761,11 @@ body.tile-editing :is(#master-pins, #structure-heading, #structure-panel #modes,
     margin-top: -8px;
     margin-bottom: 3px;
   }
+}
+
+@media (max-width: 390px) {
+  #structure-panel #modes i { display: none; }
+}
+@media (max-width: 790px) {
+  #modes small { display: none; }
 }

@@ -46,6 +46,7 @@ for (const name of [
   'silhouette.mjs',
   'geometry.mjs',
   'matrix.mjs',
+  'ornament.mjs',
   'curve-editor.mjs',
   'palette.mjs',
   'save-panel.mjs',

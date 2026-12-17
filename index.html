@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#f8f8f4" />
     <meta
       name="description"
-      content="Create flat Memphis prints and isometric cube compositions with a Color Coordinates palette."
+      content="Create Memphis prints, isometric cube compositions and layered ornaments with a Color Coordinates palette."
     />
     <title>Memphis Patterns · Composition playground</title>
     <link id="site-icon" rel="icon" href="./memphis.svg" type="image/svg+xml" />
@@ -108,10 +108,13 @@
           <h1>Composition playground</h1>
           <div class="mode-switch" role="group" aria-label="Composition mode" id="modes">
             <button type="button" data-mode="flat" aria-pressed="true">
-              <i data-icon="flat"></i>Flat composition
+              <i data-icon="flat"></i><span>Flat<span class="mode-long"> composition</span></span>
             </button>
             <button type="button" data-mode="cube" aria-pressed="false">
               <i data-icon="cube"></i>Box Matrix
+            </button>
+            <button type="button" data-mode="ornament" aria-pressed="false">
+              <i data-icon="ornament"></i>Ornament <small>Beta</small>
             </button>
           </div>
         </div>
@@ -319,6 +322,47 @@
               <button class="plain-btn" id="tile-reset"><i data-icon="undo"></i>Reset tile</button>
             </div>
             <div id="flat-controls">
+              <div id="ornament-controls" hidden>
+                <div class="range-label"><span id="ornamentLayout-label">Layout</span></div>
+                <div class="shape-options" id="ornamentLayout" role="group" aria-labelledby="ornamentLayout-label">
+                  <button value="frame">
+                    <svg aria-hidden="true" viewBox="0 0 32 24">
+                      <path d="M2 2h28v20H2zM6 6h20v12H6zM10 10h12v4H10z"/>
+                    </svg>Frame
+                  </button>
+                  <button value="medallion">
+                    <svg aria-hidden="true" viewBox="0 0 32 24">
+                      <circle cx="16" cy="12" r="10.5"/><circle cx="16" cy="12" r="7.5"/>
+                      <path d="M16 6l2 4 4 2-4 2-2 4-2-4-4-2 4-2Z" fill="currentColor" stroke="none"/>
+                    </svg>Medallion
+                  </button>
+                  <button value="triptych">
+                    <svg aria-hidden="true" viewBox="0 0 32 24">
+                      <path d="M1 22V11a3.5 3.5 0 0 1 7 0v11zM11 22V7a5 5 0 0 1 10 0v15zM24 22V11a3.5 3.5 0 0 1 7 0v11z"/>
+                    </svg>Triptych
+                  </button>
+                </div>
+                <div class="range-label"><span id="inlay-label">Center</span></div>
+                <div class="shape-options" id="inlay" role="group" aria-labelledby="inlay-label">
+                  <button value="rosette">Rosette</button>
+                  <button value="tiles">Tile field</button>
+                  <button value="open">Open</button>
+                </div>
+                <div class="range-label"><span id="symmetry-label">Symmetry</span></div>
+                <div class="shape-options" id="symmetry" role="group" aria-labelledby="symmetry-label">
+                  <button value="mirror">Mirror</button>
+                  <button value="repeat">Repeat</button>
+                  <button value="free">Free</button>
+                </div>
+                <small id="symmetry-hint"></small>
+                <div id="ornament-ranges" class="ranges"></div>
+                <div class="range-label">
+                  <span id="bands-label">Border motifs</span><small>Outside to inside</small>
+                </div>
+                <div id="band-selectors">
+                  <div class="band-head" aria-hidden="true"><span>Band</span><span>Motif</span><span>Edge trim</span></div>
+                </div>
+              </div>
               <div id="composition-controls">
                 <div class="range-label"><span id="shape-label">Composition</span></div>
                 <div class="shape-options" id="shape" role="group" aria-labelledby="shape-label">

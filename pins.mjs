@@ -38,7 +38,8 @@ export function setupPins({ getState, change, icon, announce }) {
     };
     return b;
   }
-  for (const key of ['shape', 'placement', 'edgeStyle']) {
+  $('ornamentLayout-label').after(make('shape', 'ornament layout'));
+  for (const key of ['shape', 'placement', 'edgeStyle', 'inlay', 'symmetry', 'bands']) {
     const label = $(key + '-label');
     label.after(make(key, label.textContent));
   }

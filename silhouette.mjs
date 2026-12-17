@@ -21,7 +21,7 @@ export function validPlacement(value) {
 }
 
 export function isFloating(settings) {
-  return settings.shape === 'circle' || settings.shape === 'square';
+  return settings.mode !== 'ornament' && (settings.shape === 'circle' || settings.shape === 'square');
 }
 
 // Size measures the entire silhouette including its border, relative to the

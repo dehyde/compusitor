@@ -50,6 +50,16 @@ The **Gutter** slider under **Structure** sets the same width between tiles and 
 - **Frame** colors the gutters and a matching border. At zero gutter the frame disappears. Floating frames follow the shape and leave gaps between scattered pieces.
 - **Background** fills the whole sheet through the bleed, even at zero gutter. On colored products, transparent parts of the motifs still reveal the product.
 
+## Ornament (beta)
+
+Choose **Ornament** above the canvas or in the mobile **Structure** sheet. Start with [a mirrored tile frame](./?ornament=frame), [a radial medallion](./?ornament=medallion) or [a triptych](./?ornament=triptych). Each link opens an editable study once. Undo returns to the previous design in the same tab. Switching modes from the toolbar keeps the current palette and output settings.
+
+- **Layout** sets the outer frame. **Center** can hold a rosette, a generated tile field or open space. A background fills open spaces through the bleed.
+- **Border layers** divides the border width among one to five bands. Choose a motif for each band, starting at the outside. **Edge trim** subdivides that band into two narrow strips flanking the main pattern in a 1∶4∶1 ratio. Its total width stays fixed.
+- **Rhythm** controls repeat density. Whole repeats fit the sides or circumference. **Curvature** changes the arches, petals and curved motifs.
+- **Mirror** links reflected tiles, **Repeat** copies the same module without reflection and **Free** lets each tile vary independently. Selecting a tile highlights every copy its edits will affect. A medallion fits the entire tile field inside the circle.
+- The layout starts pinned. Pin **Center** or **Border motifs** to keep them while generating variations. Ornament shares the flat layout seed, palette and grid settings. Its tile edits are separate. The mode works with undo, editable SVGs, PNG export, account saves and product print areas.
+
 ## Box Matrix
 
 Use the switch above the canvas on desktop or open **Structure** on mobile. **Fit matrix** fits the complete cluster to the print area. **Floating** places a smaller cluster on the sheet. **Sphere** arranges whole cubes in a rounded volume. Both floating layouts offer placement presets, size and manual positioning.

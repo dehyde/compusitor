@@ -5,6 +5,7 @@ import { formats, cubeRanges, textures } from './geometry.mjs';
 import { fillModes, motifs, weightLevels, originalWeights } from './flat.mjs';
 import { shapeDefaults, shapes, validPlacement, edges } from './silhouette.mjs';
 import { contrastModes } from './accent.mjs';
+import { maxPanelAspect, ornamentKeys, validOrnament } from './ornament.mjs';
 
 export const defaultPins = ['output', 'shape'];
 const maxColumns = 14;
@@ -20,7 +21,7 @@ export const flatRanges = {
   scatter: ['Fragmentation', 0, 100, '%'],
 };
 export const layoutSeed = (s) => s.mode === 'cube' ? s.seed : s.flatSeed;
-export const printName = (s) => (s.mode === 'cube' ? 'Box Matrix ' : 'Memphis ') + layoutSeed(s);
+export const printName = (s) => (s.mode === 'cube' ? 'Box Matrix ' : s.mode === 'ornament' ? 'Ornament ' : 'Memphis ') + layoutSeed(s);
 export const metadataId = 'compusitor-flat-v1';
 const libraryKey = 'compusitor-gallery-v1';
 const fields = [
@@ -80,6 +81,10 @@ export function snapshot(state) {
     values.mode = 'cube';
     for (const key of ['seed', ...Object.keys(cubeRanges), 'textures', 'cubeStyle'])
       values[key] = state[key];
+  }
+  if (state.mode === 'ornament') {
+    values.mode = 'ornament';
+    for (const key of ornamentKeys) values[key] = state[key];
   }
   if (values.colorTarget === undefined) values.colorTarget = 'screen';
   if (values.paletteSeed === undefined) values.paletteSeed = null;
@@ -194,6 +199,11 @@ export function syncAreaPins(source, areas = source.otherAreas) {
   ].filter(([key]) => !pins.has(key) && source.pins.some((pin) => pin.startsWith(key + ':')));
   for (const area of areas) {
     Object.assign(area, structuredClone(shared));
+    if (source.mode === 'ornament' && area.mode === 'ornament') {
+      for (const key of ornamentKeys)
+        if (pins.has(key === 'ornamentLayout' ? 'shape' : key === 'bandTrim' ? 'bands' : key))
+          area[key] = structuredClone(source[key]);
+    }
     if (source.mode === 'cube' && area.mode === 'cube') {
       for (const key of [...Object.keys(cubeRanges), 'cubeStyle', 'textures'])
         if (pins.has(key)) area[key] = structuredClone(source[key]);
@@ -252,10 +262,10 @@ function validTileEdits(edits) {
   if (!edits || typeof edits !== 'object' || Array.isArray(edits)) return false;
   const entries = Object.entries(edits);
   return (
-    entries.length <= maxColumns * maxColumns * maxAspectRatio + 64 * 5 * 9 &&
+    entries.length <= maxColumns * maxColumns * (maxAspectRatio + 3 * maxPanelAspect) + 64 * 5 * 9 &&
     entries.every(
       ([key, edit]) =>
-        (/^\d{1,10}(?::\d{1,4}){6}$/.test(key) ||
+        (/^(?:o:)?\d{1,10}(?::\d{1,4}){6}$/.test(key) ||
           /^m:\d{1,10}:\d{1,2}:[0-5]:[1-3]:[0-2]:[0-2]:[1-3]:[1-3]$/.test(key)) &&
         edit &&
         typeof edit === 'object' &&
@@ -292,6 +302,7 @@ function readArea(data) {
       throw Error('Invalid product option');
     s.product = clean;
   }
+  if (s.mode === 'ornament' && !validOrnament(s)) throw Error('Invalid ornament settings');
   if (s.mode === 'cube' && !(
     inRange(s.seed, 0, 4294967295) &&
     Object.entries(cubeRanges).every(([key, [, min, max]]) => inRange(s[key], min, max)) &&

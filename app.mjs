@@ -10,9 +10,11 @@ import { setupPins } from './pins.mjs';
 import { materialDots } from './print-colors.mjs';
 import { createSizePanel } from './size-panel.mjs';
 import { textures, cubeRanges } from './geometry.mjs';
-import { renderMatrix } from './matrix.mjs';
 import {
-  renderFlat,
+  ornamentDefaults, ornamentRanges, ornamentChoices, ornaments, trims, bandSample,
+  validOrnament, ornamentSpanLimit, ornamentStudy,
+} from './ornament.mjs';
+import {
   motifGroups,
   drawMotif,
   tileSpanLimit,
@@ -35,13 +37,14 @@ import {
   isColorMode,
   isFreeHandle,
 } from './compositions.mjs';
-import { createSavePanel, exportArtwork } from './save-panel.mjs';
+import { createSavePanel, exportArtwork, rendererFor } from './save-panel.mjs';
 import { createCurveEditor } from './curve-editor.mjs';
 import { createTileEditor } from './tile-editor.mjs';
 
 const $ = (id) => document.getElementById(id);
 const defaults = {
   ...shapeDefaults,
+  ...ornamentDefaults,
   mode: 'flat',
   colorMode: 'pure',
   colorTarget: 'screen',
@@ -87,7 +90,7 @@ const defaults = {
   paper: '#FCFBF5',
   ink: '#232521',
 };
-const ranges = { ...flatRanges, ...cubeRanges };
+const ranges = { ...flatRanges, ...cubeRanges, ...ornamentRanges };
 function restore() {
   try {
     const saved = readDraft();
@@ -111,7 +114,8 @@ function restore() {
       if (!s.motifs.length) s.motifs = ['Round waves'];
     }
     if (
-      !['flat', 'cube'].includes(s.mode) ||
+      !['flat', 'cube', 'ornament'].includes(s.mode) ||
+      !validOrnament(s) ||
       !['classic', 'motifs'].includes(s.cubeStyle) ||
       !Number.isInteger(s.seed) ||
       s.seed < 0 ||
@@ -146,8 +150,8 @@ function openArtwork(value) {
 }
 let state = openArtwork(restore());
 const requestedMode = new URLSearchParams(location.search).get('mode');
-if (['flat', 'cube'].includes(requestedMode)) state.mode = requestedMode;
-const seedKey = () => (state.mode === 'flat' ? 'flatSeed' : 'seed');
+if (['flat', 'cube', 'ornament'].includes(requestedMode)) state.mode = requestedMode;
+const seedKey = () => (state.mode === 'cube' ? 'seed' : 'flatSeed');
 let pending = null;
 const undo = [],
   redo = [];
@@ -195,6 +199,7 @@ const iconPaths = {
   eye: '<path d="M2 12Q12-3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/>',
   bag: '<path d="M5 7h14l1 14H4L5 7Zm4 1V6a3 3 0 0 1 6 0v2"/>',
   flat: '<rect x="3" y="3" width="18" height="18" rx="1"/><path d="M3 13h18M13 3v10m-6 0v8"/>',
+  ornament: '<circle cx="12" cy="12" r="10"/><path d="M12 4l2.4 5.6L20 12l-5.6 2.4L12 20l-2.4-5.6L4 12l5.6-2.4Z"/>',
   cube: '<path d="m12 2 9 5v10l-9 5-9-5V7Zm0 10 9-5m-9 5L3 7m9 5v10"/>',
   Rings: '<circle cx="12" cy="12" r="7" stroke-width="4"/>',
   'Spread arcs':
@@ -284,7 +289,8 @@ function setupRanges(parent, keys) {
 setupRanges('shape-ranges', ['shapeSize', 'scatter']);
 setupRanges('grid-controls', ['columns', 'span']);
 setupRanges('gutter-controls', ['gutter']);
-const shapeKeys = ['shape', 'placement', 'edgeStyle'];
+setupRanges('ornament-ranges', Object.keys(ornamentRanges));
+const shapeKeys = ['shape', 'placement', 'edgeStyle', ...Object.keys(ornamentChoices)];
 for (const key of shapeKeys) {
   $(key).onclick = (event) => {
     const value = event.target.closest('button')?.value;
@@ -304,6 +310,41 @@ for (const key of shapeKeys) {
   };
 }
 $('extra-padding').onchange = (e) => change({ edgeToEdge: !e.target.checked });
+const bandRows = ornamentDefaults.bands.map((_, i) => {
+  const row = document.createElement('div');
+  const sample = document.createElement('span');
+  function picker(key, choices, name) {
+    const select = document.createElement('select');
+    select.setAttribute('aria-label', name + ' for border ' + (i + 1));
+    for (const value of choices) select.add(new Option(value, value));
+    select.onchange = () => change({ [key]: state[key].map((b, j) => i === j ? select.value : b) });
+    return select;
+  }
+  const motif = picker('bands', ornaments, 'Motif');
+  const trim = picker('bandTrim', trims, 'Edge trim');
+  row.append(String(i + 1), sample, motif, trim);
+  $('band-selectors').append(row);
+  return { row, sample, motif, trim };
+});
+function drawOrnament() {
+  for (const [i, { row, sample, motif, trim }] of bandRows.entries()) {
+    row.hidden = i >= state.layers;
+    if (row.hidden) continue;
+    trim.value = state.bandTrim[i];
+    if (motif.value === state.bands[i] && sample.firstChild) continue;
+    motif.value = state.bands[i];
+    sample.innerHTML = bandSample(motif.value);
+  }
+  const tiles = state.inlay === 'tiles';
+  const triptych = state.ornamentLayout === 'triptych';
+  const hints = {
+    mirror: tiles ? (triptych ? 'Edits mirror across the center of the triptych.'
+      : 'Edit one tile to change all four mirrored copies.') : 'Opposite sides reflect each other.',
+    repeat: tiles ? 'Edit one tile to change all its copies.' : 'Repeat the same motif and color in each band.',
+    free: tiles ? 'Select any tile to edit it independently.' : 'Vary the details independently around the border.',
+  };
+  $('symmetry-hint').textContent = hints[state.symmetry];
+}
 function drawComposition() {
   const floating = isFloating(state);
   const cube = state.mode === 'cube';
@@ -312,7 +353,12 @@ function drawComposition() {
   for (const [i, label] of [...$('shape').querySelectorAll('button span')].entries())
     label.textContent = labels[i];
   $('edgeStyle-label').parentElement.hidden = $('edgeStyle').hidden = cube;
-  $('grid-controls').hidden = cube;
+  const ornament = state.mode === 'ornament';
+  const noTiles = ornament && state.inlay !== 'tiles';
+  $('ornament-controls').hidden = !ornament;
+  if (ornament) drawOrnament();
+  $('shape').hidden = $('shape-label').parentElement.hidden = ornament;
+  $('grid-controls').hidden = cube || noTiles;
   $('cube-controls').hidden = !cube;
   $('classic-controls').hidden = !classic;
   $('face-controls').hidden = classic;
@@ -322,7 +368,8 @@ function drawComposition() {
   $('cube-hint').textContent = classic
     ? 'The original mix of arcs, dots and solid faces. Drag to rotate.'
     : 'Select a tile to edit it. Drag a face to rotate.' + (floating ? ' Drag the space around it to move.' : '');
-  $('weights').parentElement.hidden = $('motifs').parentElement.hidden = classic;
+  $('weights').parentElement.hidden = classic;
+  $('motifs').parentElement.hidden = classic || noTiles;
   $('single-cell-shapes').parentElement.hidden = cube && state.faceGrid === 1;
   $('grid-fill').hidden = floating;
   $('extra-padding').checked = !state.edgeToEdge;
@@ -897,17 +944,19 @@ function draw() {
   for (const [key, [, min, max, suffix]] of Object.entries(ranges)) {
     if (!$(key)) continue;
     const input = $(key);
-    const limit = key === 'span' ? tileSpanLimit(state) : key === 'faceSpan' ? state.faceGrid : max;
+    const limit = key === 'span'
+      ? state.mode === 'ornament' ? ornamentSpanLimit(state) : tileSpanLimit(state)
+      : key === 'faceSpan' ? state.faceGrid : max;
     const value = Math.min(state[key], limit);
     input.max = limit;
     input.value = value;
     input.style.setProperty('--progress', ((value - min) / Math.max(1, limit - min)) * 100 + '%');
     $(key + '-value').textContent = value + suffix;
   }
-  const flat = state.mode === 'flat';
+  const cube = state.mode === 'cube';
   drawComposition();
-  const name = flat ? 'Memphis Patterns' : 'Box Matrix Patterns';
-  const mark = flat ? './memphis.svg' : './favicon.svg';
+  const name = cube ? 'Box Matrix Patterns' : state.mode === 'ornament' ? 'Ornament' : 'Memphis Patterns';
+  const mark = cube ? './favicon.svg' : './memphis.svg';
   if ($('studio-mark').getAttribute('src') !== mark) {
     $('studio-mark').src = mark;
     $('site-icon').href = mark;
@@ -940,14 +989,14 @@ function draw() {
   $('seed').value = state[seedKey()];
   productPanel.render();
   print.dataset.mode = state.mode;
-  const render = flat ? renderFlat : renderMatrix;
+  const render = rendererFor(state);
   const output = outputPalette(state, true);
   const movable = isFloating(state);
   print.classList.toggle(
     'transparent-sheet',
     !output.surface && !details(state.product)?.interior,
   );
-  print.classList.toggle('movable', movable || !flat);
+  print.classList.toggle('movable', movable || cube);
   print.tabIndex = 0;
   const { colors, base } = output;
   const tiles = [];
@@ -960,7 +1009,8 @@ function draw() {
   sizePanel.render();
   tileEditor.render(tiles, output);
   savePanel.update();
-  print.title = !flat ? $('cube-hint').textContent : movable
+  print.title = cube ? $('cube-hint').textContent : state.mode === 'ornament'
+    ? $('symmetry-hint').textContent : movable
     ? 'Select a tile to edit. Drag the composition to move it.'
     : 'Select a tile to edit. Use Enter and the arrow keys to browse tiles.';
   drawPalette(output);
@@ -1013,6 +1063,16 @@ exportOptions.onclick = async (e) => {
     announce('The image could not be exported. Please try again.');
   }
 };
+// Load a study once. Refresh keeps subsequent edits and Undo restores the previous draft.
+const studyURL = new URL(location.href);
+const study = ornamentStudy(studyURL.searchParams.get('ornament'));
+if (study && !location.hash.startsWith('#composition=')) {
+  begin();
+  state = { ...structuredClone(defaults), ...study };
+  commit();
+  studyURL.searchParams.delete('ornament');
+  window.history.replaceState(window.history.state, '', studyURL);
+}
 let received = null;
 if (location.hash.startsWith('#composition=')) {
   try {

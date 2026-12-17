@@ -4,6 +4,7 @@ import { libraryRequest } from '../account-worker.mjs';
 import { selectProduct } from '../compositions.mjs';
 import { products, selectionFor } from '../products.mjs';
 import { example } from '../print-study/materials.mjs';
+import { ornamentDefaults } from '../ornament.mjs';
 import { renderFlat } from '../flat.mjs';
 import { printSVG } from '../save-panel.mjs';
 import { outputPalette } from '../palette.mjs';
@@ -204,4 +205,17 @@ test('reading an account page keeps its cursor and good entries around a bad sna
     page.entries.map((e) => e.id),
     ['one', 'two'],
   );
+});
+
+test('an ornament reopens from the account with the same nested borders and center', async () => {
+  const bucket = store();
+  const settings = {
+    ...example(), ...ornamentDefaults, mode: 'ornament', inlay: 'tiles', ornamentLayout: 'triptych',
+    bandTrim: ['None', 'Pearls', 'Key', 'None', 'None'],
+  };
+  const response = await client(bucket, 'alice')('POST', '', { name: '', settings });
+  assert.equal(response.status, 201);
+  const { entries } = await (await client(bucket, 'alice')()).json();
+  assert.equal(entries[0].name, 'Ornament ' + settings.flatSeed);
+  assert.ok(printSVG(entries[0].settings) === printSVG(settings));
 });

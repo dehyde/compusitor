@@ -33,10 +33,12 @@ export function createTileEditor({ print, getState, change, mobileLayout, before
     const edits = getState().tileEdits;
     // Keep entries scoped to the current layout, even after many generations.
     const next = {};
-    // Keep the other layout's edits and the faces turned away from the camera.
-    const cube = getState().mode === 'cube';
+    // Preserve the other modes' edits and any faces turned away from the camera.
+    const { mode, seed } = getState();
+    const cube = mode === 'cube';
     for (const [id, edit] of Object.entries(edits)) {
-      if (id.startsWith('m:') !== cube || (cube && id.startsWith('m:' + getState().seed + ':')))
+      const owner = id.startsWith('m:') ? 'cube' : id.startsWith('o:') ? 'ornament' : 'flat';
+      if (owner !== mode || (cube && id.startsWith('m:' + seed + ':')))
         next[id] = edit;
     }
     if (!cube) for (const { id } of tiles) if (edits[id]) next[id] = edits[id];
@@ -127,7 +129,9 @@ export function createTileEditor({ print, getState, change, mobileLayout, before
       rect.setAttribute('aria-pressed', String(rect.dataset.tile === selected?.id));
     if (!selected) return;
     const { solid, motif, level, edited } = selected;
-    $('selected-heading').textContent = selected.polygon ? 'Selected face tile' : 'Selected tile';
+    const copies = tiles.filter((tile) => tile.id === selected.id).length;
+    $('selected-heading').textContent = copies > 1 ? copies + ' linked tiles'
+      : selected.polygon ? 'Selected face tile' : 'Selected tile';
     for (const button of $('tile-fill').children)
       button.setAttribute('aria-pressed', String((button.value === 'solid') === solid));
     $('tile-background-label').textContent = solid ? 'Fill color' : 'Background';
@@ -156,8 +160,7 @@ export function createTileEditor({ print, getState, change, mobileLayout, before
     $('mobile-structure').setAttribute('aria-expanded', 'false');
     sidebar.scrollTop = savedScroll;
   }
-  function select(id) {
-    const next = tiles.find((tile) => tile.id === id);
+  function select(id, next = tiles.find((tile) => tile.id === id)) {
     if (!next) return close();
     if (!selected) {
       beforeSelect();
@@ -199,7 +202,9 @@ export function createTileEditor({ print, getState, change, mobileLayout, before
       );
     }
     if (selected && !tiles.some((t) => t.id === selected.id)) close();
-    selected = tiles.find((t) => t.id === selected?.id);
+    // Stay on the same physical occurrence when editing a reflected tile.
+    if (selected) selected = tiles.find((t) => t.id === selected.id &&
+      t.left === selected.left && t.top === selected.top) ?? tiles.find((t) => t.id === selected.id);
     layer = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     layer.id = 'tile-map';
     layer.setAttribute('viewBox', artwork.getAttribute('viewBox'));
@@ -243,7 +248,7 @@ export function createTileEditor({ print, getState, change, mobileLayout, before
         next = t;
       }
     }
-    if (next) select(next.id);
+    if (next) select(next.id, next);
     return true;
   }
   return { render, select, close, keydown };

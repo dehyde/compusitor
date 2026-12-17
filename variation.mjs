@@ -10,6 +10,7 @@ import {
 } from './flat.mjs';
 import { artboardSize, presets, trimPatch } from './artboard.mjs';
 import { randomStream, textures } from './geometry.mjs';
+import { ornamentChoices, ornaments, trims, ornamentSpanLimit } from './ornament.mjs';
 import { layoutSeed } from './compositions.mjs';
 import { details, selectionPatch, selectionFor, isPostcard } from './products.mjs';
 import { shapes, edges, isFloating } from './silhouette.mjs';
@@ -34,6 +35,7 @@ export const parentPin = (key) => Object.keys(pinGroups).find((k) => pinGroups[k
 
 export function variation(state, seed) {
   const cube = state.mode === 'cube';
+  const ornament = state.mode === 'ornament';
   const classic = cube && state.cubeStyle === 'classic';
   const random = randomStream(seed),
     pick = (items) => items[Math.floor(random() * items.length)];
@@ -72,7 +74,23 @@ export function variation(state, seed) {
       put('faceGrid', pick([1, 1, 1, 2, 2, 3]));
       put('faceSpan', 1 + Math.floor(random() * (patch.faceGrid ?? state.faceGrid)));
     }
-  } else put('columns', 3 + Math.floor(random() * 12));
+  } else if (ornament) {
+    const layout = pick(ornamentChoices.ornamentLayout);
+    if (!fixed('shape')) patch.ornamentLayout = layout;
+    put('symmetry', pick(ornamentChoices.symmetry));
+    put('inlay', pick(['rosette', 'tiles', 'open']));
+    put('layers', 1 + Math.floor(random() * 5));
+    put('borderWidth', 20 + Math.floor(random() * 41));
+    put('rhythm', 4 + Math.floor(random() * 15));
+    put('curvature', Math.round(random() * 100));
+    const pool = [...ornaments];
+    put('bands', state.bands.map(() => pool.splice(Math.floor(random() * pool.length), 1)[0]));
+    const trim = state.bandTrim.map((_, i) => i === ((patch.layers ?? state.layers) > 1 ? 1 : 0)
+      ? pick(['None', ...trims]) : 'None');
+    if (!fixed('bands')) patch.bandTrim = trim;
+  }
+  const tiled = !ornament || (patch.inlay ?? state.inlay) === 'tiles';
+  if (!cube && tiled) put('columns', 3 + Math.floor(random() * (ornament ? 6 : 12)));
   const spanRoll = random();
   put('gutter', Math.round(random() ** 1.5 * 23));
   put('fillMode', pick(fillModes));
@@ -81,7 +99,7 @@ export function variation(state, seed) {
   if (!fixed('palette')) put('coverage', coverage);
   if (classic) choices('textures', textures, state.textures, 0.7);
   else {
-    choices('motifs', motifs, state.motifs, 0.27 + random() * 0.55);
+    if (tiled) choices('motifs', motifs, state.motifs, 0.27 + random() * 0.55);
     choices('weights', weightLevels, state.weights ?? originalWeights, 0.3 + random() * 0.5);
   }
   if (patch.motifs && !fixed('motifs:Round waves')) patch.roundWaveStyle = 'symmetric';
@@ -114,7 +132,7 @@ export function variation(state, seed) {
   const floatingPin =
     isFloating(state) && (cube ? ['placement', 'shapeSize'] :
       ['placement', 'shapeSize', 'edgeStyle', 'scatter']).some(fixed);
-  if (isFloating(state) || !fixed('edgeToEdge'))
+  if (!ornament && (isFloating(state) || !fixed('edgeToEdge')))
     put('shape', select(floatingPin ? ['square', 'circle'] : shapes));
   const floating = isFloating({ ...state, ...patch });
   if (floating) {
@@ -136,7 +154,10 @@ export function variation(state, seed) {
       put('scatter', 20 + Math.floor(layout() * 81));
   }
   // Draw against the new grid, including a newly selected print area.
-  if (!cube) put('span', 1 + Math.floor(spanRoll * tileSpanLimit({ ...state, ...patch })));
+  if (!cube && tiled) {
+    const limit = ornament ? ornamentSpanLimit : tileSpanLimit;
+    put('span', 1 + Math.floor(spanRoll * limit({ ...state, ...patch })));
+  }
   const fill = random() < 0.5;
   if (!floating && !isPostcard(patch.product ?? state.product)) put('edgeToEdge', fill);
   if (!fixed('palette')) {
@@ -206,7 +227,7 @@ const groupFields = {
 };
 export function shuffleGroup(state, key, seed) {
   if (!Object.hasOwn(groupFields, key) || state.pins.includes(key)) return {};
-  const pins = [...state.pins, 'shape', 'output', 'frameIndex'];
+  const pins = [...state.pins, 'shape', 'inlay', 'output', 'frameIndex'];
   // Random ink/paper must be evaluated with the seed the print will keep.
   if (key === 'palette' && state.accentContrast !== false) pins.push('flatSeed');
   if (key !== 'palette') pins.push('palette');

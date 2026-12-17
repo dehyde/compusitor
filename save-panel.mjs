@@ -4,6 +4,7 @@ import { savePrint, site } from './account.mjs';
 import { artboardSize } from './artboard.mjs';
 import { tagPNG, pngArchive } from './png.mjs';
 import { renderFlat } from './flat.mjs';
+import { renderOrnament } from './ornament.mjs';
 import { renderMatrix } from './matrix.mjs';
 import { outputPalette } from './palette.mjs';
 import { readSnapshot, printName } from './compositions.mjs';
@@ -46,9 +47,15 @@ async function png(blob, state, size = artboardSize(state)) {
   }
 }
 
+// All previews, downloads, gallery entries and the live canvas share a renderer.
+export function rendererFor(design) {
+  if (design.mode === 'ornament') return renderOrnament;
+  return design.mode === 'cube' ? renderMatrix : renderFlat;
+}
+
 export function printSVG(design) {
   const { colors, base } = outputPalette(design);
-  const render = design.mode === 'cube' ? renderMatrix : renderFlat;
+  const render = rendererFor(design);
   return render({ ...design, ...base }, colors);
 }
 export async function downloadProduct(designs, progress) {
@@ -100,8 +107,8 @@ export function artworkPNG(state) {
 }
 export async function exportArtwork(state, ext, filename) {
   const stem =
-    state.mode === 'flat'
-      ? ['memphis', state.flatSeed, state.product?.area]
+    state.mode !== 'cube'
+      ? [state.mode === 'ornament' ? 'ornament' : 'memphis', state.flatSeed, state.product?.area]
           .filter((x) => x !== undefined && x !== '')
           .join('-')
       : 'box-matrix-' + state.seed;
