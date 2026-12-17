@@ -25,6 +25,7 @@ import {
 const start = readSnapshot({
   ...example(),
   ...ornamentDefaults,
+  gridBorders:false, layers:3, bands:ornamentDefaults.bands.slice(0,5),
   mode: 'ornament',
   accentContrast: true,
   columns: 4,
@@ -161,7 +162,7 @@ test('open centers omit the inlay, changes in edge trim keep tile positions and 
   for (const ornamentLayout of ornamentChoices.ornamentLayout) {
     const s = { ...start, ornamentLayout, inlay: 'tiles', fillMode: 'none' };
     const { tiles, svg } = render(s);
-    const plain = render({ ...s, bandTrim: ornamentDefaults.bandTrim });
+    const plain = render({ ...s, bandTrim: ornamentDefaults.bandTrim.slice(0,5) });
     assert.deepEqual(plain.tiles, tiles);
     assert.ok(plain.svg !== svg);
     const open = render({ ...s, inlay: 'open' });
@@ -258,7 +259,7 @@ test('each one-click study opens as a fresh editable design with its own control
     const a = ornamentStudy(layout);
     assert.equal(a.ornamentLayout, layout);
     const s = readSnapshot({ ...example(), ...a });
-    const next = { ...s, rhythm: s.rhythm + 3 };
+    const next = { ...s, columns: s.columns - 1 };
     assert.ok(printSVG(s) !== printSVG(next));
     a.bands[0] = 'not a band';
     assert.deepEqual(ornamentStudy(layout).bands, s.bands);

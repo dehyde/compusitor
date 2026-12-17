@@ -1,3 +1,5 @@
+import { divisions, maxNesting } from './grid-rim.mjs';
+import { borderGroups } from './ornament-borders.mjs';
 import { fixedMotifs } from './flat.mjs';
 
 // A sibling SVG handles selection. The first SVG remains the exact print file,
@@ -58,6 +60,16 @@ export function createTileEditor({ print, getState, change, mobileLayout, before
       else update({ solid: value === 'solid' });
     }
   };
+  const border=$('tile-border'), size=$('tile-division');
+  for(const [group,names] of Object.entries(borderGroups)){
+    const section=document.createElement('optgroup');
+    section.label=group;
+    for(const name of names)section.append(new Option(name,name));
+    border.append(section);
+  }
+  for(const n of divisions)size.add(new Option('1/'+n,n));
+  border.onchange=()=>update({border:border.value});
+  size.onchange=()=>update({division:Number(size.value)});
   $('tile-swap').onclick = swap;
   $('tile-reset').onclick = () => update(null);
   $('tile-done').onclick = () => {
@@ -129,21 +141,30 @@ export function createTileEditor({ print, getState, change, mobileLayout, before
       rect.setAttribute('aria-pressed', String(rect.dataset.tile === selected?.id));
     if (!selected) return;
     const { solid, motif, level, edited } = selected;
+    const rim = selected.border && selected.border !== 'None';
+    const state=getState();
+    $('tile-border-controls').hidden=state.mode==='cube'||(state.mode==='ornament'&&!state.gridBorders)||selected.depth>=maxNesting;
+    border.value=selected.border??'None';
+    size.value=selected.division??5;
+    size.parentElement.hidden=!rim;
     const copies = tiles.filter((tile) => tile.id === selected.id).length;
     $('selected-heading').textContent = copies > 1 ? copies + ' linked tiles'
-      : selected.polygon ? 'Selected face tile' : 'Selected tile';
+      : selected.polygon ? 'Selected face tile' : selected.depth ? 'Selected subtile'
+      : selected.role==='rosette' ? 'Rosette tile' : selected.role==='corner' ? 'Corner tile'
+      : selected.role==='border' ? 'Border tile' : 'Selected tile';
     for (const button of $('tile-fill').children)
       button.setAttribute('aria-pressed', String((button.value === 'solid') === solid));
     $('tile-background-label').textContent = solid ? 'Fill color' : 'Background';
-    $('tile-foreground-row').hidden = $('tile-swap').hidden = $('tile-motif-group').hidden = solid;
-    $('tile-weight-group').hidden = solid || fixedMotifs.includes(motif);
+    $('tile-foreground-row').hidden = $('tile-swap').hidden = solid && !rim;
+    $('tile-motif-group').hidden = solid;
+    $('tile-weight-group').hidden = !rim && (solid || fixedMotifs.includes(motif));
     $('tile-fill').hidden = selected.shapeRequired;
     for (const group of $('tile-motifs').children)
       group.hidden = group.getAttribute('aria-label') === 'Shapes'
         ? !selected.shapesAllowed
         : selected.shapeRequired;
     swatches('background');
-    if (!solid) swatches('foreground');
+    if (!solid || rim) swatches('foreground');
     for (const button of $('tile-motifs').querySelectorAll('[data-motif]'))
       button.setAttribute('aria-pressed', String(!solid && button.dataset.motif === motif));
     for (const button of $('tile-weights').children)

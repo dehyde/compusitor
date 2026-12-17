@@ -1,3 +1,4 @@
+import {gridSettings} from './ornament-grid.mjs';
 import { readDraft, rememberDraft } from './draft.mjs';
 import { createProductPanel } from './product-panel.mjs';
 import { details, methodName } from './products.mjs';
@@ -12,7 +13,7 @@ import { materialDots } from './print-colors.mjs';
 import { createSizePanel } from './size-panel.mjs';
 import { textures, cubeRanges } from './geometry.mjs';
 import {
-  ornamentDefaults, ornamentRanges, ornamentChoices, upgradeDraftBorders,
+  ornamentDefaults, ornamentRanges, ornamentChoices, upgradeDraftBorders, gridUpgrade,
   validOrnament, ornamentSpanLimit, ornamentStudy,
 } from './ornament.mjs';
 import {
@@ -91,12 +92,14 @@ const defaults = {
   paper: '#FCFBF5',
   ink: '#232521',
 };
-const ranges = { ...flatRanges, ...cubeRanges, ...ornamentRanges };
-let upgradeBorders = false;
+const ranges = { ...flatRanges, ...cubeRanges, ...ornamentRanges, rosetteCount:['Rosettes across',1,4,''] };
+let upgradeBorders = false, upgradeGrid = false;
 function restore() {
   try {
     const saved = readDraft();
     upgradeBorders = saved && !saved.borderLibrary;
+    upgradeGrid = saved && !saved.gridRevision && saved.bands?.length === 5;
+    if (upgradeGrid) saved.gridBorders = false;
     // Keep the user's previously chosen paper and ink when migrating saved work.
     if (saved && !Object.hasOwn(saved, 'colorMode')) saved.colorMode = 'custom';
     // Older saves contain the cube settings, with no flat editor fields yet.
@@ -292,7 +295,7 @@ function setupRanges(parent, keys) {
 setupRanges('shape-ranges', ['shapeSize', 'scatter']);
 setupRanges('grid-controls', ['columns', 'span']);
 setupRanges('gutter-controls', ['gutter']);
-setupRanges('ornament-ranges', Object.keys(ornamentRanges));
+setupRanges('ornament-ranges', [...Object.keys(ornamentRanges), 'rosetteCount']);
 const shapeKeys = ['shape', 'placement', 'edgeStyle', ...Object.keys(ornamentChoices)];
 for (const key of shapeKeys) {
   $(key).onclick = (event) => {
@@ -316,8 +319,25 @@ $('extra-padding').onchange = (e) => change({ edgeToEdge: !e.target.checked });
 const drawBorders = setupBorderPicker({
   container: $('band-selectors'), getState: () => state, change, icon,
 });
+$('grid-upgrade').onclick = () => change(gridUpgrade(state));
 function drawOrnament() {
-  drawBorders();
+  const grid = state.gridBorders && gridSettings(state);
+  const count = grid ? grid.layers : state.layers;
+  $('grid-upgrade').hidden = !!grid;
+  $('rosetteCount').parentElement.hidden = !grid || state.inlay !== 'rosette';
+  for (const key of ['borderWidth', 'rhythm', 'curvature'])
+    $(key).parentElement.hidden = !!grid;
+  document.querySelector('label[for="layers"]').textContent = grid ? 'Border rows' : 'Border layers';
+  $('bands-label').parentElement.hidden = $('band-selectors').hidden = !count;
+  drawBorders(count);
+  if (grid) {
+    const link = state.symmetry === 'free' ? 'Edit each tile independently.' :
+      state.symmetry === 'mirror' ? 'Edits follow mirrored tiles.' : 'Edits follow repeated tiles.';
+    const hint = state.inlay === 'rosette' ? 'Four corners form each rosette.' :
+      'Select a tile to add its own border.';
+    $('symmetry-hint').textContent = grid.cols + ' × ' + grid.rows + ' grid · ' + hint + ' ' + link;
+    return;
+  }
   const tiles = state.inlay === 'tiles';
   const triptych = state.ornamentLayout === 'triptych';
   const hints = {
@@ -339,6 +359,8 @@ function drawComposition() {
   const ornament = state.mode === 'ornament';
   const noTiles = ornament && state.inlay !== 'tiles';
   $('ornament-controls').hidden = !ornament;
+  const parent = $(ornament && state.gridBorders ? 'ornament-ranges' : 'grid-controls');
+  if ($('columns').parentElement.parentElement !== parent) parent.prepend($('columns').parentElement);
   if (ornament) drawOrnament();
   $('shape').hidden = $('shape-label').parentElement.hidden = ornament;
   $('grid-controls').hidden = cube || noTiles;
@@ -929,11 +951,15 @@ function draw() {
     const input = $(key);
     const limit = key === 'span'
       ? state.mode === 'ornament' ? ornamentSpanLimit(state) : tileSpanLimit(state)
+      : key === 'layers' ? (state.gridBorders ? gridSettings(state).maxRows : 5)
       : key === 'faceSpan' ? state.faceGrid : max;
-    const value = Math.min(state[key], limit);
+    const floor = key === 'layers' && (!state.gridBorders || state.inlay==='open') ? 1 : min;
+    const value = Math.max(floor,Math.min(state[key] ?? floor, limit));
+    input.min = floor;
     input.max = limit;
+    input.disabled = limit === Number(input.min);
     input.value = value;
-    input.style.setProperty('--progress', ((value - min) / Math.max(1, limit - min)) * 100 + '%');
+    input.style.setProperty('--progress', ((value - floor) / Math.max(1, limit - floor)) * 100 + '%');
     $(key + '-value').textContent = value + suffix;
   }
   const cube = state.mode === 'cube';
@@ -999,7 +1025,7 @@ function draw() {
   drawPalette(output);
   renderPins();
   updateHistory();
-  rememberDraft({ ...state, borderLibrary: true });
+  rememberDraft({ ...state, borderLibrary: true, gridRevision: 1 });
 }
 let noticeTimer;
 function announce(message) {
@@ -1048,9 +1074,12 @@ exportOptions.onclick = async (e) => {
 };
 // Upgrade the working copy once. An explicit saved print always uses its
 // original geometry. Undo is available for drafts from the first beta.
-if (upgradeBorders) {
+if (upgradeBorders || upgradeGrid) {
   begin();
-  for (const area of [state, ...state.otherAreas]) upgradeDraftBorders(area);
+  for (const area of [state, ...state.otherAreas]) {
+    if (upgradeBorders) upgradeDraftBorders(area);
+    if (upgradeGrid && area.bands?.length === 5) Object.assign(area, gridUpgrade(area));
+  }
   commit();
 }
 // Load a study once. Refresh keeps subsequent edits and Undo restores the previous draft.

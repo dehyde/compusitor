@@ -54,12 +54,12 @@ The **Gutter** slider under **Structure** sets the same width between tiles and 
 
 Choose **Ornament** above the canvas or in the mobile **Structure** sheet. Start with [a mirrored tile frame](./?ornament=frame), [a radial medallion](./?ornament=medallion) or [a triptych](./?ornament=triptych). Each link opens an editable study once. Undo returns to the previous design in the same tab. Switching modes from the toolbar keeps the current palette and output settings.
 
-- **Layout** sets the outer frame. **Center** can hold a rosette, a generated tile field or open space. A background fills open spaces through the bleed.
-- **Border layers** divides the border width among one to five bands. Choose a motif for each band, starting at the outside. **Edge trim** subdivides that band into two narrow strips flanking the main pattern in a 1∶4∶1 ratio. Its total width stays fixed.
-- Click a **Motif** or **Edge trim** thumbnail for the same **Bands** and **Shapes** as the tile editor. Choose **No edge trim** to restore a single strip. Generate favors bands, with a band on the widest layer and optional symbols elsewhere. The first beta’s motifs remain readable in saved files. Older working drafts switch to the tile library once, with Undo available.
-- **Rhythm** controls repeat density. Whole repeats fit the sides or circumference. Symbols keep square proportions along curved paths. **Curvature** changes the arches and petals.
-- **Mirror** links reflected tiles, **Repeat** copies the same module without reflection and **Free** lets each tile vary independently. Selecting a tile highlights every copy its edits will affect. A medallion fits the entire tile field inside the circle.
-- The layout starts pinned. Pin **Center** or **Border motifs** to keep them while generating variations. Ornament shares the flat layout seed, palette and grid settings. Its tile edits are separate. The mode works with undo, editable SVGs, PNG export, account saves and product print areas.
+- **Grid columns** sets the pitch for the whole composition. **Border rows** reserves complete rows and columns, outside to inside. The limit follows the grid and leaves room for the center. Frame uses the whole grid. Medallion uses a centered square with four turning corners. Triptych divides the remaining columns between three panels.
+- **Rosette** uses a 2 × 2 group of inward-facing corner tiles. **Rosettes across** divides each central square into equal smaller groups. **Tile field** uses the remaining cells at the original pitch. **Open** reserves at least one row and leaves the middle empty. Background color extends through the bleed.
+- Click a row's **Motif** to choose a band or symbol. **Tile border** frames each tile in that row. **Cell size** sets a child row one cell thick on a grid of 3, 5, 7 or 9 cells across the short side. The child gutter scales with that grid. The parent footprint stays fixed.
+- Select a tile in Ornament or Flat to frame that tile alone. Click a subtile to change its motif, colors or stroke. You can nest three levels of tile borders. Choose **None** on a parent to remove its ring.
+- **Mirror** reflects linked tiles, **Repeat** repeats a module and **Free** makes tiles independent. Selecting a tile highlights every copy its edits will affect. Pin **Border motifs** to keep the row motifs, child borders and cell sizes during variations.
+- Older working drafts switch to the grid once, with Undo available. Saved prints retain their original geometry. **Use grid borders** switches a saved print to the new grid. The mode shares the editor's palette, print areas, undo, editable SVGs, PNG export and account saves.
 
 ## Box Matrix
 

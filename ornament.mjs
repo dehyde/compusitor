@@ -1,3 +1,5 @@
+import { gridArt, gridDefaults, gridSettings } from './ornament-grid.mjs';
+import { divisions } from './grid-rim.mjs';
 import { randomStream } from './geometry.mjs';
 import { artboardSize, suggestedInset, svgSheet } from './artboard.mjs';
 import { details } from './products.mjs';
@@ -19,7 +21,7 @@ export const ornamentChoices = {
   symmetry: ['mirror', 'repeat', 'free'],
 };
 export const ornamentRanges = {
-  layers: ['Border layers', 1, 5, ''],
+  layers: ['Border rows', 0, 6, ''],
   borderWidth: ['Border width', 14, 70, '%'],
   rhythm: ['Rhythm', 4, 18, ''],
   curvature: ['Curvature', 0, 100, '%'],
@@ -31,12 +33,13 @@ export const ornamentDefaults = {
   ornamentLayout: 'medallion',
   inlay: 'rosette',
   symmetry: 'mirror',
-  layers: 3,
+  ...gridDefaults,
+  layers: 1,
   borderWidth: 43,
   rhythm: 10,
   curvature: 78,
-  bands: ['Pills', 'Round waves', 'Solid diamond', 'Chevron strip', 'Plus'],
-  bandTrim: ['None', 'None', 'None', 'None', 'None'],
+  bands: ['Pills', 'Round waves', 'Solid diamond', 'Chevron strip', 'Plus', 'Heart'],
+  bandTrim: Array(6).fill('None'),
 };
 export const ornamentKeys = Object.keys(ornamentDefaults);
 // The links open ordinary editable settings. No baked artwork or separate preview path.
@@ -44,11 +47,11 @@ const studies = {
   frame: {
     flatSeed: 60534,
     inlay: 'tiles',
-    columns: 3,
+    columns: 10,
     span: 2,
     rhythm: 8,
     borderWidth: 34,
-    bands: ['Pills', 'Full chevrons', 'Plus', 'Round waves', 'Heart'],
+    bands: ['Round waves', 'Full chevrons', 'Plus', 'Round waves', 'Heart', 'Sun'],
     motifs: ['Arcs', 'Diagonals', 'Solid diamond', 'Plus', 'Rings', 'Round waves', 'Sun'],
     weights: [1, 2, 3],
     gutter: 6,
@@ -57,22 +60,26 @@ const studies = {
   medallion: {
     flatSeed: 1993,
     rhythm: 8,
-    layers: 3,
+    columns: 8,
+    layers: 2,
     curvature: 68,
     borderWidth: 49,
-    bands: ['Solid diamond', 'Round waves', 'Pills', 'Sun', 'Waves'],
-    bandTrim: ['None', 'Rings', 'None', 'None', 'None'],
+    bands: ['Solid diamond', 'Pills', 'Round waves', 'Sun', 'Waves', 'Heart'],
+    bandTrim: ['None', 'Solid diamond', 'None', 'None', 'None', 'None'],
     stops: ['#211C46', '#4B5EF7', '#F34036', '#FFE9C7'],
     gutter: 3,
   },
   triptych: {
     flatSeed: 2018,
+    columns: 14,
+    inlay: 'tiles',
     rhythm: 7,
     curvature: 99,
     borderWidth: 27,
     layers: 2,
-    bands: ['Chevron strip', 'Sun', 'Waves', 'Solid heart', 'Pills'],
-    bandTrim: ['None', 'Pills', 'None', 'None', 'None'],
+    bands: ['Chevron strip', 'Sun', 'Waves', 'Solid heart', 'Pills', 'Smiley'],
+    weights: [2, 3],
+    motifs: ['Arcs', 'Rings', 'Solid diamond', 'Sun', 'Stripes', 'Pills'],
     stops: ['#48152A', '#CF3715', '#F5991E', '#FAE5BC'],
     gutter: 5,
   },
@@ -94,7 +101,11 @@ export function ornamentStudy(layout) {
 }
 
 export function upgradeDraftBorders(s) {
-  if (!s.bands?.some((name) => legacyStyles.includes(name))) return;
+  if (
+    !s.bands?.some((name) => legacyStyles.includes(name)) &&
+    !s.bandTrim?.some((name) => legacyTrims.includes(name))
+  )
+    return;
   const replacement = {
     Pearls: 'Rings',
     Lotus: 'Round waves',
@@ -108,18 +119,47 @@ export function upgradeDraftBorders(s) {
   s.bandTrim = s.bandTrim.map(substitute);
 }
 
+export function gridUpgrade(s) {
+  const copy = structuredClone(s);
+  upgradeDraftBorders(copy);
+  return {
+    ...structuredClone(gridDefaults),
+    layers: 1,
+    bands: copy.bands.concat('Heart').slice(0, 6),
+    bandTrim: copy.bandTrim.concat('None').slice(0, 6),
+  };
+}
+
 export function validOrnament(s) {
+  const length = s.gridBorders ? 6 : 5;
+  if (s.gridBorders !== undefined && typeof s.gridBorders !== 'boolean') return false;
+  if (s.gridBorders) {
+    if (
+      !Array.isArray(s.divisions) ||
+      s.divisions.length !== 6 ||
+      !s.divisions.every((v) => divisions.includes(v)) ||
+      !Number.isInteger(s.rosetteCount) ||
+      s.rosetteCount < 1 ||
+      s.rosetteCount > 4
+    )
+      return false;
+  } else if (s.layers < 1 || s.layers > 5) return false;
   return (
     Object.entries(ornamentRanges).every(
       ([k, [, a, b]]) => Number.isInteger(s[k]) && s[k] >= a && s[k] <= b,
     ) &&
     Object.entries(ornamentChoices).every(([k, values]) => values.includes(s[k])) &&
     Array.isArray(s.bands) &&
-    s.bands.length === 5 &&
-    s.bands.every((b) => borderMotifs.includes(b) || legacyStyles.includes(b)) &&
+    s.bands.length === length &&
+    s.bands.every(
+      (b) => borderMotifs.includes(b) || (!s.gridBorders && legacyStyles.includes(b)),
+    ) &&
     Array.isArray(s.bandTrim) &&
-    s.bandTrim.length === 5 &&
-    s.bandTrim.every((b) => b === 'None' || borderMotifs.includes(b) || legacyTrims.includes(b))
+    s.bandTrim.length === length &&
+    s.bandTrim.every(
+      (b) =>
+        b === 'None' || borderMotifs.includes(b) || (!s.gridBorders && legacyTrims.includes(b)),
+    )
   );
 }
 
@@ -541,6 +581,12 @@ function fieldRows({ w, h, mirrorCenter }, cols) {
 }
 
 export function ornamentSpanLimit(s) {
+  if (s.gridBorders) {
+    const { field } = gridSettings(s);
+    const side = Math.round(field.w * 0.29);
+    const cols = s.ornamentLayout === 'triptych' ? Math.max(side, field.w - 2 * side) : field.w;
+    return Math.max(1, Math.floor(Math.max(cols, field.h) / (s.symmetry === 'free' ? 1 : 2)));
+  }
   const { w, h } = artboardSize(s);
   const { field } = borderPlan(s, w, h);
   const boxes = s.ornamentLayout === 'triptych' ? panels(field, s).map((p) => p.interior) : [field];
@@ -703,10 +749,19 @@ function triptych(field, theme, s, colors, tileMap) {
 
 export function renderOrnament(s, colors, tileMap) {
   const size = artboardSize(s);
-  const { layers, outer, field, gap } = borderPlan(s, size.w, size.h);
+
   const surface = details(s.product)?.background;
   const color = frameSwatches(s, colors, surface).get(s.frameIndex) ?? s.ink;
   const theme = palette(s, colors);
+  if (s.gridBorders) {
+    const art = gridArt(s, colors, tileMap, theme, color);
+    return svgSheet(
+      size,
+      printLayers(size, art, s.fillMode, color, surface, s.paper),
+      'Ornament · ' + s.ornamentLayout + ', seed ' + s.flatSeed,
+    );
+  }
+  const { layers, outer, field, gap } = borderPlan(s, size.w, size.h);
   let art = s.fillMode === 'frame' && gap ? path(outline(outer) + outline(field), color) : '';
   art += layers
     .map((b, i) =>

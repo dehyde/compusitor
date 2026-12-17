@@ -1,3 +1,4 @@
+import { gridSettings } from './ornament-grid.mjs';
 import { outputPalette, luminance, productLocks } from './palette.mjs';
 import { accentVariation } from './accent.mjs';
 import {
@@ -80,15 +81,22 @@ export function variation(state, seed) {
     if (!fixed('shape')) patch.ornamentLayout = layout;
     put('symmetry', pick(ornamentChoices.symmetry));
     put('inlay', pick(['rosette', 'tiles', 'open']));
-    put('layers', 1 + Math.floor(random() * 5));
-    put('borderWidth', 20 + Math.floor(random() * 41));
-    put('rhythm', 4 + Math.floor(random() * 15));
-    put('curvature', Math.round(random() * 100));
-    const borders = borderVariation(patch.layers ?? state.layers, random);
+    if(state.gridBorders){
+      put('columns', 6 + Math.floor(random()*9));
+      put('rosetteCount',pick([1,1,1,2,2,3]));
+      put('layers',pick([1,1,2,2,3]));
+    } else {
+      put('layers', 1 + Math.floor(random() * 5));
+      put('borderWidth', 20 + Math.floor(random() * 41));
+      put('rhythm', 4 + Math.floor(random() * 15));
+      put('curvature', Math.round(random() * 100));
+    }
+    const borders = borderVariation(patch.layers ?? state.layers, random, state.gridBorders?6:5);
+    if(state.gridBorders) borders.divisions=borders.bands.map(()=>pick([3,5,5,7]));
     if (!fixed('bands')) Object.assign(patch, borders);
   }
   const tiled = !ornament || (patch.inlay ?? state.inlay) === 'tiles';
-  if (!cube && tiled) put('columns', 3 + Math.floor(random() * (ornament ? 6 : 12)));
+  if (!cube && tiled && !(ornament && state.gridBorders)) put('columns', 3 + Math.floor(random() * (ornament ? 6 : 12)));
   const spanRoll = random();
   put('gutter', Math.round(random() ** 1.5 * 23));
   put('fillMode', pick(fillModes));
@@ -151,6 +159,8 @@ export function variation(state, seed) {
     if (!cube && (patch.edgeStyle ?? state.edgeStyle) === 'scatter')
       put('scatter', 20 + Math.floor(layout() * 81));
   }
+  if(ornament&&state.gridBorders&&patch.layers!==undefined)
+    patch.layers=Math.min(patch.layers,gridSettings({...state,...patch}).maxRows);
   // Draw against the new grid, including a newly selected print area.
   if (!cube && tiled) {
     const limit = ornament ? ornamentSpanLimit : tileSpanLimit;

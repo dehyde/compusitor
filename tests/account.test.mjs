@@ -211,6 +211,7 @@ test('an ornament reopens from the account with the same nested borders and cent
   const bucket = store();
   const settings = {
     ...example(), ...ornamentDefaults, mode: 'ornament', inlay: 'tiles', ornamentLayout: 'triptych',
+    gridBorders: false, layers: 3, bands: ornamentDefaults.bands.slice(0, 5),
     bandTrim: ['None', 'Pearls', 'Key', 'None', 'None'],
   };
   const response = await client(bucket, 'alice')('POST', '', { name: '', settings });
@@ -218,4 +219,19 @@ test('an ornament reopens from the account with the same nested borders and cent
   const { entries } = await (await client(bucket, 'alice')()).json();
   assert.equal(entries[0].name, 'Ornament ' + settings.flatSeed);
   assert.ok(printSVG(entries[0].settings) === printSVG(settings));
+});
+
+test('account keeps an editable grid with a nested rosette border', async () => {
+  const bucket = store();
+  const settings = {
+    ...example(), ...ornamentDefaults, mode: 'ornament', columns: 8, layers: 2,
+    bandTrim: ['None', 'Heart', 'None', 'None', 'None', 'None'],
+    rosetteCount: 2, divisions: [5, 3, 5, 5, 5, 5],
+  };
+  const request = client(bucket, 'alice');
+  const response = await request('POST', '', { name: 'Corners', settings });
+  assert.equal(response.status, 201);
+  const { entries } = await (await request()).json();
+  assert.deepEqual(entries[0].settings.divisions, settings.divisions);
+  assert.equal(printSVG(entries[0].settings), printSVG(settings));
 });

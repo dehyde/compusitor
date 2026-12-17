@@ -1,3 +1,5 @@
+import { divisions } from './grid-rim.mjs';
+import { borderMotifs } from './ornament-borders.mjs';
 import { products, selectionFor, details, selectionPatch, isPostcard } from './products.mjs';
 import { validArtboard, maxAspectRatio } from './artboard.mjs';
 import { targets } from './print-colors.mjs';
@@ -85,6 +87,7 @@ export function snapshot(state) {
   if (state.mode === 'ornament') {
     values.mode = 'ornament';
     for (const key of ornamentKeys) values[key] = state[key];
+    if (state.gridBorders === undefined) values.gridBorders = false;
   }
   if (values.colorTarget === undefined) values.colorTarget = 'screen';
   if (values.paletteSeed === undefined) values.paletteSeed = null;
@@ -201,7 +204,8 @@ export function syncAreaPins(source, areas = source.otherAreas) {
     Object.assign(area, structuredClone(shared));
     if (source.mode === 'ornament' && area.mode === 'ornament') {
       for (const key of ornamentKeys)
-        if (pins.has(key === 'ornamentLayout' ? 'shape' : key === 'bandTrim' ? 'bands' : key))
+        if ((source.gridBorders === area.gridBorders || !['layers','bands','bandTrim','divisions'].includes(key)) &&
+          pins.has(key === 'ornamentLayout' ? 'shape' : ['bandTrim','divisions'].includes(key) ? 'bands' : key))
           area[key] = structuredClone(source[key]);
     }
     if (source.mode === 'cube' && area.mode === 'cube') {
@@ -265,7 +269,7 @@ function validTileEdits(edits) {
     entries.length <= maxColumns * maxColumns * (maxAspectRatio + 3 * maxPanelAspect) + 64 * 5 * 9 &&
     entries.every(
       ([key, edit]) =>
-        (/^(?:o:)?\d{1,10}(?::\d{1,4}){6}$/.test(key) ||
+        (/^(?:o:)?\d{1,10}(?::\d{1,4}){6}(?:\/[3579]\.\d{1,5}){0,3}$/.test(key) ||
           /^m:\d{1,10}:\d{1,2}:[0-5]:[1-3]:[0-2]:[0-2]:[1-3]:[1-3]$/.test(key)) &&
         edit &&
         typeof edit === 'object' &&
@@ -273,6 +277,8 @@ function validTileEdits(edits) {
         Object.entries(edit).every(([field, value]) => {
           if (field === 'solid') return typeof value === 'boolean';
           if (field === 'motif') return motifs.includes(value);
+          if (field === 'border') return !key.startsWith('m:') && (value === 'None' || borderMotifs.includes(value));
+          if (field === 'division') return !key.startsWith('m:') && divisions.includes(value);
           if (field === 'level') return weightLevels.includes(value);
           if (field === 'foreground' || field === 'background')
             return inRange(value, -1, flatRanges.count[2]);

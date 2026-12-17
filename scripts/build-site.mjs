@@ -47,6 +47,8 @@ for (const name of [
   'geometry.mjs',
   'matrix.mjs',
   'ornament.mjs',
+  'grid-rim.mjs',
+  'ornament-grid.mjs',
   'ornament-borders.mjs',
   'border-picker.mjs',
   'curve-editor.mjs',

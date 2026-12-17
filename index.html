@@ -311,6 +311,10 @@
                   ></div>
                 </div>
               </div>
+              <div id="tile-border-controls">
+                <label>Tile border<select id="tile-border"><option value="None">None</option></select></label>
+                <label>Cell size<select id="tile-division"></select></label>
+              </div>
               <fieldset class="faces" id="tile-weight-group">
                 <legend>Stroke weight</legend>
                 <div class="texture-list" id="tile-weights"></div>
@@ -355,12 +359,13 @@
                   <button value="free">Free</button>
                 </div>
                 <small id="symmetry-hint"></small>
+                <button id="grid-upgrade" class="plain-btn" hidden>Use grid borders</button>
                 <div id="ornament-ranges" class="ranges"></div>
                 <div class="range-label">
                   <span id="bands-label">Border motifs</span><small>Outside to inside</small>
                 </div>
                 <div id="band-selectors">
-                  <div class="band-head" aria-hidden="true"><span>#</span><span>Motif</span><span>Edge trim</span></div>
+                  <div class="band-head" aria-hidden="true"><span>#</span><span>Motif</span><span id="trim-label">Tile border</span><span id="division-label">Cell size</span></div>
                 </div>
               </div>
               <div id="composition-controls">

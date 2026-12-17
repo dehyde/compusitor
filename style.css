@@ -4823,3 +4823,33 @@ body.tile-editing :is(#master-pins, #structure-heading, #structure-panel #modes,
 @media (max-width: 790px) {
   #modes small { display: none; }
 }
+
+#band-selectors.has-grid > div {
+  grid-template-columns: 12px repeat(2, minmax(0,1fr)) 55px;
+}
+#tile-border-controls {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-block: 14px;
+}
+#tile-border-controls label {
+  display: grid;
+  gap: 5px;
+  font: 700 14px Nunito, sans-serif;
+}
+#tile-border-controls label:first-child { flex: 1; }
+#tile-border-controls select, .band-row select {
+  font: 650 13px Nunito, sans-serif;
+  height: 38px;
+  min-width: 0;
+  width: 100%;
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  padding-inline: 4px;
+  background: white;
+}
+.band-row select:disabled { opacity: .38; }
+#band-selectors.has-grid button span { overflow-wrap: anywhere; }
+#grid-upgrade { margin: 5px 0 14px; }

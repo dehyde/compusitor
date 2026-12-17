@@ -1,3 +1,4 @@
+import { gridRim, maxNesting } from './grid-rim.mjs';
 import { details, isPostcard } from './products.mjs';
 import { chooseAccent } from './accent.mjs';
 import { randomStream } from './geometry.mjs';
@@ -748,15 +749,16 @@ export function tilePainter(settings, colors, tileMap, options) {
   const random = randomStream(flatSeed ^ 0x9e3779b9);
   const palette = [ink, ...colors];
   const paint = (slot) => (slot === -1 ? paper : palette[Math.min(slot, colors.length)]);
-  function drawTile({ x, y, w, h, faceId }, bounds, defaults, turn, drawGaps = false, remainder = 0) {
+  function drawTile(piece, bounds, defaults, turn, drawGaps = false, remainder = 0) {
+    const { x, y, w, h, faceId, role, depth = 0, flipX, flipY } = piece;
     // Eighth-cell units distinguish even the smallest scattered fragments.
     const id = faceId ?? [flatSeed, columns, rows, x * 8, y * 8, w * 8, h * 8].join(':');
     const edit = settings.tileEdits?.[id];
     const tile = { ...defaults, ...edit };
     // Test the final grid piece, including splits and fractional scatter chips.
     // Keep manual overrides intact so disabling the rule restores them.
-    const shapesAllowed = !squareTilesOnly || w === h;
-    const shapeRequired = w === h && squareShapes.length > 0;
+    const shapesAllowed = !!role || !squareTilesOnly || w === h;
+    const shapeRequired = !role && w === h && squareShapes.length > 0;
     if (shapeRequired) {
       tile.solid = false;
       if (!motifGroups.Shapes.includes(tile.motif)) {
@@ -773,24 +775,67 @@ export function tilePainter(settings, colors, tileMap, options) {
     const { motif, solid, level } = tile;
     const background = paint(tile.background);
     const foreground = paint(tile.foreground);
-    const { left, top, width, height } = bounds;
+    const framed = tile.border && tile.border !== 'None' && depth < maxNesting;
+    const n = tile.division ?? 5;
+    // N smaller cells and N-1 gaps must span exactly the parent's ink box.
+    const ratio = gutter / 100;
+    const unit = framed ? Math.min(bounds.width, bounds.height) / (n - ratio) : 0;
+    const inner = {left:bounds.left+unit, top:bounds.top+unit,
+      width:bounds.width-2*unit, height:bounds.height-2*unit};
+    const { left, top, width, height } = inner;
     if (tileMap)
-      tileMap.push({ id, ...bounds, ...tile, shapesAllowed, shapeRequired, edited: !!edit });
+      tileMap.push({ id, ...inner, ...tile, turn:tile.turn ?? turn, role, depth, shapesAllowed, shapeRequired, edited: !!edit });
+    // A tile can have a grid of its own. Its child ring is one cell thick.
+    // Keep the parent selection in the middle so every new cell can be edited.
+    let rim = '';
+    if (framed) {
+      const cols = bounds.width / unit + ratio, lines = bounds.height / unit + ratio;
+      const pad = unit * ratio / 2;
+      const children = gridRim(cols,lines);
+      rim = children.map((child,i) => {
+        const sub = {
+          ...child, faceId:id + '/' + n + '.' + i, depth:depth+1,
+          role:child.corner ? 'corner' : 'border', flipX, flipY,
+        };
+        return drawTile(sub, {
+          left:bounds.left + (flipX ? cols-child.x-child.w : child.x)*unit,
+          top:bounds.top + (flipY ? lines-child.y-child.h : child.y)*unit,
+          width:child.w*unit-2*pad,height:child.h*unit-2*pad,
+        },{ motif:child.corner ? motifGroups.Corner[0] : tile.border, level, solid:false,
+          background:tile.foreground, foreground:tile.background }, child.turn);
+      }).join('');
+    }
     if (solid)
-      return `<rect x="${left}" y="${top}" width="${width}" height="${height}" fill="${background}"/>`;
-    // Fragments can also hold a whole motif, scaled to their square.
-    const tileW = postcard ? width / scale : w < 1 ? cell : w * cell - gap;
-    const tileH = postcard ? height / scale : h < 1 ? cell : h * cell - gap;
+      return rim + `<rect x="${left}" y="${top}" width="${width}" height="${height}" fill="${background}"/>`;
+    // Normalize subtiles and merged corners to one square motif module. Keep
+    // the physical aspect ratio for a strip that spans several cells.
+    const local = role || framed;
+    const factor = cell / Math.min(width, height);
+    const tileW = local ? width * factor : postcard ? width / scale : w < 1 ? cell : w * cell - gap;
+    const tileH = local ? height * factor : postcard ? height / scale : h < 1 ? cell : h * cell - gap;
+    const along = piece.edge !== undefined && motifGroups.Bands.includes(motif);
+    const chevron = motif === 'Full chevrons' || motif === 'Chevron strip';
+    const angle = along ? (piece.edge + (chevron ? 1 : 0)) % 4 : 0;
+    const wide = angle % 2 ? tileH : tileW;
+    const tall = angle % 2 ? tileW : tileH;
     const mark = drawMotif(
       motif === 'Round waves' ? waveName : motif,
-      tileW,
-      tileH,
+      wide,
+      tall,
       foreground,
-      turn,
+      tile.turn ?? turn,
       level,
       drawGaps,
     );
-    return `<svg x="${left}" y="${top}" width="${width}" height="${height}" viewBox="0 0 ${tileW} ${tileH}" overflow="hidden"><rect width="100%" height="100%" fill="${background}"/><g fill="${foreground}">${mark}</g></svg>`;
+    const transform = angle || flipX || flipY ?
+      ` transform="translate(${tileW/2} ${tileH/2}) scale(${flipX?-1:1} ${flipY?-1:1}) rotate(${angle*90}) translate(${-wide/2} ${-tall/2})"` : '';
+    // A medallion turns a corner with the whole quarter arc. Give it a
+    // matching paper shape without clipping any motif or nested border.
+    const rounded = piece.round && motif === 'Arcs' && !framed;
+    const ground = rounded
+      ? `<circle cx="${turn%2 ? tileW : 0}" cy="${turn<2 ? tileH : 0}" r="${cell}" fill="${background}"/>`
+      : `<rect width="100%" height="100%" fill="${background}"/>`;
+    return rim + `<svg x="${left}" y="${top}" width="${width}" height="${height}" viewBox="0 0 ${tileW} ${tileH}" overflow="hidden">${rounded ? '' : ground}<g fill="${foreground}"${transform}>${rounded ? ground : ''}${mark}</g></svg>`;
   }
 
   const mix = settings.motifBalance && motifMix(settings.motifs, settings.motifBalance);
@@ -824,11 +869,11 @@ export function tilePainter(settings, colors, tileMap, options) {
     const drawPiece = (piece) => {
       const group = nonSquareMix && piece.w !== piece.h ? nonSquareMix : mix;
       const motif = group
-        ? mixChoice(group, (mixRanks.get(piece) + 0.5) / visible.length, motifRoll)
+        ? mixChoice(group, (mixRanks.get(piece.source ?? piece) + 0.5) / visible.length, motifRoll)
         : settings.motifs[Math.floor(roll)];
       let light = originalLight;
-      if (focus && tintRanks.has(piece)) {
-        const rank = tintRanks.get(piece);
+      if (focus && tintRanks.has(piece.source ?? piece)) {
+        const rank = tintRanks.get(piece.source ?? piece);
         light = rank >= tintCount ? -1 : rank % 3 === 0 || !supporting.length
           ? focus.slot : supporting[Math.floor(colorRoll * supporting.length)];
       }

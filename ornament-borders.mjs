@@ -6,13 +6,14 @@ export const borderMotifs = Object.values(borderGroups).flat();
 
 // The widest visible layer always carries a band. Favor bands elsewhere but
 // leave room for a row of symbols. Use the same seed stream as Generate.
-export function borderVariation(layers, random) {
+export function borderVariation(layers, random, count = 5) {
   const pick = (xs) => xs[Math.floor(random() * xs.length)];
   const main = layers === 1 ? 0 : 1;
   const bands = [];
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < count; i++) {
     const pool = i === main || random() < 0.65 ? borderGroups.Bands : borderGroups.Shapes;
-    bands.push(pick(pool.filter((name) => !bands.includes(name))));
+    const remaining = pool.filter((name) => !bands.includes(name));
+    bands.push(pick(remaining.length ? remaining : pool));
   }
   const bandTrim = bands.map((name, i) => {
     if (i !== main || random() < 0.4) return 'None';

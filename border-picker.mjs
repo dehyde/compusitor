@@ -1,3 +1,4 @@
+import { divisions } from './grid-rim.mjs';
 import { bandSample, borderGroups, borderMotifs } from './ornament-borders.mjs';
 
 // One chooser for all the rows. Keep it inside the inspector so opening it
@@ -54,6 +55,7 @@ export function setupBorderPicker({ container, getState, change, icon }) {
     button.setAttribute('aria-expanded', 'true');
     chooser.setAttribute('aria-label', control.label);
     none.hidden = key !== 'bandTrim';
+    none.textContent = getState().gridBorders ? 'No tile border' : 'No edge trim';
     const current = getState()[key][index];
     for (const option of options)
       option.setAttribute('aria-pressed', String(option.value === current));
@@ -75,7 +77,7 @@ export function setupBorderPicker({ container, getState, change, icon }) {
       if (active && !chooser.contains(e.target) && !active.button.contains(e.target)) close();
     });
 
-  const rows = getState().bands.map((_, index) => {
+  const rows = Array.from({ length: 6 }, (_, index) => {
     const row = document.createElement('div');
     row.className = 'band-row';
     row.append(String(index + 1));
@@ -90,23 +92,43 @@ export function setupBorderPicker({ container, getState, change, icon }) {
       row.append(button);
       return control;
     });
+    const size = document.createElement('select');
+    size.setAttribute('aria-label', 'Subtile size for border ' + (index + 1));
+    for (const n of divisions) size.add(new Option('1/' + n, n));
+    size.onchange = () =>
+      change({
+        divisions: getState().divisions.map((v, i) => (index === i ? Number(size.value) : v)),
+      });
+    row.append(size);
     container.append(row);
-    return { row, controls };
+    return { row, controls, size };
   });
   container.append(chooser);
 
-  return function drawBorders() {
+  return function drawBorders(count) {
     const state = getState();
     if (active) close();
-    rows.forEach(({ row, controls }, i) => {
-      row.hidden = i >= state.layers;
+    container.classList.toggle('has-grid', !!state.gridBorders);
+    document.getElementById('trim-label').textContent = state.gridBorders
+      ? 'Tile border'
+      : 'Edge trim';
+    document.getElementById('division-label').hidden = !state.gridBorders;
+    rows.forEach(({ row, controls, size }, i) => {
+      row.hidden = i >= count;
       if (row.hidden) return;
+      size.hidden = !state.gridBorders;
+      size.disabled = state.bandTrim[i] === 'None';
+      size.value = state.divisions?.[i] ?? 5;
       for (const { key, button, label } of controls) {
         const name = state[key][i];
         const caption = name === 'None' || borderMotifs.includes(name) ? name : 'Saved motif';
+        button.setAttribute(
+          'aria-label',
+          (state.gridBorders ? label.replace('Edge trim', 'Tile border') : label) + ', ' + caption,
+        );
         if (button.value === caption) continue;
         button.value = caption;
-        button.setAttribute('aria-label', label + ', ' + caption);
+
         button.innerHTML =
           '<i>' + bandSample(name) + '</i><span>' + caption + '</span>' + icon('down');
       }
