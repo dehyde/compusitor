@@ -2,6 +2,8 @@ import { readDraft, rememberDraft } from './draft.mjs';
 import { createProductPanel } from './product-panel.mjs';
 import { details, methodName } from './products.mjs';
 import { variation } from './variation.mjs';
+import { chooseAccent } from './accent.mjs';
+import { setupBalance } from './motif-balance.mjs';
 import { shapeDefaults, isFloating, shapeGrid, moveShape } from './silhouette.mjs';
 import { artboardSize } from './artboard.mjs';
 import { setupPins } from './pins.mjs';
@@ -49,6 +51,7 @@ const defaults = {
   fillMode: 'none',
   frameIndex: 0,
   motifs: [...motifs],
+  motifBalance: null,
   singleCellShapes: false,
   requireSquareShapes: false,
   tileEdits: {},
@@ -75,6 +78,8 @@ const defaults = {
   count: 5,
   shift: 0,
   coverage: 36,
+  accentContrast: true,
+  contrastMode: 'auto',
   paper: '#FCFBF5',
   ink: '#232521',
 };
@@ -91,6 +96,7 @@ function restore() {
     if (saved && !Object.hasOwn(saved, 'colorMode')) saved.colorMode = 'custom';
     // Older saves contain the cube settings, with no flat editor fields yet.
     const s = { ...structuredClone(defaults), ...saved };
+    if (saved && !Object.hasOwn(saved, 'accentContrast')) s.accentContrast = null;
     // Apply the symmetry fix to an existing draft. Explicitly saved prints
     // open through readSnapshot and retain their original concentric arcs.
     if (s.roundWaveStyle === 'bands') s.roundWaveStyle = defaults.roundWaveStyle;
@@ -362,6 +368,7 @@ for (const level of [...weightLevels].reverse()) {
   $('weights').append(button);
 }
 $('single-cell-shapes').onchange = (e) => change({ singleCellShapes: e.target.checked });
+const drawBalance = setupBalance({ getState: () => state, begin, commit, draw, change });
 $('require-square-shapes').onchange = (e) => change({ requireSquareShapes: e.target.checked });
 for (const [label, names] of Object.entries(motifGroups)) {
   const row = document.createElement('div');
@@ -624,6 +631,8 @@ mobileLayout.addEventListener('change', () => {
   closeStructure();
 });
 $('color-mode').onchange = () => change({ colorMode: $('color-mode').value });
+$('accent-contrast').onchange = (event) => change({ accentContrast: event.target.checked });
+$('contrast-mode').onchange = (event) => change({ contrastMode: event.target.value, accentContrast: true });
 $('spaces').innerHTML = ['rgb', 'hsl', 'lab']
   .map(
     (s) =>
@@ -798,12 +807,31 @@ function drawPalette(output) {
   // or an extra ink used in print-limit calculations.
   const interior = anchor && !surface;
   const displayed = interior ? [...colors, anchor] : colors;
+  const available = state.mode === 'flat' && output.target !== 'etch';
+  const enabled = state.accentContrast !== false;
+  const accent = available && state.accentContrast && chooseAccent(samples, output.base, state.contrastMode);
+  $('accent-options').hidden = !available;
+  $('accent-contrast').checked = enabled;
+  $('contrast-mode').value = state.contrastMode;
+  $('contrast-mode').disabled = !enabled;
+  $('accent-note').hidden = !enabled;
+  $('accent-note').textContent = !state.coverage
+    ? 'Raise accent coverage to use color on the tiles.'
+    : state.accentContrast === null
+      ? 'Your saved colors stay intact until you shuffle the palette.'
+      : !accent || accent.score < 1
+        ? state.pins.includes('palette')
+          ? 'Unpin the palette to shuffle for stronger contrast.'
+          : 'Shuffle the palette for a stronger accent.'
+        : 'The dot marks the accent. Shuffle to try another palette.';
   const strip = displayed
     .map((c, i) => {
       if (anchor && i === displayed.length - 1) {
         const contrast = luminance(c) > 0.179 ? 'black' : 'white';
         return `<span class="product-anchor" style="background-color:${c};color:${contrast}" title="Locked ${interior ? 'mug interior' : 'product color'} · ${c}">${icon('lock')}</span>`;
       }
+      if (accent?.slot === i)
+        return `<span class="accent-swatch" style="background-color:${c};color:${luminance(c) > 0.179 ? 'black' : 'white'}" title="Accent · ${c}"></span>`;
       return '<span style="background-color:' + c + '" title="' + c + '"></span>';
     })
     .join('');
@@ -819,7 +847,8 @@ function drawPalette(output) {
   $('swatches').innerHTML = strip;
   $('swatches').setAttribute(
     'aria-label',
-    label + (interior ? ', locked mug interior ' + state.product.color + ' ' + anchor : ''),
+    label + (accent ? ', accent ' + colors[accent.slot] : '') +
+      (interior ? ', locked mug interior ' + state.product.color + ' ' + anchor : ''),
   );
   renderCurveView(output);
   updateLimits(output, colors);
@@ -866,6 +895,7 @@ function draw() {
       String((state.weights ?? originalWeights).includes(Number(btn.dataset.weight))),
     );
   $('single-cell-shapes').checked = state.singleCellShapes;
+  drawBalance();
   $('require-square-shapes').checked = state.requireSquareShapes;
   $('shape-needed').hidden =
     !state.requireSquareShapes || state.motifs.some((name) => motifGroups.Shapes.includes(name));

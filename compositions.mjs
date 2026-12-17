@@ -1,9 +1,10 @@
-import { products, selectionFor, details, selectionPatch } from './products.mjs';
+import { products, selectionFor, details, selectionPatch, isPostcard } from './products.mjs';
 import { validArtboard, maxAspectRatio } from './artboard.mjs';
 import { targets } from './print-colors.mjs';
 import { formats } from './geometry.mjs';
 import { fillModes, motifs, weightLevels, originalWeights } from './flat.mjs';
 import { shapeDefaults, shapes, validPlacement, edges } from './silhouette.mjs';
+import { contrastModes } from './accent.mjs';
 
 export const defaultPins = ['output', 'shape'];
 const maxColumns = 14;
@@ -34,6 +35,7 @@ const fields = [
   'placement',
   'edgeStyle',
   'motifs',
+  'motifBalance',
   'singleCellShapes',
   'requireSquareShapes',
   'tileEdits',
@@ -45,6 +47,8 @@ const fields = [
   'freeHandles',
   'space',
   'colorMode',
+  'accentContrast',
+  'contrastMode',
   'colorTarget',
   'paper',
   'ink',
@@ -74,6 +78,10 @@ export function snapshot(state) {
   if (values.customSize === undefined) values.customSize = false;
   if (values.product === undefined) values.product = null;
   if (values.tileEdits === undefined) values.tileEdits = {};
+  if (values.motifBalance === undefined) values.motifBalance = null;
+  // Legacy artwork keeps its exact tile colors until its first palette roll.
+  if (values.accentContrast === undefined) values.accentContrast = null;
+  if (values.contrastMode === undefined) values.contrastMode = 'auto';
   if (values.singleCellShapes === undefined) values.singleCellShapes = false;
   if (values.requireSquareShapes === undefined) values.requireSquareShapes = false;
   if (values.pins === undefined) values.pins = defaultPins;
@@ -144,7 +152,15 @@ export function syncAreaPins(source, areas = source.otherAreas) {
   const shared = { pins: source.pins };
   for (const key of sharedFields) if (pins.has(key)) shared[key] = source[key];
   if (pins.has('palette')) {
-    for (const key of ['space', 'shift', 'count', 'coverage', 'colorMode'])
+    for (const key of [
+      'space',
+      'shift',
+      'count',
+      'coverage',
+      'colorMode',
+      'accentContrast',
+      'contrastMode',
+    ])
       shared[key] = source[key];
   }
   if (pins.has('palette') || pins.has('colorMode')) {
@@ -157,6 +173,7 @@ export function syncAreaPins(source, areas = source.otherAreas) {
   if (pins.has('motifs') || pins.has('motifs:Round waves'))
     shared.roundWaveStyle = source.roundWaveStyle;
   if (pins.has('motifs')) {
+    shared.motifBalance = source.motifBalance;
     shared.singleCellShapes = source.singleCellShapes;
     shared.requireSquareShapes = source.requireSquareShapes;
   }
@@ -210,6 +227,8 @@ export function selectProduct(state, product) {
   };
   const otherAreas = item.areas.filter((a) => a.key !== product.area).map((a) => designFor(a.key));
   const selected = designFor(product.area);
+  if (!previous.size && isPostcard(product) && !current.pins.includes('edgeToEdge'))
+    selected.edgeToEdge = true;
   if (previous.size) syncAreaPins(current, [selected, ...otherAreas]);
   return { ...selected, otherAreas };
 }
@@ -273,6 +292,13 @@ function readArea(data) {
     Object.hasOwn(formats, s.format) &&
     validArtboard(s) &&
     validTileEdits(s.tileEdits) &&
+    (s.motifBalance === null ||
+      (Array.isArray(s.motifBalance) &&
+        s.motifBalance.length === 3 &&
+        s.motifBalance.every((n) => inRange(n, 0, 100)) &&
+        s.motifBalance.reduce((sum, n) => sum + n, 0) === 100)) &&
+    (s.accentContrast === null || typeof s.accentContrast === 'boolean') &&
+    contrastModes.includes(s.contrastMode) &&
     typeof s.singleCellShapes === 'boolean' &&
     typeof s.requireSquareShapes === 'boolean' &&
     Array.isArray(s.motifs) &&

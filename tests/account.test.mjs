@@ -52,6 +52,9 @@ test('each authenticated visitor can reopen their own prints across sessions and
     second = client(bucket, 'bob');
   const settings = {
     ...example(),
+    motifBalance: [30, 40, 30],
+    accentContrast: true,
+    contrastMode: 'hue',
     colorTarget: 'knit',
     singleCellShapes: true,
     requireSquareShapes: true,

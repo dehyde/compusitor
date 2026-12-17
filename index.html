@@ -417,6 +417,21 @@
               </fieldset>
               <fieldset class="faces">
                 <legend>Tile motifs</legend>
+                <div class="balance" role="group" aria-label="Motif balance">
+                  <div class="control-row">
+                    <span>Motif balance</span>
+                    <button type="button" id="balance-reset" title="Weight each selected motif equally">Auto</button>
+                  </div>
+                  <div id="balance-track">
+                    <span role="slider" tabindex="0"></span>
+                    <span role="slider" tabindex="0"></span>
+                  </div>
+                  <div id="balance-values">
+                    <span>Shapes <output></output></span>
+                    <span>Bands <output></output></span>
+                    <span>Patterns <output></output></span>
+                  </div>
+                </div>
                 <label class="frame-toggle shape-rule">
                   <input type="checkbox" id="single-cell-shapes" />
                   Shapes on square tiles only
@@ -513,6 +528,23 @@
                 <div id="point-pins"></div>
               </div>
               <div class="ranges" id="palette-ranges"></div>
+              <div id="accent-options">
+                <div class="control-row color-mode">
+                  <label class="frame-toggle">
+                    <input type="checkbox" id="accent-contrast" aria-describedby="accent-note" checked />
+                    Emphasize one color
+                  </label>
+                  <select id="contrast-mode" aria-label="Accent contrast" aria-describedby="accent-note">
+                    <option value="auto">Auto</option>
+                    <option value="hue">Hue</option>
+                    <option value="saturation">Saturation</option>
+                    <option value="lightness">Lightness</option>
+                    <option value="a">Red–green (a*)</option>
+                    <option value="b">Blue–yellow (b*)</option>
+                  </select>
+                </div>
+                <small id="accent-note"></small>
+              </div>
               <div class="control-row color-mode">
                 <label for="color-mode" id="mode-label">Light &amp; dark</label>
                 <select id="color-mode">

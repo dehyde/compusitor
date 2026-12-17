@@ -1,4 +1,5 @@
 import { createProductPreview } from './product-preview.mjs';
+import { createPreviewQueue } from './preview-queue.mjs';
 import { ratio } from './artboard.mjs';
 import { details, productArtwork, templateURL } from './products.mjs';
 import { snapshot } from './compositions.mjs';
@@ -8,7 +9,11 @@ const $ = (id) => document.getElementById(id);
 const api = '/api/fourthwall';
 
 export function createTransfer(getState, menus) {
-  const preview = createProductPreview(getState);
+  const preview = createProductPreview(getState, (opened) => updatePanel(opened));
+  const queue = createPreviewQueue((key) => {
+    if (preview.active && key === version && !busy && !result) submit('preview', true);
+  });
+  const recent = new Map();
   const panel = $('transfer'),
     form = $('fw-login'),
     message = $('transfer-status'),
@@ -51,9 +56,9 @@ export function createTransfer(getState, menus) {
     }
     return response.ok ? data : { unavailable: true, canDisconnect: data.canDisconnect };
   }
-  function updatePanel() {
+  function updatePanel(immediate = false) {
     const d = details(getState().product);
-    if (!d || !choices.length) return;
+    if (!d || !choices.length) return queue.cancel();
     const allowed = !!d.color && !!d.area;
     const connected = allowed && session.enabled;
     const direct = connected && !manual;
@@ -63,17 +68,27 @@ export function createTransfer(getState, menus) {
     const canRender = direct && !result && selected.has(d.area.key);
     const needsSelection = direct && !result && !canRender;
     const connect = !manual && !connected && session.canConnect;
+    const automatic = canRender && preview.active && !previewStatus && !busy && selected.size <= 20;
+    let queued = '';
+    if (automatic) queued = queue.schedule(version, selected.size, immediate);
+    else queue.cancel();
+    $('preview-toggle').title = preview.active
+      ? 'Back to artwork'
+      : canRender
+        ? 'Automatically upload selected areas and save a Fourthwall design after edits'
+        : 'Preview product';
     preview.controls(
-      canRender
-        ? 'Upload & render'
+      canRender && !busy && !automatic
+        ? 'Retry render'
         : needsSelection
           ? 'Choose print areas'
           : connect
             ? 'Connect Fourthwall'
             : '',
       previewStatus ||
+        queued ||
         (canRender
-          ? ['Saves a Fourthwall design', areas.join(' + ')].filter(Boolean).join(' · ')
+          ? ['Preparing Fourthwall preview', areas.join(' + ')].filter(Boolean).join(' · ')
           : connect
             ? 'Get official mockups'
             : ''),
@@ -182,20 +197,17 @@ export function createTransfer(getState, menus) {
   }
   function render(d) {
     const state = getState();
-    const key = d ? JSON.stringify([snapshot(state), state.otherAreas]) : '';
-    const changed = version !== key;
-    preview.render(d, changed);
-    if (!changed) return;
-    version = key;
-    result = null;
-    previewStatus = '';
-    message.textContent = '';
     if (!d) {
+      queue.cancel();
+      preview.render(null, !!version);
+      version = '';
+      result = null;
       active = '';
       choices = [];
       return;
     }
-    choices = designs().map(productArtwork);
+    const all = designs();
+    choices = all.map(productArtwork);
     manual = !!choices[0].reason;
     const identity = JSON.stringify([state.product, manual]);
     const eligible = choices.filter((c) => manual || !c.reason);
@@ -207,6 +219,24 @@ export function createTransfer(getState, menus) {
       selected = new Set(eligible.filter((c) => selected.has(c.key)).map((c) => c.key));
       if (choices.length === 1 && eligible.length === 1) selected.add(eligible[0].key);
     }
+    // Pinning a control or editing a different, excluded side does not
+    // change the printed files. Never save another sketch for those events.
+    const key = JSON.stringify([
+      state.product,
+      [...selected],
+      all
+        .filter(
+          (area) => selected.has(area.product.area) || area.product.area === state.product.area,
+        )
+        .map(({ pins, ...design }) => design),
+    ]);
+    if (version === key) return;
+    version = key;
+    result = session.enabled ? (recent.get(key) ?? null) : null;
+    previewStatus = '';
+    message.textContent = '';
+    preview.render(d, true);
+    if (result) showImages(false);
     $('fw-choices').replaceChildren(
       ...choices.map((c) => {
         const el = document.createElement('label'),
@@ -226,16 +256,17 @@ export function createTransfer(getState, menus) {
     const { checked, value } = e.target;
     if (checked) selected.add(value);
     else selected.delete(value);
-    result = null;
-    previewStatus = '';
-    preview.render(details(getState().product), true);
-    message.textContent = '';
-    updatePanel();
+    render(details(getState().product));
   };
   async function checkConnection() {
     const check = ++connectionCheck;
     const next = await readSession().catch(() => ({ unavailable: true }));
     if (check !== connectionCheck) return;
+    if (session.enabled && (!next.enabled || next.store !== session.store)) {
+      recent.clear();
+      result = null;
+      preview.render(details(getState().product), true);
+    }
     session = next;
     updatePanel();
   }
@@ -280,6 +311,7 @@ export function createTransfer(getState, menus) {
       const data = await response.json();
       if (data.enabled !== !disconnect) throw Error();
       session = { ...data, canConnect: true };
+      recent.clear();
       clearForm();
       result = null;
       previewStatus = '';
@@ -347,7 +379,7 @@ export function createTransfer(getState, menus) {
     }
     submit('preview');
   };
-  async function submit(action) {
+  async function submit(action, automatic = false) {
     const creating = action === 'create',
       media = action === 'media',
       openOnly = action === 'designer',
@@ -363,6 +395,7 @@ export function createTransfer(getState, menus) {
       return;
     const state = getState();
     const key = version;
+    if (action === 'preview') previewStatus = '';
     const areas = openOnly
       ? []
       : structuredClone(designs().filter((d) => selected.has(d.product.area)));
@@ -392,6 +425,10 @@ export function createTransfer(getState, menus) {
         const area = details(design.product).area;
         report('Preparing ' + area.name + '…');
         const file = await artworkPNG(design);
+        if (automatic && (key !== version || !preview.active)) {
+          if (key === version) previewStatus = '';
+          return;
+        }
         size += file.size;
         if (size > 25 * 1024 * 1024)
           throw Error('Choose fewer print areas. The upload limit is 25 MB.');
@@ -408,9 +445,12 @@ export function createTransfer(getState, menus) {
             ? 'Uploading artwork to your Fourthwall library…'
             : creating
               ? 'Creating your hidden product…'
-              : 'Rendering in Fourthwall…',
+              : automatic
+                ? 'Saving design and rendering in Fourthwall…'
+                : 'Rendering in Fourthwall…',
       );
       sent = true;
+      if (action === 'preview' || withArtwork || creating) queue.record(areas.length);
       // Both preview and Open with artwork create a region-backed design.
       // Only the explicit Create action is allowed to make a shop product.
       const response = await fetch(api + '?action=' + (withArtwork ? 'preview' : action), {
@@ -419,6 +459,7 @@ export function createTransfer(getState, menus) {
       });
       const data = await response.json();
       if (!response.ok) {
+        if (response.status === 429) queue.pause();
         sent = response.status >= 500;
         if (response.status === 403) await checkConnection();
         throw Error(data.error || 'Fourthwall could not finish the request.');
@@ -475,7 +516,11 @@ export function createTransfer(getState, menus) {
       previewStatus = data.images.length
         ? ''
         : 'Design saved without mockup images. Open it in Send.';
-      showImages(action === 'preview' && menus.is(panel));
+      showImages(!automatic && action === 'preview' && menus.is(panel));
+      if (!creating && data.images.length && !previewStatus) {
+        recent.set(key, result);
+        if (recent.size > 6) recent.delete(recent.keys().next().value);
+      }
     } catch (error) {
       tab?.close();
       if (version !== key) return;

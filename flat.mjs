@@ -1,4 +1,5 @@
-import { details } from './products.mjs';
+import { details, isPostcard } from './products.mjs';
+import { chooseAccent } from './accent.mjs';
 import { randomStream } from './geometry.mjs';
 import { artboardSize, suggestedInset, svgSheet } from './artboard.mjs';
 import { isFloating, shapeGrid, contour, survivingTiles } from './silhouette.mjs';
@@ -50,6 +51,35 @@ export const motifGroups = {
   ],
   Patterns: ['Arcs', 'Spread arcs', 'Chevron field', 'Dots', 'Checker', 'Grid'],
 };
+
+export function motifMix(motifs, balance) {
+  const groups = Object.values(motifGroups).map((group) => motifs.filter((m) => group.includes(m)));
+  const counts = groups.map((members) => members.length);
+  const requested = counts.map((n, i) => n ? (balance?.[i] ?? n) : 0);
+  // Never enable an excluded motif, even if its group held all the weight.
+  const weights = requested.some(Boolean) ? requested : counts;
+  const total = weights.reduce((a, b) => a + b, 0);
+  return groups.map((members, i) => ({ members, share: total ? weights[i] / total : 0 }));
+}
+
+function mixChoice(mix, fraction, roll) {
+  for (const { members, share } of mix) {
+    if (fraction < share) return members[Math.floor(roll * members.length)];
+    fraction -= share;
+  }
+  return null;
+}
+
+// Evenly spaced ranks in a seeded order make small grids respond predictably.
+// Geometry, rotation and stroke weight keep their original random stream.
+function tileRanks(tiles, seed) {
+  const random = randomStream(seed);
+  const order = tiles.map(() => random());
+  const ranks = new Map();
+  [...tiles.keys()].sort((i, j) => order[i] - order[j])
+    .forEach((i, rank) => ranks.set(tiles[i], rank));
+  return ranks;
+}
 
 // Like Memphis_patterns' randomFillGrid, each new rectangle can grow only
 // through empty grid cells. Shuffling the start cells avoids repeated retries.
@@ -568,11 +598,24 @@ export function renderFlat(settings, colors, tileMap) {
   const gap = (cell * gutter) / 100;
   const scale = grid.pitch / cell;
   const half = (gap * scale) / 2;
+  // Fourthwall's Standard Postcard is 1842 × 1240, including the print
+  // allowance. A square pitch can leave large transparent side strips.
+  // Fit the two axes independently, keeping one physical gutter and one
+  // drawing scale. Re-tile each motif in its new box rather than stretching it.
+  const postcard = !floating && isPostcard(settings.product);
+  const insetMargin = settings.edgeToEdge ? 0 : suggestedInset(width, height);
+  const padding = insetMargin + half;
+  const dx = postcard ? (width - 2 * padding) / columns : grid.pitch;
+  const dy = postcard ? (height - 2 * padding) / grid.rows : grid.pitch;
+  const leftEdge = postcard ? padding : grid.x;
+  const topEdge = postcard ? padding : grid.y;
   // As in Memphis' grid.pde, the exposed parts of one field form both
   // the interior gutters and the perimeter. Merged tiles cover their seams.
+  const frameWidth = postcard ? width - 2 * insetMargin : columns * dx + 2 * half;
+  const frameHeight = postcard ? height - 2 * insetMargin : grid.rows * dy + 2 * half;
   const frame =
     framed && !floating
-      ? `<rect x="${grid.x - half}" y="${grid.y - half}" width="${columns * grid.pitch + 2 * half}" height="${grid.rows * grid.pitch + 2 * half}" fill="${frameColor}"/>`
+      ? `<rect x="${leftEdge - half}" y="${topEdge - half}" width="${frameWidth}" height="${frameHeight}" fill="${frameColor}"/>`
       : '';
   // Explicit saves keep their original waves and seeded motif order.
   const waveName =
@@ -625,8 +668,8 @@ export function renderFlat(settings, colors, tileMap) {
     if (solid)
       return `<rect x="${left}" y="${top}" width="${width}" height="${height}" fill="${background}"/>`;
     // Fragments can also hold a whole motif, scaled to their square.
-    const tileW = w < 1 ? cell : w * cell - gap;
-    const tileH = h < 1 ? cell : h * cell - gap;
+    const tileW = postcard ? width / scale : w < 1 ? cell : w * cell - gap;
+    const tileH = postcard ? height / scale : h < 1 ? cell : h * cell - gap;
     const mark = drawMotif(
       motif === 'Round waves' ? waveName : motif,
       tileW,
@@ -639,42 +682,67 @@ export function renderFlat(settings, colors, tileMap) {
     return `<svg x="${left}" y="${top}" width="${width}" height="${height}" viewBox="0 0 ${tileW} ${tileH}" overflow="hidden"><rect width="100%" height="100%" fill="${background}"/><g fill="${foreground}">${mark}</g></svg>`;
   }
 
-  const art = tiles.map((tile) => {
+  const pieces = tiles.map((t) => outline ? survivingTiles(t, columns, outline.cells) : [t]);
+  const visible = pieces.flat();
+  const mix = settings.motifBalance && motifMix(settings.motifs, settings.motifBalance);
+  const nonSquareMix = mix && squareTilesOnly && motifMix(continuous, settings.motifBalance);
+  const mixRanks = mix && tileRanks(visible, flatSeed ^ 0x58ca27be);
+  const focus = settings.accentContrast && settings.coverage > 0 &&
+    chooseAccent(colors, settings, settings.contrastMode);
+  // Don't spend the only accent on a corner hidden by the circular cut.
+  const tinted = focus && !outline && settings.shape === 'circle'
+    ? visible.filter(({x, y, w, h}) =>
+        Math.hypot(2*x + w - columns, 2*y + h - columns) <= columns - gutter / 100)
+    : visible;
+  const tintRanks = focus && tileRanks(tinted, flatSeed ^ 0x38994ff1);
+  const tintCount = Math.max(1, Math.round(tinted.length * settings.coverage / 100));
+  const supporting = focus && colors.flatMap((c, i) =>
+    [ink, paper, colors[focus.slot - 1]].includes(c) ? [] : [i + 1]);
+  const art = pieces.map((parts) => {
     // Consume the same six draws even for a solid or fully customized tile.
     // Reuse the fractional part for a replacement without shifting later tiles.
-    const roll = random() * settings.motifs.length;
-    const motif = settings.motifs[Math.floor(roll)];
-    const sample = Math.floor(random() * colors.length);
+    const motifRoll = random();
+    const roll = motifRoll * settings.motifs.length;
+    const colorRoll = random();
+    const sample = Math.floor(colorRoll * colors.length);
     const accent = colors[sample];
     const tint = random() * 100 < settings.coverage;
-    const light =
+    const originalLight =
       tint && accent && !((floating || settings.product) && accent === ink) ? sample + 1 : -1;
     const reverse = random() < 0.4;
-    // Keep the original phase and swatches when only the motif changes.
-    const drawGaps = reverse && ['Stripes', 'Diagonals', 'Spread arcs'].includes(motif);
-    const [background, foreground] = reverse && !drawGaps ? [0, light] : [light, 0];
     const turn = Math.floor(random() * 4);
     const level = weights[Math.floor(random() * weights.length)];
-    const fixedMark = !settings.weights && (motif === 'Rings' || motif === 'Crosses');
-    const defaults = { motif, level: fixedMark ? 3 : level, foreground, background, solid: false };
-    const drawPiece = (piece) =>
-      drawTile(
+    const drawPiece = (piece) => {
+      const group = nonSquareMix && piece.w !== piece.h ? nonSquareMix : mix;
+      const motif = group
+        ? mixChoice(group, (mixRanks.get(piece) + 0.5) / visible.length, motifRoll)
+        : settings.motifs[Math.floor(roll)];
+      let light = originalLight;
+      if (focus && tintRanks.has(piece)) {
+        const rank = tintRanks.get(piece);
+        light = rank >= tintCount ? -1 : rank % 3 === 0 || !supporting.length
+          ? focus.slot : supporting[Math.floor(colorRoll * supporting.length)];
+      }
+      const drawGaps = reverse && ['Stripes', 'Diagonals', 'Spread arcs'].includes(motif);
+      const [background, foreground] = reverse && !drawGaps ? [0, light] : [light, 0];
+      const fixedMark = !settings.weights && (motif === 'Rings' || motif === 'Crosses');
+      const defaults = { motif, level: fixedMark ? 3 : level, foreground, background, solid: !motif };
+      return drawTile(
         piece,
         {
-          left: grid.x + piece.x * grid.pitch + half,
-          top: grid.y + piece.y * grid.pitch + half,
-          width: (piece.w * cell - gap) * scale,
-          height: (piece.h * cell - gap) * scale,
+          left: leftEdge + piece.x * dx + half,
+          top: topEdge + piece.y * dy + half,
+          width: postcard ? piece.w * dx - 2 * half : (piece.w * cell - gap) * scale,
+          height: postcard ? piece.h * dy - 2 * half : (piece.h * cell - gap) * scale,
         },
         defaults,
         turn,
         drawGaps,
         roll % 1,
       );
-    if (!outline) return drawPiece(tile);
-    const pieces = survivingTiles(tile, columns, outline.cells);
-    retained.push(...pieces);
-    return pieces.map(drawPiece).join('');
+    };
+    if (outline) retained.push(...parts);
+    return parts.map(drawPiece).join('');
   });
   const composition = floating
     ? floatingArt(settings, grid, retained, outline, art, frameColor, colors, drawTile)

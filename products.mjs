@@ -239,6 +239,8 @@ export function productSupport(item) {
 
 export const hasAutomaticPlacement = (item) => productSupport(item).automaticAreas > 0;
 
+export const isPostcard = (product) => products.get(product?.id)?.slug === 'standard-postcard-printed';
+
 // Unsized previews are for layout only. Export their vector artwork at a
 // useful resolution for manual fitting, without inventing a factory template.
 export function productArtwork(design) {

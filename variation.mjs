@@ -1,4 +1,5 @@
 import { outputPalette, luminance, productLocks } from './palette.mjs';
+import { accentVariation } from './accent.mjs';
 import {
   fillModes,
   motifs,
@@ -9,7 +10,7 @@ import {
 } from './flat.mjs';
 import { artboardSize, presets, trimPatch } from './artboard.mjs';
 import { randomStream } from './geometry.mjs';
-import { details, selectionPatch, selectionFor } from './products.mjs';
+import { details, selectionPatch, selectionFor, isPostcard } from './products.mjs';
 import { shapes, edges, isFloating } from './silhouette.mjs';
 
 export const pinGroups = {
@@ -122,7 +123,7 @@ export function variation(state, seed) {
   // Draw against the new grid, including a newly selected print area.
   put('span', 1 + Math.floor(spanRoll * tileSpanLimit({ ...state, ...patch })));
   const fill = random() < 0.5;
-  if (!floating) put('edgeToEdge', fill);
+  if (!floating && !isPostcard(patch.product ?? state.product)) put('edgeToEdge', fill);
   if (!fixed('palette')) {
     put('space', pick(['rgb', 'hsl', 'lab']));
     put('shift', Math.round((random() - 0.5) * 145));
@@ -147,7 +148,16 @@ export function variation(state, seed) {
   }
   // Preserve pinned choices. For unlocked neutrals, prefer a legible
   // pair over a sample pair that collapses on the selected substrate.
-  if (!fixed('palette') && !fixed('colorMode')) {
+  if (
+    !fixed('palette') &&
+    state.accentContrast !== false &&
+    details(patch.product ?? state.product)?.target !== 'etch'
+  ) {
+    const selected = accentVariation({ ...state, ...patch }, seed, fixed);
+    if (patch.stops) patch.stops = selected.stops;
+    put('colorMode', selected.colorMode);
+    patch.accentContrast = true;
+  } else if (!fixed('palette') && !fixed('colorMode')) {
     const current = { ...state, ...patch };
     const { base } = outputPalette(current);
     const ground = details(current.product)?.background ?? base.paper;
@@ -176,11 +186,15 @@ const groupFields = {
     'stops',
     'freeHandles',
     'paletteSeed',
+    'accentContrast',
   ],
 };
 export function shuffleGroup(state, key, seed) {
   if (!Object.hasOwn(groupFields, key) || state.pins.includes(key)) return {};
   const pins = [...state.pins, 'shape', 'output', 'frameIndex'];
+  // Random ink/paper must be evaluated with the seed the print will keep.
+  if (key === 'palette' && state.accentContrast !== false) pins.push('flatSeed');
+  if (key !== 'palette') pins.push('palette');
   const roll = variation({ ...state, pins }, seed);
   return Object.fromEntries(groupFields[key].filter((k) => k in roll).map((k) => [k, roll[k]]));
 }

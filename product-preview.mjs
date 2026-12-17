@@ -226,7 +226,7 @@ export async function getPhoto(d, index) {
   return variants[d.item.id]?.[d.color.name]?.[index] ?? null;
 }
 
-export function createProductPreview(getState) {
+export function createProductPreview(getState, onToggle = () => {}) {
   const toggle = $('preview-toggle'),
     panel = $('product-preview'),
     image = $('mockup-image'),
@@ -240,6 +240,7 @@ export function createProductPreview(getState) {
     detail,
     images = [],
     index = 0,
+    preferred = 0,
     views = [],
     lastURL,
     timer,
@@ -292,7 +293,9 @@ export function createProductPreview(getState) {
     }
     const state = getState();
     views = images.length ? images : photoViews(detail, state.product.size);
-    if (index >= views.length) index = 0;
+    // Local estimates often have fewer angles. Don't let that temporary
+    // fallback overwrite the user's position in the Fourthwall gallery.
+    index = Math.max(0, Math.min(preferred, views.length - 1));
     const view = views[index];
     if (!view) return fallback();
     if (images.length) {
@@ -350,10 +353,11 @@ export function createProductPreview(getState) {
   toggle.onclick = () => {
     active = !active;
     show();
+    onToggle(active);
   };
   function step(delta) {
     if (views.length < 2) return;
-    index = (index + delta + views.length) % views.length;
+    preferred = (index + delta + views.length) % views.length;
     show();
   }
   prev.onclick = () => step(-1);
@@ -399,19 +403,22 @@ export function createProductPreview(getState) {
   );
 
   return {
+    get active() {
+      return active;
+    },
     render(d, changed) {
       detail = d;
       toggle.hidden = !d;
       if (!d) active = false;
       if (!changed && d) return;
       ++revision;
-      if (images.length) index = 0;
       images = [];
       failed = false;
-      const key = JSON.stringify(getState().product);
+      const product = getState().product;
+      const key = JSON.stringify([product?.id, product?.area]);
       if (identity !== key || !d) {
         identity = key;
-        index = 0;
+        preferred = index = 0;
         clear();
       }
       clearTimeout(timer);
@@ -430,7 +437,6 @@ export function createProductPreview(getState) {
     showImages(next, open) {
       images = orderedMockups(next, detail, getState().product.size);
       if (!images.length) return false;
-      index = 0;
       failed = false;
       if (open) active = true;
       show();
