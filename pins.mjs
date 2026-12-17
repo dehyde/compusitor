@@ -2,6 +2,24 @@ import { motifs, weightLevels } from './flat.mjs';
 import { curveStops, productLocks } from './palette.mjs';
 import { parentPin, pinGroups, shuffleGroup } from './variation.mjs';
 
+export function togglePin(current, key) {
+  const pins = new Set(current);
+  const group = parentPin(key);
+  if (group && pins.delete(group)) {
+    for (const other of pinGroups[group]) pins.add(other);
+  }
+  if (!pins.delete(key)) pins.add(key);
+  for (const child of pinGroups[key] ?? []) pins.delete(child);
+  // Relocking the last child should restore the group and the master state.
+  if (group && pinGroups[group].every((child) => pins.has(child))) {
+    for (const child of pinGroups[group]) pins.delete(child);
+    pins.add(group);
+  }
+  return [...pins];
+}
+
+export const masterPins = (keys) => [...new Set(keys.filter((key) => !parentPin(key)))];
+
 export function setupPins({ getState, change, icon, announce }) {
   const $ = (id) => document.getElementById(id);
   const buttons = [];
@@ -16,16 +34,7 @@ export function setupPins({ getState, change, icon, announce }) {
       e.stopPropagation();
       e.preventDefault();
       if (b.disabled) return;
-      const pins = new Set(getState().pins);
-      const group = parentPin(key);
-      if (group && pins.has(group)) {
-        pins.delete(group);
-        for (const other of pinGroups[group]) pins.add(other);
-      }
-      if (pins.has(key)) pins.delete(key);
-      else pins.add(key);
-      for (const child of pinGroups[key] ?? []) pins.delete(child);
-      change({ pins: [...pins] });
+      change({ pins: togglePin(getState().pins, key) });
     };
     return b;
   }
@@ -105,8 +114,37 @@ export function setupPins({ getState, change, icon, announce }) {
     };
     pair.prepend(shuffle);
   }
+  // Keep a single pin per group. Unpinning one child can then expand the
+  // group into its other members through the existing individual pin handler.
+  const allPins = masterPins(buttons.map((b) => b.dataset.pin));
+  const lock = $('lock-all');
+  const unlock = $('unlock-all');
+  const generate = $('generate');
+  const generateTitle = generate.title;
+  lock.onclick = () => {
+    change({ pins: [...allPins] });
+    announce(getState().otherAreas.length
+      ? 'Settings pinned across all print areas. Unpin a setting to vary it.'
+      : 'All settings pinned. Unpin a setting to vary it.');
+  };
+  unlock.onclick = () => {
+    change({ pins: [] });
+    announce(getState().product
+      ? 'All pins cleared. Product requirements still apply.'
+      : 'All pins cleared.');
+  };
   return function render() {
     const state = getState();
+    const allLocked = state.mode === 'flat' && allPins.every((key) => state.pins.includes(key));
+    $('master-pins').hidden = state.mode !== 'flat';
+    lock.disabled = allLocked;
+    unlock.disabled = !state.pins.length;
+    lock.title = state.otherAreas.length
+      ? 'Pin the current settings across all print areas'
+      : 'Pin all settings for variations';
+    unlock.title = 'Clear all pins. Product requirements still apply.';
+    generate.disabled = allLocked;
+    generate.title = allLocked ? 'Unpin a setting to generate a variation' : generateTitle;
     const stops = curveStops(state);
     for (const b of buttons) {
       const { pin: key, label } = b.dataset;

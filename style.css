@@ -351,6 +351,36 @@ h1 {
 .card-head {
   margin-bottom: 17px;
 }
+.master-pins {
+  display: flex;
+  gap: 6px;
+  padding-bottom: 12px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--rule);
+}
+.master-pins button {
+  flex: 1;
+  min-height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  background: var(--page);
+  border: 1px solid var(--rule);
+  border-radius: 7px;
+}
+.master-pins svg {
+  width: 16px;
+  height: 16px;
+}
+.master-pins button:enabled:hover {
+  background: #edf2e4;
+}
+@media (pointer: coarse) {
+  .master-pins button { min-height: 44px; }
+}
 .card-head h2,
 .dialog-head h2 {
   font-size: 25px;
@@ -4546,7 +4576,7 @@ input[type='color']::-webkit-color-swatch {
   outline: 2px solid #596f45;
   outline-offset: 3px;
 }
-body.tile-editing :is(#structure-heading, #flat-controls, #color-panel) {
+body.tile-editing :is(#master-pins, #structure-heading, #flat-controls, #color-panel) {
   display: none;
 }
 #tile-controls .card-head {
