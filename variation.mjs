@@ -10,7 +10,8 @@ import {
 } from './flat.mjs';
 import { artboardSize, presets, trimPatch } from './artboard.mjs';
 import { randomStream, textures } from './geometry.mjs';
-import { ornamentChoices, ornaments, trims, ornamentSpanLimit } from './ornament.mjs';
+import { ornamentChoices, ornamentSpanLimit } from './ornament.mjs';
+import { borderVariation } from './ornament-borders.mjs';
 import { layoutSeed } from './compositions.mjs';
 import { details, selectionPatch, selectionFor, isPostcard } from './products.mjs';
 import { shapes, edges, isFloating } from './silhouette.mjs';
@@ -83,11 +84,8 @@ export function variation(state, seed) {
     put('borderWidth', 20 + Math.floor(random() * 41));
     put('rhythm', 4 + Math.floor(random() * 15));
     put('curvature', Math.round(random() * 100));
-    const pool = [...ornaments];
-    put('bands', state.bands.map(() => pool.splice(Math.floor(random() * pool.length), 1)[0]));
-    const trim = state.bandTrim.map((_, i) => i === ((patch.layers ?? state.layers) > 1 ? 1 : 0)
-      ? pick(['None', ...trims]) : 'None');
-    if (!fixed('bands')) patch.bandTrim = trim;
+    const borders = borderVariation(patch.layers ?? state.layers, random);
+    if (!fixed('bands')) Object.assign(patch, borders);
   }
   const tiled = !ornament || (patch.inlay ?? state.inlay) === 'tiles';
   if (!cube && tiled) put('columns', 3 + Math.floor(random() * (ornament ? 6 : 12)));

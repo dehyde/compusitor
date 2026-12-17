@@ -47,6 +47,8 @@ for (const name of [
   'geometry.mjs',
   'matrix.mjs',
   'ornament.mjs',
+  'ornament-borders.mjs',
+  'border-picker.mjs',
   'curve-editor.mjs',
   'palette.mjs',
   'save-panel.mjs',

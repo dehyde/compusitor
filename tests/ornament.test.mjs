@@ -1,6 +1,8 @@
 import { artboardSize } from '../artboard.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { motifGroups, weightLevels, drawMotif, cell } from '../flat.mjs';
+import { borderGroups, borderMotifs, bandSample, tileBorder } from '../ornament-borders.mjs';
 import { example } from '../print-study/materials.mjs';
 import { readSnapshot, snapshot, selectProduct, syncAreaPins } from '../compositions.mjs';
 import { products, selectionFor } from '../products.mjs';
@@ -13,6 +15,7 @@ import {
   ornamentDefaults,
   ornamentRanges,
   ornamentStudy,
+  upgradeDraftBorders,
   ornamentSpanLimit,
   renderOrnament,
   borderPlan,
@@ -161,9 +164,29 @@ test('open centers omit the inlay, changes in edge trim keep tile positions and 
     const plain = render({ ...s, bandTrim: ornamentDefaults.bandTrim });
     assert.deepEqual(plain.tiles, tiles);
     assert.ok(plain.svg !== svg);
-    const open = render({ ...s, inlay: 'open' }).svg;
-    assert.ok(!open.includes('<rect '));
-    assert.ok(!open.includes('scale('));
+    const open = render({ ...s, inlay: 'open' });
+    assert.equal(open.tiles.length, 0);
+    // Borders may contain pills (rectangles) and scaled symbols. Test the
+    // actual field backing and central rosette independently of those marks.
+    const { w, h } = artboardSize(s);
+    const { field } = borderPlan(s, w, h);
+    const { paper } = outputPalette(s).base;
+    const backing =
+      '<rect x="' +
+      field.x +
+      '" y="' +
+      field.y +
+      '" width="' +
+      field.w +
+      '" height="' +
+      field.h +
+      '" fill="' +
+      paper +
+      '"';
+    assert.ok(!open.svg.includes(backing));
+    const rosette = '<circle cx="0" cy="0" r="100"';
+    assert.ok(!open.svg.includes(rosette));
+    assert.ok(render({ ...s, inlay: 'rosette' }).svg.includes(rosette));
   }
 });
 test('variations honor pins, leave unused flat settings alone and still shuffle tile motifs', () => {
@@ -241,4 +264,79 @@ test('each one-click study opens as a fresh editable design with its own control
     assert.deepEqual(ornamentStudy(layout).bands, s.bands);
   }
   assert.equal(ornamentStudy('__proto__'), null);
+});
+
+test('the border menus and studies use the same bands and standalone shapes as tile editing', () => {
+  assert.deepEqual(Object.keys(borderGroups), ['Bands', 'Shapes']);
+  assert.deepEqual(borderMotifs, [...motifGroups.Bands, ...motifGroups.Shapes]);
+  for (const style of borderMotifs) assert.match(bandSample(style), /^<svg /);
+  for (const previous of ['Lotus', 'Fans', 'Plait', 'Key', 'Diamonds', 'Pearls'])
+    assert.equal(bandSample(previous), '');
+  for (const layout of ornamentChoices.ornamentLayout) {
+    const study = ornamentStudy(layout);
+    assert.ok(study.bands.every((style) => borderMotifs.includes(style)));
+    assert.ok(study.bandTrim.every((style) => style === 'None' || borderMotifs.includes(style)));
+  }
+});
+
+test('variation favors bands, always puts one on the widest layer and also draws from shapes', () => {
+  const visible = [];
+  const seen = new Set();
+  for (let seed = 1; seed <= 150; seed++) {
+    const patch = variation({ ...start, pins: ['output'] }, seed);
+    const { layers, bands, bandTrim } = patch;
+    assert.ok(motifGroups.Bands.includes(bands[layers === 1 ? 0 : 1]));
+    assert.equal(new Set(bands).size, bands.length);
+    assert.ok(bandTrim.every((name) => name === 'None' || borderMotifs.includes(name)));
+    visible.push(...bands.slice(0, layers));
+    for (const style of bands) seen.add(style);
+  }
+  assert.deepEqual(seen, new Set(borderMotifs));
+  assert.ok(
+    visible.filter((name) => motifGroups.Bands.includes(name)).length > visible.length * 0.65,
+  );
+});
+
+test('round and straight borders preserve the tile symbol paths at every stroke weight', () => {
+  const color = () => () => '#192C32';
+  for (const style of borderMotifs)
+    for (const level of weightLevels)
+      for (const round of [true, false]) {
+        const b = { style, x: 0, y: 0, thickness: 70, w: 200, h: 200, round };
+        for (const rhythm of [4, 18]) {
+          const art = tileBorder(b, level, rhythm, color, true);
+          assert.ok(art.length > 0 && !/undefined|NaN|Infinity/.test(art));
+          if (motifGroups.Shapes.includes(style)) {
+            assert.ok(art.includes(drawMotif(style, cell, cell, '#192C32', 0, level)));
+            const scales = [...art.matchAll(/scale\(([-.0-9]+) ([-.0-9]+)\)/g)];
+            assert.ok(scales.length > 1);
+            for (const [, sx, sy] of scales) near(Math.abs(+sx), +sy);
+          }
+          if (round && ['Round waves', 'Waves'].includes(style))
+            assert.match(art, /Z" fill="none"/);
+        }
+      }
+});
+
+test('old gallery files keep their exact settings and only working copies upgrade', () => {
+  const old = readSnapshot({
+    ...start,
+    bands: ['Pearls', 'Lotus', 'Diamonds', 'Plait', 'Fans'],
+    bandTrim: ['None', 'Key', 'None', 'None', 'None'],
+  });
+  const draft = structuredClone(old);
+  const svg = printSVG(old);
+  upgradeDraftBorders(draft);
+  assert.deepEqual(draft.bands, [
+    'Rings',
+    'Round waves',
+    'Solid diamond',
+    'Waves',
+    'Chevron strip',
+  ]);
+  assert.equal(draft.bandTrim[1], 'Full chevrons');
+  assert.equal(draft.flatSeed, old.flatSeed);
+  assert.ok(readSnapshot(draft));
+  assert.ok(printSVG(draft) !== svg);
+  assert.ok(printSVG(readSnapshot(snapshot(old))) === svg);
 });

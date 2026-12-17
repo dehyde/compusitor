@@ -3,6 +3,7 @@ import { artboardSize, suggestedInset, svgSheet } from './artboard.mjs';
 import { details } from './products.mjs';
 import { chooseAccent } from './accent.mjs';
 import { luminance } from './palette.mjs';
+import { borderMotifs, tileBorder } from './ornament-borders.mjs';
 import {
   cell,
   frameSwatches,
@@ -23,8 +24,9 @@ export const ornamentRanges = {
   rhythm: ['Rhythm', 4, 18, ''],
   curvature: ['Curvature', 0, 100, '%'],
 };
-export const ornaments = ['Pearls', 'Lotus', 'Diamonds', 'Plait', 'Fans', 'Key'];
-export const trims = ['None', 'Pearls', 'Plait', 'Diamonds', 'Key'];
+// Keep the first beta's artwork available only for previously saved prints.
+const legacyStyles = ['Pearls', 'Lotus', 'Diamonds', 'Plait', 'Fans', 'Key'];
+const legacyTrims = ['Pearls', 'Plait', 'Diamonds', 'Key'];
 export const ornamentDefaults = {
   ornamentLayout: 'medallion',
   inlay: 'rosette',
@@ -33,7 +35,7 @@ export const ornamentDefaults = {
   borderWidth: 43,
   rhythm: 10,
   curvature: 78,
-  bands: ['Pearls', 'Lotus', 'Diamonds', 'Plait', 'Fans'],
+  bands: ['Pills', 'Round waves', 'Solid diamond', 'Chevron strip', 'Plus'],
   bandTrim: ['None', 'None', 'None', 'None', 'None'],
 };
 export const ornamentKeys = Object.keys(ornamentDefaults);
@@ -46,7 +48,7 @@ const studies = {
     span: 2,
     rhythm: 8,
     borderWidth: 34,
-    bands: ['Plait', 'Key', 'Diamonds', 'Lotus', 'Fans'],
+    bands: ['Pills', 'Full chevrons', 'Plus', 'Round waves', 'Heart'],
     motifs: ['Arcs', 'Diagonals', 'Solid diamond', 'Plus', 'Rings', 'Round waves', 'Sun'],
     weights: [1, 2, 3],
     gutter: 6,
@@ -58,8 +60,8 @@ const studies = {
     layers: 3,
     curvature: 68,
     borderWidth: 49,
-    bands: ['Diamonds', 'Lotus', 'Pearls', 'Plait', 'Fans'],
-    bandTrim: ['None', 'Plait', 'None', 'None', 'None'],
+    bands: ['Solid diamond', 'Round waves', 'Pills', 'Sun', 'Waves'],
+    bandTrim: ['None', 'Rings', 'None', 'None', 'None'],
     stops: ['#211C46', '#4B5EF7', '#F34036', '#FFE9C7'],
     gutter: 3,
   },
@@ -69,8 +71,8 @@ const studies = {
     curvature: 99,
     borderWidth: 27,
     layers: 2,
-    bands: ['Pearls', 'Fans', 'Diamonds', 'Plait', 'Lotus'],
-    bandTrim: ['None', 'Diamonds', 'None', 'None', 'None'],
+    bands: ['Chevron strip', 'Sun', 'Waves', 'Solid heart', 'Pills'],
+    bandTrim: ['None', 'Pills', 'None', 'None', 'None'],
     stops: ['#48152A', '#CF3715', '#F5991E', '#FAE5BC'],
     gutter: 5,
   },
@@ -91,6 +93,21 @@ export function ornamentStudy(layout) {
   });
 }
 
+export function upgradeDraftBorders(s) {
+  if (!s.bands?.some((name) => legacyStyles.includes(name))) return;
+  const replacement = {
+    Pearls: 'Rings',
+    Lotus: 'Round waves',
+    Diamonds: 'Solid diamond',
+    Plait: 'Waves',
+    Fans: 'Chevron strip',
+    Key: 'Full chevrons',
+  };
+  const substitute = (name) => replacement[name] ?? name;
+  s.bands = s.bands.map(substitute);
+  s.bandTrim = s.bandTrim.map(substitute);
+}
+
 export function validOrnament(s) {
   return (
     Object.entries(ornamentRanges).every(
@@ -99,10 +116,10 @@ export function validOrnament(s) {
     Object.entries(ornamentChoices).every(([k, values]) => values.includes(s[k])) &&
     Array.isArray(s.bands) &&
     s.bands.length === 5 &&
-    s.bands.every((b) => ornaments.includes(b)) &&
+    s.bands.every((b) => borderMotifs.includes(b) || legacyStyles.includes(b)) &&
     Array.isArray(s.bandTrim) &&
     s.bandTrim.length === 5 &&
-    s.bandTrim.every((b) => trims.includes(b))
+    s.bandTrim.every((b) => b === 'None' || borderMotifs.includes(b) || legacyTrims.includes(b))
   );
 }
 
@@ -212,13 +229,14 @@ function palette(s, colors) {
     return candidates[Math.floor(random() * candidates.length)] ?? fallback;
   };
   const weights = s.weights ?? originalWeights;
-  const pen = (index) =>
-    [1.55, 1.25, 1, 0.8, 0.6][weights[Math.floor(seed(index)() * weights.length)] - 1];
+  const level = (index) => weights[Math.floor(seed(index)() * weights.length)];
+  const pen = (index) => [1.55, 1.25, 1, 0.8, 0.6][level(index) - 1];
   return {
     ink,
     paper,
     accent,
     seed,
+    level,
     pen,
     curve: s.curvature / 100,
     symmetry: s.symmetry,
@@ -228,7 +246,7 @@ function palette(s, colors) {
 
 // Coordinates within a repeat run from -1 to 1 on each axis. On rings the
 // horizontal coordinate is angular distance, so adjacent ends meet at 2π.
-function unit(style, point, radius, fg, bg, tint, pen, curve, variant) {
+function legacyUnit(style, point, radius, fg, bg, tint, pen, curve, variant) {
   const p = (x, y) => point(x, y).map(num).join(' ');
   const node = (x, y, r, color) => dot(...point(x, y), r * radius, color);
   const polygon = (ax, ay, color) =>
@@ -339,24 +357,6 @@ function unit(style, point, radius, fg, bg, tint, pen, curve, variant) {
   );
 }
 
-// Show a live miniature of the same repeat used on the canvas.
-export function bandSample(style) {
-  const repeat = map(3, (i) =>
-    unit(
-      style,
-      (u, v) => [12 + 22 * i + u * 11, 11 + v * 10],
-      10,
-      'currentColor',
-      '#fff',
-      '#788858',
-      1,
-      0.78,
-      false,
-    ),
-  );
-  return '<svg aria-hidden="true" viewBox="0 0 68 22">' + repeat + '</svg>';
-}
-
 function band(b, i, theme) {
   const { x, y, w, h, thickness: t, style } = b;
   const { ink, paper, accent, curve, rhythm, symmetry } = theme;
@@ -367,6 +367,16 @@ function band(b, i, theme) {
   const half = t * (0.36 - 0.025 * pen);
   const mid = t / 2;
   let art = path(outline(b) + outline(b, t), bg);
+  if (borderMotifs.includes(style)) {
+    const color = (side) => (index, count) => {
+      const salt = symmetry === 'free' ? side : side % 2;
+      const key = repeatIndex(index, count, symmetry);
+      return accent(i * 1049 + salt * 211 + key + 57, bg, fg, 1.45);
+    };
+    art += line(outline(b, t * 0.025), fg, t * 0.025 * pen);
+    art += line(outline(b, t * 0.975), fg, t * 0.025 * pen);
+    return art + tileBorder(b, theme.level(i + 42), rhythm, color, symmetry === 'mirror');
+  }
   const rim = t * 0.04 * pen;
   for (const d of [0.05, 0.95]) art += line(outline(b, d * t), fg, rim);
   for (const d of [0.119, 0.881])
@@ -386,7 +396,7 @@ function band(b, i, theme) {
       const tone = accent(id, bg, fg, 1.85);
       const flip = symmetry === 'mirror' && j >= n / 2;
       const point = (u, v) => at((length * (j + 0.5 + (flip ? -u : u) / 2)) / n, half * v);
-      return unit(style, point, r, fg, bg, tone, pen, curve, theme.seed(id + 173)() < 0.37);
+      return legacyUnit(style, point, r, fg, bg, tone, pen, curve, theme.seed(id + 173)() < 0.37);
     });
   }
   if (b.round) {

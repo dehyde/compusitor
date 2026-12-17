@@ -56,7 +56,8 @@ Choose **Ornament** above the canvas or in the mobile **Structure** sheet. Start
 
 - **Layout** sets the outer frame. **Center** can hold a rosette, a generated tile field or open space. A background fills open spaces through the bleed.
 - **Border layers** divides the border width among one to five bands. Choose a motif for each band, starting at the outside. **Edge trim** subdivides that band into two narrow strips flanking the main pattern in a 1∶4∶1 ratio. Its total width stays fixed.
-- **Rhythm** controls repeat density. Whole repeats fit the sides or circumference. **Curvature** changes the arches, petals and curved motifs.
+- Click a **Motif** or **Edge trim** thumbnail for the same **Bands** and **Shapes** as the tile editor. Choose **No edge trim** to restore a single strip. Generate favors bands, with a band on the widest layer and optional symbols elsewhere. The first beta’s motifs remain readable in saved files. Older working drafts switch to the tile library once, with Undo available.
+- **Rhythm** controls repeat density. Whole repeats fit the sides or circumference. Symbols keep square proportions along curved paths. **Curvature** changes the arches and petals.
 - **Mirror** links reflected tiles, **Repeat** copies the same module without reflection and **Free** lets each tile vary independently. Selecting a tile highlights every copy its edits will affect. A medallion fits the entire tile field inside the circle.
 - The layout starts pinned. Pin **Center** or **Border motifs** to keep them while generating variations. Ornament shares the flat layout seed, palette and grid settings. Its tile edits are separate. The mode works with undo, editable SVGs, PNG export, account saves and product print areas.
 

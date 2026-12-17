@@ -6,12 +6,13 @@ import { chooseAccent } from './accent.mjs';
 import { setupBalance } from './motif-balance.mjs';
 import { shapeDefaults, isFloating, shapeGrid, moveShape } from './silhouette.mjs';
 import { artboardSize } from './artboard.mjs';
+import { setupBorderPicker } from './border-picker.mjs';
 import { setupPins } from './pins.mjs';
 import { materialDots } from './print-colors.mjs';
 import { createSizePanel } from './size-panel.mjs';
 import { textures, cubeRanges } from './geometry.mjs';
 import {
-  ornamentDefaults, ornamentRanges, ornamentChoices, ornaments, trims, bandSample,
+  ornamentDefaults, ornamentRanges, ornamentChoices, upgradeDraftBorders,
   validOrnament, ornamentSpanLimit, ornamentStudy,
 } from './ornament.mjs';
 import {
@@ -91,9 +92,11 @@ const defaults = {
   ink: '#232521',
 };
 const ranges = { ...flatRanges, ...cubeRanges, ...ornamentRanges };
+let upgradeBorders = false;
 function restore() {
   try {
     const saved = readDraft();
+    upgradeBorders = saved && !saved.borderLibrary;
     // Keep the user's previously chosen paper and ink when migrating saved work.
     if (saved && !Object.hasOwn(saved, 'colorMode')) saved.colorMode = 'custom';
     // Older saves contain the cube settings, with no flat editor fields yet.
@@ -310,31 +313,11 @@ for (const key of shapeKeys) {
   };
 }
 $('extra-padding').onchange = (e) => change({ edgeToEdge: !e.target.checked });
-const bandRows = ornamentDefaults.bands.map((_, i) => {
-  const row = document.createElement('div');
-  const sample = document.createElement('span');
-  function picker(key, choices, name) {
-    const select = document.createElement('select');
-    select.setAttribute('aria-label', name + ' for border ' + (i + 1));
-    for (const value of choices) select.add(new Option(value, value));
-    select.onchange = () => change({ [key]: state[key].map((b, j) => i === j ? select.value : b) });
-    return select;
-  }
-  const motif = picker('bands', ornaments, 'Motif');
-  const trim = picker('bandTrim', trims, 'Edge trim');
-  row.append(String(i + 1), sample, motif, trim);
-  $('band-selectors').append(row);
-  return { row, sample, motif, trim };
+const drawBorders = setupBorderPicker({
+  container: $('band-selectors'), getState: () => state, change, icon,
 });
 function drawOrnament() {
-  for (const [i, { row, sample, motif, trim }] of bandRows.entries()) {
-    row.hidden = i >= state.layers;
-    if (row.hidden) continue;
-    trim.value = state.bandTrim[i];
-    if (motif.value === state.bands[i] && sample.firstChild) continue;
-    motif.value = state.bands[i];
-    sample.innerHTML = bandSample(motif.value);
-  }
+  drawBorders();
   const tiles = state.inlay === 'tiles';
   const triptych = state.ornamentLayout === 'triptych';
   const hints = {
@@ -1016,7 +999,7 @@ function draw() {
   drawPalette(output);
   renderPins();
   updateHistory();
-  rememberDraft(state);
+  rememberDraft({ ...state, borderLibrary: true });
 }
 let noticeTimer;
 function announce(message) {
@@ -1063,6 +1046,13 @@ exportOptions.onclick = async (e) => {
     announce('The image could not be exported. Please try again.');
   }
 };
+// Upgrade the working copy once. An explicit saved print always uses its
+// original geometry. Undo is available for drafts from the first beta.
+if (upgradeBorders) {
+  begin();
+  for (const area of [state, ...state.otherAreas]) upgradeDraftBorders(area);
+  commit();
+}
 // Load a study once. Refresh keeps subsequent edits and Undo restores the previous draft.
 const studyURL = new URL(location.href);
 const study = ornamentStudy(studyURL.searchParams.get('ornament'));
