@@ -11,8 +11,12 @@ const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-8, a + ' != ' + b);
 test('both motif pickers expose each generator choice exactly once', () => {
   assert.deepEqual(Object.values(motifGroups).flat().sort(), [...motifs].sort());
   for (const name of symbols) assert.ok(motifGroups.Shapes.includes(name));
-  assert.ok(motifGroups.Bands.includes('Pills'));
-  assert.ok(motifGroups.Bands.includes('Chevrons'));
+  for (const name of ['Chevrons', '1:1 waves']) assert.ok(motifGroups.Shapes.includes(name));
+  for (const name of ['Pills', 'Chevron strip', 'Full chevrons', 'Waves', 'Round waves'])
+    assert.ok(motifGroups.Bands.includes(name));
+  for (const name of ['Stripes', 'Diagonals', 'Cropped waves', 'Spread arcs', 'Chevron field'])
+    assert.ok(motifGroups.Patterns.includes(name));
+  assert.deepEqual(motifGroups.Corner, ['Arcs']);
 });
 
 test('symbols use five weights, stay upright and fit a square on the shorter side', () => {
@@ -82,17 +86,25 @@ test('solid heart and diamond have no stroke dependency and the sun grows with w
   }
 });
 
-test('full chevrons fill the rectangle, and strip and field are explicitly trimmed for SVG', () => {
+test('full chevrons, strip and field repeat past both ends and clip precisely for SVG', () => {
   for (const level of weightLevels) {
     for (const [w, h] of [[90, 90], [82.8, 682.8], [240, 120], [1560, 92]]) {
       const length = Math.max(w, h);
-      const full = chevronLayout(w, h, level, 'Full chevrons');
-      close(full.inset, 0);
-      close(full.rise + full.rows * full.band + (full.rows - 1) * full.gap, length);
-      for (const motif of ['Chevron strip', 'Chevron field']) {
+      const short = Math.min(w, h);
+      for (const motif of ['Chevron strip', 'Full chevrons', 'Chevron field']) {
         const layout = chevronLayout(w, h, level, motif);
-        assert.equal(layout.folds, motif === 'Chevron strip' ? 1 : 3);
+        assert.equal(layout.folds, motif === 'Chevron field' ? 3 : 1);
+        close(layout.inset, motif === 'Chevron strip' ? short / 5 : 0);
+        close(2 * (layout.inset + layout.rise * layout.folds), short);
+        close(layout.band / layout.gap, 1.5);
+        if (motif === 'Full chevrons') {
+          close(layout.start + layout.rise, 0);
+          const periods = length / (layout.band + layout.gap);
+          close(periods, Math.round(periods));
+        }
         assert.ok(layout.start < 0);
+        const last = layout.start + (layout.rows - 1) * (layout.band + layout.gap);
+        assert.ok(last + layout.rise + layout.band > length);
         const path = drawMotif(motif, w, h, 'black', 0, level);
         const cuts = [...path.matchAll(/M([^MZl]+L[^MZl]+)Z/g)];
         assert.ok(cuts.length >= 2);

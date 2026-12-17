@@ -331,7 +331,7 @@ function setupChoices(key, choices, attribute, hint, group = $(key)) {
     if (name === '1:1 waves') button.title = 'The gap between waves equals the line width';
     if (name === 'Chevrons') button.title = 'A centered stack with an even inset';
     if (name === 'Chevron strip') button.title = 'A centered stripe continuing beyond both ends';
-    if (name === 'Full chevrons') button.title = 'Whole chevrons reaching all four edges';
+    if (name === 'Full chevrons') button.title = 'Full-width chevrons repeating past both ends';
     if (name === 'Chevron field') button.title = 'A repeating zigzag covering the tile';
     // Use the actual drawing for the new symbols, including their optical weights.
     const preview = iconPaths[name] ? icon(name) : key === 'motifs'

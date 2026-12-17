@@ -42,18 +42,32 @@ export const motifGroups = {
     'Rings', 'Crosses', 'Plus',
     'Diamond', 'Heart', 'Sun',
     'Solid diamond', 'Solid heart', 'Solid sun',
-    'Smiley', 'Peace',
+    'Smiley', 'Peace', 'Chevrons', '1:1 waves',
   ],
   Bands: [
-    'Stripes', 'Diagonals', 'Cropped waves',
-    'Waves', 'Round waves', '1:1 waves',
-    'Chevrons', 'Chevron strip', 'Full chevrons', 'Pills',
+    'Waves', 'Round waves',
+    'Chevron strip', 'Full chevrons', 'Pills',
   ],
-  Patterns: ['Arcs', 'Spread arcs', 'Chevron field', 'Dots', 'Checker', 'Grid'],
+  Patterns: [
+    'Stripes', 'Diagonals', 'Cropped waves',
+    'Dots', 'Checker', 'Grid',
+    'Spread arcs', 'Chevron field',
+  ],
+  Corner: ['Arcs'],
 };
 
+// Preserve seeded choices in prints saved before Corner had its own weight.
+// Moving a balance handle writes four shares and switches to today's groups.
+const formerBands = ['Stripes', 'Diagonals', 'Cropped waves', 'Chevrons', '1:1 waves'];
+const legacyGroups = [
+  motifGroups.Shapes.filter((name) => !formerBands.includes(name)),
+  [...motifGroups.Bands, ...formerBands],
+  ['Arcs', ...motifGroups.Patterns.filter((name) => !formerBands.includes(name))],
+];
+
 export function motifMix(motifs, balance) {
-  const groups = Object.values(motifGroups).map((group) => motifs.filter((m) => group.includes(m)));
+  const categories = balance?.length === 3 ? legacyGroups : Object.values(motifGroups);
+  const groups = categories.map((group) => motifs.filter((m) => group.includes(m)));
   const counts = groups.map((members) => members.length);
   const requested = counts.map((n, i) => n ? (balance?.[i] ?? n) : 0);
   // Never enable an excluded motif, even if its group held all the weight.
@@ -288,8 +302,8 @@ function waveBands(width, height, ink, level, name) {
 }
 
 // Keep a 45° fold, with three units of ink for every two units of space.
-// Only the strip and field run beyond the tile. Full chevrons touch all
-// four sides, and the original inset version keeps equal outer margins.
+// Only the inset shape stops at complete folds. All repeats cross both
+// ends of the tile, with side margins only on the narrower strip.
 export function chevronLayout(width, height, level, name = 'Chevrons') {
   const short = Math.min(width, height);
   const length = Math.max(width, height);
@@ -299,6 +313,14 @@ export function chevronLayout(width, height, level, name = 'Chevrons') {
   const folds = field ? 3 : 1;
   const rise = (short - 2 * inset) / (2 * folds);
   const count = [2, 3, 4, 6, 9][level - 1];
+  if (name === 'Full chevrons') {
+    // Start a whole stripe at both outer corners and fit a whole number
+    // of periods along each long edge. Only the interior folds cross the ends.
+    const periods = Math.round(length * count / rise);
+    const pitch = length / periods;
+    const rows = periods + Math.ceil(rise / pitch);
+    return { rows, folds, inset, start: -rise, rise, band: pitch * 0.6, gap: pitch * 0.4 };
+  }
   const pitch = (short / 2 - inset) / (count - 0.4);
   if (field || strip) {
     // Center on a crest. Draw whole periods on both sides of the center

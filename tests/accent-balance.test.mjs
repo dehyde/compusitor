@@ -9,7 +9,7 @@ import { outputPalette } from '../palette.mjs';
 import { variation, shuffleGroup } from '../variation.mjs';
 
 const original = readSnapshot(example());
-const square = { ...original, columns: 10, span: 1, motifs: ['Rings', 'Stripes', 'Dots'] };
+const square = { ...original, columns: 10, span: 1, motifs: ['Rings', 'Pills', 'Stripes', 'Arcs'] };
 function tiles(state) {
   const map = [];
   const { base, colors } = outputPalette(state);
@@ -63,34 +63,48 @@ test('the chosen accent appears on small prints with nonzero coverage', () => {
   assert.equal(tiles({ ...state, coverage: 0 }).filter(usesAccent).length, 0);
 });
 test('balance chooses proportions by tile count without changing geometry or weight', () => {
-  const state = { ...square, motifBalance: [20, 30, 50] };
+  const state = { ...square, motifBalance: [20, 30, 40, 10] };
   const map = tiles(state);
   const counts = Object.values(motifGroups).map(
     (group) => map.filter((t) => group.includes(t.motif)).length,
   );
-  assert.deepEqual(counts, [20, 30, 50]);
+  assert.deepEqual(counts, [20, 30, 40, 10]);
   const layout = ({ id, level }) => [id, level];
   assert.deepEqual(map.map(layout), tiles(square).map(layout));
-  const allBands = tiles({ ...state, motifBalance: [0, 100, 0] });
-  assert.ok(allBands.every((t) => t.motif === 'Stripes'));
+  const allBands = tiles({ ...state, motifBalance: [0, 100, 0, 0] });
+  assert.ok(allBands.every((t) => t.motif === 'Pills'));
+  const allCorner = tiles({ ...state, motifBalance: [0, 0, 0, 100] });
+  assert.ok(allCorner.every((t) => t.motif === 'Arcs'));
   const mixed = tiles({ ...state, span: 4, singleCellShapes: true, requireSquareShapes: true });
   assert.ok(mixed.every((t) => (t.width === t.height) === (t.motif === 'Rings')));
 });
 test('missing groups redistribute balance, even when all weight was on the missing one', () => {
-  const data = { ...square, motifs: ['Rings', 'Dots'], motifBalance: [40, 50, 10] };
-  assert.deepEqual(balanceStops(data), { active: [0, 2], shares: [80, 0, 20] });
-  assert.deepEqual(balanceStops({ ...data, motifBalance: [0, 100, 0] }).shares, [50, 0, 50]);
-  assert.deepEqual(balanceStops({ ...data, motifBalance: [5, 60, 35] }).shares, [13, 0, 87]);
+  const data = { ...square, motifs: ['Rings', 'Dots'], motifBalance: [40, 50, 10, 0] };
+  assert.deepEqual(balanceStops(data), { active: [0, 2], shares: [80, 0, 20, 0] });
+  assert.deepEqual(balanceStops({ ...data, motifBalance: [0, 100, 0, 0] }).shares, [50, 0, 50, 0]);
+  assert.deepEqual(balanceStops({ ...data, motifBalance: [5, 60, 35, 0] }).shares, [13, 0, 87, 0]);
   assert.ok(
-    tiles({ ...data, motifBalance: [0, 100, 0] }).every((t) => data.motifs.includes(t.motif)),
+    tiles({ ...data, motifBalance: [0, 100, 0, 0] }).every((t) => data.motifs.includes(t.motif)),
   );
+});
+test('old balances retain seeded group choices and report the four new shares', () => {
+  const legacy = readSnapshot({
+    ...square,
+    motifs: ['Rings', 'Stripes', 'Chevrons', '1:1 waves', 'Pills', 'Arcs', 'Dots'],
+    motifBalance: [20, 40, 40],
+  });
+  const map = tiles(legacy);
+  assert.equal(map.filter((t) => t.motif === 'Rings').length, 20);
+  assert.equal(map.filter((t) => ['Arcs', 'Dots'].includes(t.motif)).length, 40);
+  assert.deepEqual(balanceStops(legacy), { active: [0, 1, 2, 3], shares: [40, 10, 30, 20] });
+  assert.deepEqual(balanceStops({ ...legacy, motifs: ['Arcs'] }).shares, [0, 0, 0, 100]);
 });
 test('saved balance and accent mode validate and follow group pins across areas', () => {
   const data = readSnapshot({
     ...square,
     accentContrast: true,
     contrastMode: 'a',
-    motifBalance: [40, 50, 10],
+    motifBalance: [40, 30, 10, 20],
     pins: ['motifs', 'palette'],
   });
   const copy = structuredClone(original);
@@ -103,6 +117,8 @@ test('saved balance and accent mode validate and follow group pins across areas'
     [0, 0, 0],
     [-10, 10, 100],
     [50, 50],
+    [20, 20, 20, 20, 20],
+    [40, 30, 10, 21],
     ['10', 10, 80],
   ])
     assert.throws(() => readSnapshot({ ...data, motifBalance }));

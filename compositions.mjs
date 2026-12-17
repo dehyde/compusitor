@@ -294,7 +294,7 @@ function readArea(data) {
     validTileEdits(s.tileEdits) &&
     (s.motifBalance === null ||
       (Array.isArray(s.motifBalance) &&
-        s.motifBalance.length === 3 &&
+        [3, 4].includes(s.motifBalance.length) &&
         s.motifBalance.every((n) => inRange(n, 0, 100)) &&
         s.motifBalance.reduce((sum, n) => sum + n, 0) === 100)) &&
     (s.accentContrast === null || typeof s.accentContrast === 'boolean') &&

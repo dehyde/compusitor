@@ -981,6 +981,7 @@ input[type='color']::-webkit-color-swatch {
   --shape: #445838;
   --band: #9085be;
   --pattern: #dca45a;
+  --corner: #39868a;
 }
 .balance .control-row,
 #balance-reset {
@@ -1017,7 +1018,9 @@ input[type='color']::-webkit-color-swatch {
   inset: 13px 0;
   border-radius: 6px;
   background: linear-gradient(to right, var(--shape) 0 var(--shapes),
-    var(--band) var(--shapes) var(--bands-end), var(--pattern) var(--bands-end) 100%);
+    var(--band) var(--shapes) var(--bands-end),
+    var(--pattern) var(--bands-end) var(--patterns-end),
+    var(--corner) var(--patterns-end) 100%);
 }
 #balance-track [role=slider] {
   position: absolute;
@@ -1053,11 +1056,16 @@ input[type='color']::-webkit-color-swatch {
   margin-right: 5px;
 }
 #balance-values span:nth-child(2)::before { background: var(--band); }
-#balance-values span:last-child::before { background: var(--pattern); }
+#balance-values span:nth-child(3)::before { background: var(--pattern); }
+#balance-values span:last-child::before { background: var(--corner); }
 #balance-values output { color: var(--sub); }
 .balance { container-type: inline-size; }
-@container (max-width: 322px) {
+@container (max-width: 430px) {
   #balance-values output { display: block; padding-left: 13px; }
+}
+@container (max-width: 300px) {
+  #balance-values { display: grid; grid-template-columns: 1fr 1fr; font-size: 12px; }
+  #balance-values output { display: inline; padding-left: 0; }
 }
 #shape-fallback,
 #shape-needed {

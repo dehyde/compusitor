@@ -35,6 +35,20 @@ test('square-only shapes keep all square sizes without reshuffling other tiles',
   assert.equal(render({ ...state, singleCellShapes: false }).svg, before.svg);
 });
 
+test('chevrons and 1:1 waves follow square rules at every span, corner arcs stay eligible elsewhere', () => {
+  for (const shape of ['Chevrons', '1:1 waves']) {
+    const state = {
+      ...example(), columns: 12, span: 5, flatSeed: 70,
+      singleCellShapes: true, requireSquareShapes: true,
+      motifs: [shape, 'Arcs'], motifBalance: [75, 0, 0, 25],
+    };
+    const { tiles } = render(state);
+    assert.ok(tiles.some((t) => t.id.endsWith(':32:32')));
+    assert.ok(tiles.some((t) => t.width !== t.height));
+    for (const t of tiles) assert.equal(t.motif, t.width === t.height ? shape : 'Arcs');
+  }
+});
+
 test('a shape-only mix fills merged squares and leaves only non-square tiles solid', () => {
   const state = {
     ...example(),

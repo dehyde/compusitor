@@ -3,12 +3,24 @@ import { motifGroups, motifMix } from './flat.mjs';
 const labels = Object.keys(motifGroups);
 export function balanceStops(settings) {
   const groups = motifMix(settings.motifs, settings.motifBalance);
-  const active = groups.flatMap(({ members }, i) => (members.length ? [i] : []));
-  const left = Math.round(100 * groups[0].share);
-  // Round cumulative boundaries so a tied half-percent cannot make the
-  // middle group negative when only shapes and patterns are enabled.
-  const right = Math.round(100 * (groups[0].share + groups[1].share));
-  return { active, shares: [left, right - left, 100 - right] };
+  // Display legacy balances in the new groups, keeping each motif's weight.
+  const weights = groups.length === labels.length ? groups.map((g) => g.share)
+    : labels.map((label) => groups.reduce((sum, { members, share }) => {
+        const moved = members.filter((m) => motifGroups[label].includes(m)).length;
+        return moved ? sum + share * moved / members.length : sum;
+      }, 0));
+  const active = labels.flatMap((label, i) =>
+    settings.motifs.some((m) => motifGroups[label].includes(m)) ? [i] : []);
+  // Round cumulative boundaries to keep the total at 100 and empty groups at zero.
+  let total = 0, previous = 0;
+  const shares = weights.map((weight) => {
+    total += weight;
+    const end = Math.round(total * 100);
+    const share = end - previous;
+    previous = end;
+    return share;
+  });
+  return { active, shares };
 }
 
 export function setupBalance({ getState, begin, commit, draw, change }) {
@@ -39,23 +51,26 @@ export function setupBalance({ getState, begin, commit, draw, change }) {
   track.onpointerdown = (e) => {
     if (!e.isPrimary || e.button !== 0 || active.length < 2) return;
     const x = position(e);
-    const i = active.length === 2 || x <= (boundary(0) + boundary(1)) / 2 ? 0 : 1;
-    drag = {
-      i,
-      id: e.pointerId,
-      start: x,
-      joined: active.length === 3 && boundary(0) === boundary(1),
-    };
+    const stops = active.slice(1).map((_, i) => boundary(i));
+    const closest = stops.reduce((a, b) => Math.abs(x - a) <= Math.abs(x - b) ? a : b);
+    // A zero share can stack two or three handles. Pull the outside one
+    // in the direction of travel so a collapsed group can always reopen.
+    const first = stops.indexOf(closest), last = stops.lastIndexOf(closest);
+    const i = x > closest ? last : first;
+    const joined = first !== last && (handles.includes(e.target) || Math.abs(x - closest) < 0.5);
+    drag = { i, id: e.pointerId, start: x, first, last, joined };
     track.setPointerCapture(e.pointerId);
     handles[i].focus({ preventScroll: true });
-    move(i, x);
+    if (!joined) move(i, x);
   };
   track.onpointermove = (e) => {
     if (drag?.id !== e.pointerId) return;
     const x = position(e);
-    if (drag.joined && Math.abs(drag.start - x) > 0.5) {
-      drag.i = x < drag.start ? 0 : 1;
+    if (drag.joined) {
+      if (Math.abs(drag.start - x) <= 0.5) return;
+      drag.i = x < drag.start ? drag.first : drag.last;
       drag.joined = false;
+      handles[drag.i].focus({ preventScroll: true });
     }
     move(drag.i, x);
   };
@@ -90,7 +105,8 @@ export function setupBalance({ getState, begin, commit, draw, change }) {
     reset.disabled = !settings.motifBalance;
     track.classList.toggle('inactive', active.length === 1);
     track.style.setProperty('--shapes', shares[0] + '%');
-    track.style.setProperty('--bands-end', 100 - shares[2] + '%');
+    track.style.setProperty('--bands-end', shares[0] + shares[1] + '%');
+    track.style.setProperty('--patterns-end', 100 - shares[3] + '%');
     outputs.forEach((out, i) => {
       out.value = active.includes(i) ? shares[i] + '%' : 'Off';
     });

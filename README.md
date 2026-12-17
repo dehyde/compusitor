@@ -22,13 +22,22 @@ Under **Structure → Composition**, choose **Full grid**, **Square** or **Circl
 - **Tiled** follows whole grid cells, redrawing patterns to fit the remaining rectangles.
 - **Scatter** breaks the perimeter into half- and quarter-cell tiles. **Fragmentation** controls how far the breakup reaches into the shape. The seed determines the direction and distribution. The artwork stays opaque wherever it prints.
 
-Set the number of columns, maximum tile span, and gutter. The maximum span follows the longer grid axis. Floating shapes use a square grid. Choose **Shapes** for single marks, **Bands** for directional repeats or **Patterns** for fields of texture. The same groups appear when editing one tile. Chevrons follow the longer side. Choose the inset stack or Full chevrons for complete folds. Chevron strip repeats past both ends and Chevron field fills the tile with zigzags. The smiley has cutout features. Diamonds, hearts and suns have separate solid and outline versions. The diamond, plus, heart, smiley, peace sign and sun stay centered and retain their proportions at all five weights. Saved compositions keep their existing motifs except for Steps. If Steps was the only selection, the playground switches to Round waves.
+Set the number of columns, maximum tile span, and gutter. The maximum span follows the longer grid axis. Floating shapes use a square grid.
 
-Under **Structure → Tile motifs**, drag either handle on **Motif balance** to change how often Shapes, Bands and Patterns appear. Arrow keys move a handle by one percentage point. Hold Shift to move by ten. The percentages target tile counts. A large tile counts once. The layout and stroke weights stay put. Groups without a selected motif drop out of the mix. **Auto** gives each selected motif equal weight. Edits to individual tiles and the square rules can change the final counts.
+The same four groups appear under **Structure → Tile motifs** and when editing a single tile.
+
+- **Shapes** includes the inset Chevrons stack and 1:1 waves. Both follow the square-tile rules.
+- **Bands** includes Pills, Waves, Round waves, Chevron strip and Full chevrons. Both chevron bands repeat past the ends of the tile. Chevron strip leaves margins along the sides. Full chevrons reach both sides, with an exact number of stripe and gap pairs along each long edge.
+- **Patterns** includes Stripes, Diagonals, Cropped waves, Dots, Checker, Grid, Spread arcs and Chevron field.
+- **Corner** contains Arcs, which stop at the largest quarter circle that fits the tile.
+
+The smiley has cutout features. Diamonds, hearts and suns have separate solid and outline versions. The diamond, plus, heart, smiley, peace sign and sun stay centered and retain their proportions at all five weights. Saved compositions keep their existing motifs except for Steps. If Steps was the only selection, the playground switches to Round waves.
+
+Drag the handles on **Motif balance** to change how often Shapes, Bands, Patterns and Corner appear. Arrow keys move a handle by one percentage point. Hold Shift to move by ten. The percentages target tile counts. A large tile counts once. The layout and stroke weights stay put. Groups without a selected motif drop out of the mix. **Auto** gives each selected motif equal weight. Edits to individual tiles and the square rules can change the final counts. Older three-group balances retain their seeded choices until you adjust the balance. The slider shows their weights under the current four groups.
 
 **Tile motifs** has two independent rules for square tiles of any size, including 1×1, 3×3, 4×4 and square fragments.
 
-- **Shapes on square tiles only** keeps standalone shapes off non-square tiles. Those tiles use bands (including Pills) and patterns, or solid colors when only shapes are selected.
+- **Shapes on square tiles only** keeps standalone shapes off non-square tiles. Those tiles use Bands, Patterns and Corner, or solid colors when only shapes are selected.
 - **Every square gets a shape** gives each square a shape whenever at least one shape is selected. Other tiles keep their usual choices unless the first rule is also on.
 
 Both rules apply to tile editing, variations and exports. Turning them off restores earlier choices on the same tiles. Pin Tile motifs to carry the rules across print areas.
