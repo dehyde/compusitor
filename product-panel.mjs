@@ -218,27 +218,18 @@ export function createProductPanel({
     }
   };
   function render() {
-    const state = getState(),
-      product = state.product,
-      flat = state.mode === 'flat';
+    const state = getState();
+    const { product } = state;
     const d = details(product);
-    delivery.render(flat ? d : null);
-    $('product-actions').hidden = $('send').hidden = !flat;
-    $('artboard-title').hidden = flat;
+    delivery.render(d);
+    $('artboard-title').hidden = true;
     $('send').setAttribute('aria-controls', d ? 'transfer' : 'catalog-menu');
-    $('product-method').hidden = !flat || !d;
-    $('print').style.backgroundColor = (flat && d?.background) || '';
-    if (!flat || !d) {
+    $('product-method').hidden = !d;
+    $('print').style.backgroundColor = d?.background || '';
+    if (!d) {
       $('fixed-ratio').hidden = true;
       renderAreas(state, null);
       $('product-options').hidden = true;
-    }
-    if (!flat) {
-      close();
-      lastSelection = null;
-      $('canvas-header').dataset.view = 'cube';
-      $('format-picker').hidden = false;
-      return;
     }
     picker.render(state, d);
     if (!d) {
@@ -256,7 +247,7 @@ export function createProductPanel({
       ppi,
       state.bleedMm,
       state.customSize,
-      state.flatSeed,
+      state.mode, state.mode === 'cube' ? state.seed : state.flatSeed,
     ]);
     const sizes = color?.sizes ?? [];
     const formats = areaFormats(region, sizes);

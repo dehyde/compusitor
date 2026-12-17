@@ -1,7 +1,7 @@
 import { products, selectionFor, details, selectionPatch, isPostcard } from './products.mjs';
 import { validArtboard, maxAspectRatio } from './artboard.mjs';
 import { targets } from './print-colors.mjs';
-import { formats } from './geometry.mjs';
+import { formats, cubeRanges, textures } from './geometry.mjs';
 import { fillModes, motifs, weightLevels, originalWeights } from './flat.mjs';
 import { shapeDefaults, shapes, validPlacement, edges } from './silhouette.mjs';
 import { contrastModes } from './accent.mjs';
@@ -19,6 +19,8 @@ export const flatRanges = {
   shapeSize: ['Shape size', 12, 94, '%'],
   scatter: ['Fragmentation', 0, 100, '%'],
 };
+export const layoutSeed = (s) => s.mode === 'cube' ? s.seed : s.flatSeed;
+export const printName = (s) => (s.mode === 'cube' ? 'Box Matrix ' : 'Memphis ') + layoutSeed(s);
 export const metadataId = 'compusitor-flat-v1';
 const libraryKey = 'compusitor-gallery-v1';
 const fields = [
@@ -69,10 +71,16 @@ export function isFreeHandle(point, i) {
   );
 }
 
-// Only flat print settings travel with the artwork. Imported SVG markup
+// Only print settings travel with the artwork. Imported SVG markup
 // never enters the page. We render fresh geometry from validated values.
 export function snapshot(state) {
   const values = Object.fromEntries(fields.map((key) => [key, state[key]]));
+  // Absence of a mode identifies legacy flat prints.
+  if (state.mode === 'cube') {
+    values.mode = 'cube';
+    for (const key of ['seed', ...Object.keys(cubeRanges), 'textures', 'cubeStyle'])
+      values[key] = state[key];
+  }
   if (values.colorTarget === undefined) values.colorTarget = 'screen';
   if (values.paletteSeed === undefined) values.paletteSeed = null;
   if (values.customSize === undefined) values.customSize = false;
@@ -168,7 +176,7 @@ export function syncAreaPins(source, areas = source.otherAreas) {
     shared.paper = source.paper;
     // Random ink and paper must be independent of each area's layout seed.
     shared.paletteSeed =
-      source.paletteSeed ?? (source.colorMode === 'random' ? source.flatSeed : null);
+      source.paletteSeed ?? (source.colorMode === 'random' ? layoutSeed(source) : null);
   }
   if (pins.has('motifs') || pins.has('motifs:Round waves'))
     shared.roundWaveStyle = source.roundWaveStyle;
@@ -186,6 +194,11 @@ export function syncAreaPins(source, areas = source.otherAreas) {
   ].filter(([key]) => !pins.has(key) && source.pins.some((pin) => pin.startsWith(key + ':')));
   for (const area of areas) {
     Object.assign(area, structuredClone(shared));
+    if (source.mode === 'cube' && area.mode === 'cube') {
+      for (const key of [...Object.keys(cubeRanges), 'cubeStyle', 'textures'])
+        if (pins.has(key)) area[key] = structuredClone(source[key]);
+      if (pins.has('flatSeed')) area.seed = source.seed;
+    }
     for (let i = 0; i < 4; i++) {
       if (pins.has('palette') || pins.has('stops') || pins.has('stop:' + i)) {
         area.stops[i] = source.stops[i];
@@ -239,10 +252,11 @@ function validTileEdits(edits) {
   if (!edits || typeof edits !== 'object' || Array.isArray(edits)) return false;
   const entries = Object.entries(edits);
   return (
-    entries.length <= maxColumns * maxColumns * maxAspectRatio &&
+    entries.length <= maxColumns * maxColumns * maxAspectRatio + 64 * 5 * 9 &&
     entries.every(
       ([key, edit]) =>
-        /^\d{1,10}(?::\d{1,4}){6}$/.test(key) &&
+        (/^\d{1,10}(?::\d{1,4}){6}$/.test(key) ||
+          /^m:\d{1,10}:\d{1,2}:[0-5]:[1-3]:[0-2]:[0-2]:[1-3]:[1-3]$/.test(key)) &&
         edit &&
         typeof edit === 'object' &&
         !Array.isArray(edit) &&
@@ -278,6 +292,13 @@ function readArea(data) {
       throw Error('Invalid product option');
     s.product = clean;
   }
+  if (s.mode === 'cube' && !(
+    inRange(s.seed, 0, 4294967295) &&
+    Object.entries(cubeRanges).every(([key, [, min, max]]) => inRange(s[key], min, max)) &&
+    ['motifs', 'classic'].includes(s.cubeStyle) &&
+    Array.isArray(s.textures) && s.textures.length > 0 && s.textures.length <= textures.length &&
+    s.textures.every((name) => textures.includes(name)) && new Set(s.textures).size === s.textures.length
+  )) throw Error('Invalid Box Matrix settings');
   const valid =
     typeof s.customSize === 'boolean' &&
     shapes.includes(s.shape) &&
@@ -371,7 +392,7 @@ export function saveComposition(storage, name, state) {
   const entries = savedCompositions(storage);
   const entry = {
     id: crypto.getRandomValues(new Uint32Array(4)).join('-'),
-    name: name.trim() || 'Memphis ' + state.flatSeed,
+    name: name.trim() || printName(state),
     settings: readSnapshot(state),
   };
   storage.setItem(libraryKey, JSON.stringify([entry, ...entries]));

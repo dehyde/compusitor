@@ -256,7 +256,7 @@ export function createGallery({ hosted, mobileLayout, printSVG, beforeOpen, open
       }
     } catch {
       status.textContent =
-        'Choose a Memphis SVG saved with editable settings from this playground.';
+        'Choose an editable SVG saved from this playground.';
     }
   };
   function cleanup() {

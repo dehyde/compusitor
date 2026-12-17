@@ -20,7 +20,7 @@ test('native print limits preserve the original curve, handles and legacy files'
     assert.deepEqual(paints(outputPalette(settings)), paints(output));
     assert.deepEqual(curvePlot(loaded, homeCamera()).handles, curvePlot(raw, homeCamera()).handles);
     assert.deepEqual(paints(outputPalette({ ...loaded, colorTarget: 'screen' })), paints(screen));
-    assert.deepEqual(paints(outputPalette({ ...loaded, mode: 'cube' })), paints(screen));
+    assert.deepEqual(paints(outputPalette({ ...loaded, mode: 'cube' })), paints(output));
   }
   assert.deepEqual(state, raw);
   assert.equal(readSnapshot(raw).colorTarget, 'screen');

@@ -59,6 +59,8 @@ export function setupPins({ getState, change, icon, announce }) {
   $('spaces').after(make('space', 'color space'));
   $('color-mode').before(make('colorMode', 'light and dark mode'));
   $('palette-heading').after(make('palette', 'Color Coordinates'));
+  const textureLegend = $('classic-controls').querySelector('legend');
+  textureLegend.append(make('textures', 'face textures'));
   for (const [i, name] of ['start', 'first handle', 'second handle', 'end'].entries()) {
     const b = make('stop:' + i, name + ' point');
     b.classList.add('point-pin');
@@ -135,8 +137,7 @@ export function setupPins({ getState, change, icon, announce }) {
   };
   return function render() {
     const state = getState();
-    const allLocked = state.mode === 'flat' && allPins.every((key) => state.pins.includes(key));
-    $('master-pins').hidden = state.mode !== 'flat';
+    const allLocked = allPins.every((key) => state.pins.includes(key));
     lock.disabled = allLocked;
     unlock.disabled = !state.pins.length;
     lock.title = state.otherAreas.length
@@ -150,7 +151,7 @@ export function setupPins({ getState, change, icon, announce }) {
       const { pin: key, label } = b.dataset;
       const pair = b.parentElement,
         shuffle = pair.querySelector('.shuffle');
-      pair.hidden = state.mode !== 'flat' || (key === 'frameIndex' && state.fillMode === 'none');
+      pair.hidden = key === 'frameIndex' && state.fillMode === 'none';
       const locked = productLocks(state, key);
       if (!b.firstChild || locked !== b.disabled) {
         b.disabled = locked;

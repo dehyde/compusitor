@@ -33,7 +33,13 @@ export function createTileEditor({ print, getState, change, mobileLayout, before
     const edits = getState().tileEdits;
     // Keep entries scoped to the current layout, even after many generations.
     const next = {};
-    for (const { id } of tiles) if (edits[id]) next[id] = edits[id];
+    // Keep the other layout's edits and the faces turned away from the camera.
+    const cube = getState().mode === 'cube';
+    for (const [id, edit] of Object.entries(edits)) {
+      if (id.startsWith('m:') !== cube || (cube && id.startsWith('m:' + getState().seed + ':')))
+        next[id] = edit;
+    }
+    if (!cube) for (const { id } of tiles) if (edits[id]) next[id] = edits[id];
     if (patch) next[selected.id] = { ...edits[selected.id], ...patch };
     else delete next[selected.id];
     change({ tileEdits: next });
@@ -121,6 +127,7 @@ export function createTileEditor({ print, getState, change, mobileLayout, before
       rect.setAttribute('aria-pressed', String(rect.dataset.tile === selected?.id));
     if (!selected) return;
     const { solid, motif, level, edited } = selected;
+    $('selected-heading').textContent = selected.polygon ? 'Selected face tile' : 'Selected tile';
     for (const button of $('tile-fill').children)
       button.setAttribute('aria-pressed', String((button.value === 'solid') === solid));
     $('tile-background-label').textContent = solid ? 'Fill color' : 'Background';
@@ -199,10 +206,12 @@ export function createTileEditor({ print, getState, change, mobileLayout, before
     layer.setAttribute('role', 'group');
     layer.setAttribute('aria-label', 'Select a tile to edit');
     const rects = tiles
-      .map(
-        ({ id, left, top, width, height, motif, solid }, i) =>
-          `<rect data-tile="${id}" x="${left}" y="${top}" width="${width}" height="${height}" role="button" aria-label="Tile ${i + 1} · ${solid ? 'Solid' : motif}"/>`,
-      )
+      .map(({ id, left, top, width, height, motif, solid, polygon, plane }, i) => {
+        const region = polygon ? `polygon points="${polygon}"` :
+          `rect x="${left}" y="${top}" width="${width}" height="${height}"`;
+        const backing = plane ? `<polygon points="${plane}" pointer-events="fill" fill="transparent"/>` : '';
+        return backing + `<${region} data-tile="${id}" role="button" aria-label="Tile ${i + 1} · ${solid ? 'Solid' : motif}"/>`;
+      })
       .join('');
     layer.innerHTML = circle
       ? `<defs><clipPath id="tile-disc">${circle.outerHTML}</clipPath></defs><g clip-path="url(#tile-disc)">${rects}</g>`
@@ -214,7 +223,7 @@ export function createTileEditor({ print, getState, change, mobileLayout, before
     if (!tiles.length) return false;
     if (event.key === 'Enter' || event.key === ' ') {
       if (selected) $('tile-done').focus();
-      else select(tiles[0].id);
+      else select(tiles[0].polygon ? tiles.at(-1).id : tiles[0].id);
       return true;
     }
     if (!selected || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key))

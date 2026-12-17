@@ -9,7 +9,8 @@ import { artboardSize } from './artboard.mjs';
 import { setupPins } from './pins.mjs';
 import { materialDots } from './print-colors.mjs';
 import { createSizePanel } from './size-panel.mjs';
-import { textures, renderPrint } from './geometry.mjs';
+import { textures, cubeRanges } from './geometry.mjs';
+import { renderMatrix } from './matrix.mjs';
 import {
   renderFlat,
   motifGroups,
@@ -59,6 +60,9 @@ const defaults = {
   roundWaveStyle: 'symmetric',
   seed: 81427,
   cubes: 28,
+  faceGrid: 1,
+  faceSpan: 1,
+  cubeStyle: 'motifs',
   spacing: 0,
   angle: 45,
   textures: [...textures],
@@ -83,11 +87,6 @@ const defaults = {
   paper: '#FCFBF5',
   ink: '#232521',
 };
-const cubeRanges = {
-  cubes: ['Cube count', 1, 64, ''],
-  spacing: ['Spacing', 0, 90, '%'],
-  angle: ['Rotation', 0, 359, '°'],
-};
 const ranges = { ...flatRanges, ...cubeRanges };
 function restore() {
   try {
@@ -96,6 +95,12 @@ function restore() {
     if (saved && !Object.hasOwn(saved, 'colorMode')) saved.colorMode = 'custom';
     // Older saves contain the cube settings, with no flat editor fields yet.
     const s = { ...structuredClone(defaults), ...saved };
+    if (saved?.mode === 'cube' && !saved.cubeStyle) {
+      s.cubeStyle = 'classic';
+      s.gutter = 0;
+      s.fillMode = 'background';
+      s.frameIndex = -1;
+    }
     if (saved && !Object.hasOwn(saved, 'accentContrast')) s.accentContrast = null;
     // Apply the symmetry fix to an existing draft. Explicitly saved prints
     // open through readSnapshot and retain their original concentric arcs.
@@ -107,6 +112,7 @@ function restore() {
     }
     if (
       !['flat', 'cube'].includes(s.mode) ||
+      !['classic', 'motifs'].includes(s.cubeStyle) ||
       !Number.isInteger(s.seed) ||
       s.seed < 0 ||
       s.seed > 4294967295 ||
@@ -136,7 +142,7 @@ function restore() {
   }
 }
 function openArtwork(value) {
-  return { ...value, ...selectProduct(value, value.product) };
+  return { ...value, mode: value.mode ?? 'flat', ...selectProduct(value, value.product) };
 }
 let state = openArtwork(restore());
 const requestedMode = new URLSearchParams(location.search).get('mode');
@@ -160,7 +166,9 @@ function commit() {
 function change(patch) {
   begin();
   if (Object.hasOwn(patch, 'product') && !Object.hasOwn(patch, 'otherAreas')) {
-    Object.assign(state, selectProduct(state, patch.product));
+    const selection = selectProduct(state, patch.product);
+    if (selection.product) state.mode = selection.mode ?? 'flat';
+    Object.assign(state, selection);
   }
   Object.assign(state, patch);
   commit();
@@ -298,6 +306,24 @@ for (const key of shapeKeys) {
 $('extra-padding').onchange = (e) => change({ edgeToEdge: !e.target.checked });
 function drawComposition() {
   const floating = isFloating(state);
+  const cube = state.mode === 'cube';
+  const classic = cube && state.cubeStyle === 'classic';
+  const labels = cube ? ['Fit matrix', 'Floating', 'Sphere'] : ['Full grid', 'Square', 'Circle'];
+  for (const [i, label] of [...$('shape').querySelectorAll('button span')].entries())
+    label.textContent = labels[i];
+  $('edgeStyle-label').parentElement.hidden = $('edgeStyle').hidden = cube;
+  $('grid-controls').hidden = cube;
+  $('cube-controls').hidden = !cube;
+  $('classic-controls').hidden = !classic;
+  $('face-controls').hidden = classic;
+  $('faceSpan').parentElement.hidden = state.faceGrid === 1;
+  for (const button of $('cube-style').children)
+    button.setAttribute('aria-pressed', String(button.value === state.cubeStyle));
+  $('cube-hint').textContent = classic
+    ? 'The original mix of arcs, dots and solid faces. Drag to rotate.'
+    : 'Select a tile to edit it. Drag a face to rotate.' + (floating ? ' Drag the space around it to move.' : '');
+  $('weights').parentElement.hidden = $('motifs').parentElement.hidden = classic;
+  $('single-cell-shapes').parentElement.hidden = cube && state.faceGrid === 1;
   $('grid-fill').hidden = floating;
   $('extra-padding').checked = !state.edgeToEdge;
   $('floating-controls').hidden = !floating;
@@ -310,14 +336,20 @@ function drawComposition() {
         '% · Y ' +
         Math.round(((top + side / 2) * 100) / h) +
         '%'
-      : 'Drag on canvas';
+      : cube ? 'Drag empty space' : 'Drag on canvas';
   }
-  $('scatter').parentElement.hidden = state.edgeStyle !== 'scatter';
+  $('scatter').parentElement.hidden = cube || state.edgeStyle !== 'scatter';
   for (const key of shapeKeys)
     for (const button of $(key).children)
       button.setAttribute('aria-pressed', String(button.value === state[key]));
 }
 setupRanges('geometry-controls', ['cubes', 'spacing', 'angle']);
+setupRanges('face-controls', ['faceGrid', 'faceSpan']);
+$('cube-style').onclick = (e) => {
+  const cubeStyle = e.target.closest('button')?.value;
+  if (!cubeStyle || cubeStyle === state.cubeStyle) return;
+  change({ cubeStyle });
+};
 setupRanges('palette-ranges', ['count', 'shift', 'coverage']);
 function setupChoices(key, choices, attribute, hint, group = $(key)) {
   for (const name of choices) {
@@ -388,7 +420,7 @@ $('generate').onclick = () => {
   const key = seedKey();
   const seed =
     (state[key] + 1 + (crypto.getRandomValues(new Uint32Array(1))[0] % 4294967295)) >>> 0;
-  change(state.mode === 'flat' ? variation(state, seed) : { seed });
+  change(variation(state, seed));
 };
 $('undo').onclick = () => history(undo, redo);
 $('redo').onclick = () => history(redo, undo);
@@ -399,7 +431,7 @@ $('seed').onchange = () => {
       [seedKey()]: Number(raw),
       paletteSeed:
         state.pins.includes('palette') || state.pins.includes('colorMode')
-          ? (state.paletteSeed ?? state.flatSeed)
+          ? (state.paletteSeed ?? state[seedKey()])
           : null,
     });
   else {
@@ -455,13 +487,14 @@ let drag, tilePress;
 const print = $('print');
 print.onpointerdown = (e) => {
   if (e.button !== 0 || !e.isPrimary) return;
-  if (state.mode === 'flat') {
-    tilePress = {
-      id: e.pointerId,
-      x: e.clientX,
-      y: e.clientY,
-      tile: e.target.closest('[data-tile]')?.dataset.tile,
-    };
+  tilePress = {
+    id: e.pointerId, x: e.clientX, y: e.clientY,
+    tile: e.target.closest('[data-tile]')?.dataset.tile,
+  };
+  if (state.mode === 'cube' && (!isFloating(state) || (!e.shiftKey &&
+      (tilePress.tile || (state.cubeStyle === 'classic' && e.target.closest('g')))))) {
+    drag = { id: e.pointerId, x: e.clientX, angle: state.angle };
+  } else {
     if (!isFloating(state)) return;
     const size = artboardSize(state);
     const box = print.getBoundingClientRect();
@@ -470,9 +503,9 @@ print.onpointerdown = (e) => {
     const x = (e.clientX - box.left) * scale - size.inset - grid.left;
     const y = (e.clientY - box.top) * scale - size.inset - grid.top;
     const padding = 8 * scale;
-    if (Math.min(x, y, grid.side - x, grid.side - y) < -padding) return;
+    if (state.mode === 'flat' && Math.min(x, y, grid.side - x, grid.side - y) < -padding) return;
     drag = { id: e.pointerId, x: e.clientX, y: e.clientY, size, scale, settings: { ...state } };
-  } else drag = { id: e.pointerId, x: e.clientX, angle: state.angle };
+  }
   print.setPointerCapture(e.pointerId);
 };
 print.onpointermove = (e) => {
@@ -485,7 +518,7 @@ print.onpointermove = (e) => {
     state.placement = moveShape(drag.settings, drag.size, dx * drag.scale, dy * drag.scale);
   } else {
     const delta = Math.round((e.clientX - drag.x) * 0.6);
-    if (!delta && !pending) return;
+    if (!pending && Math.abs(e.clientX - drag.x) < (e.pointerType === 'touch' ? 7 : 3)) return;
     begin();
     state.angle = (((drag.angle + delta) % 360) + 360) % 360;
   }
@@ -509,16 +542,15 @@ print.onclick = (e) => {
   // sheet. Pointer capture during placement can retarget clicks to #print.
   const tap = tilePress;
   tilePress = null;
-  if (state.mode !== 'flat') return;
   if (e.detail === 0) tileEditor.select(e.target.closest('[data-tile]')?.dataset.tile);
   else if (tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 8) tileEditor.select(tap.tile);
 };
 print.onkeydown = (e) => {
-  if (state.mode === 'flat' && !drag && tileEditor.keydown(e)) {
+  if (!drag && tileEditor.keydown(e)) {
     e.preventDefault();
     return;
   }
-  if (state.mode !== 'flat' || !isFloating(state) || drag) return;
+  if (!isFloating(state) || drag) return;
   const direction = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[
     e.key
   ];
@@ -624,12 +656,20 @@ $('mobile-colors').onclick = () => {
   $('color-panel').scrollTop = 0;
 };
 $('close-palette').onclick = closeColors;
+// Keep the layout switch reachable without using up mobile canvas height.
+const modeHome = $('modes').parentElement;
+function placeModes() {
+  if (mobileLayout.matches) $('structure-heading').after($('modes'));
+  else modeHome.append($('modes'));
+}
+placeModes();
 mobileLayout.addEventListener('change', () => {
   productPanel.close();
   sizePanel.close();
   savePanel.close();
   closeColors();
   closeStructure();
+  placeModes();
 });
 $('color-mode').onchange = () => change({ colorMode: $('color-mode').value });
 $('accent-contrast').onchange = (event) => change({ accentContrast: event.target.checked });
@@ -673,19 +713,12 @@ for (const [key, name] of Object.entries(targets)) {
 }
 const modeLabels = Array.from($('color-mode').options, (o) => o.textContent);
 function updateLimits({ matches, target, requested, surface }, colors) {
-  $('print-limits').hidden = state.mode !== 'flat';
-  $('product-advice').hidden = state.mode !== 'flat';
   $('mode-label').textContent = surface ? 'Ink' : 'Light & dark';
   const labels = surface
     ? ['Black or white', 'Curve start', 'Random sample', 'Lightest or darkest', 'Saved ink']
     : modeLabels;
   for (const [i, label] of labels.entries()) $('color-mode').options[i].textContent = label;
   $('color-mode').disabled = false;
-  if (state.mode !== 'flat') {
-    $('material-bank').hidden = true;
-    $('swatches').classList.remove('limited');
-    return;
-  }
   const product = details(state.product);
   const total = matches.wanted.length;
   const inks = colors.filter((c) => c.toUpperCase() !== surface);
@@ -808,7 +841,7 @@ function drawPalette(output) {
   // or an extra ink used in print-limit calculations.
   const interior = anchor && !surface;
   const displayed = interior ? [...colors, anchor] : colors;
-  const available = state.mode === 'flat' && output.target !== 'etch';
+  const available = output.target !== 'etch';
   const enabled = state.accentContrast !== false;
   const accent = available && state.accentContrast && chooseAccent(samples, output.base, state.contrastMode);
   $('accent-options').hidden = !available;
@@ -864,17 +897,15 @@ function draw() {
   for (const [key, [, min, max, suffix]] of Object.entries(ranges)) {
     if (!$(key)) continue;
     const input = $(key);
-    const limit = key === 'span' ? tileSpanLimit(state) : max;
+    const limit = key === 'span' ? tileSpanLimit(state) : key === 'faceSpan' ? state.faceGrid : max;
     const value = Math.min(state[key], limit);
     input.max = limit;
     input.value = value;
-    input.style.setProperty('--progress', ((value - min) / (limit - min)) * 100 + '%');
+    input.style.setProperty('--progress', ((value - min) / Math.max(1, limit - min)) * 100 + '%');
     $(key + '-value').textContent = value + suffix;
   }
   const flat = state.mode === 'flat';
-  $('flat-controls').hidden = !flat;
-  if (flat) drawComposition();
-  $('cube-controls').hidden = flat;
+  drawComposition();
   const name = flat ? 'Memphis Patterns' : 'Box Matrix Patterns';
   const mark = flat ? './memphis.svg' : './favicon.svg';
   if ($('studio-mark').getAttribute('src') !== mark) {
@@ -901,7 +932,7 @@ function draw() {
   $('shape-needed').hidden =
     !state.requireSquareShapes || state.motifs.some((name) => motifGroups.Shapes.includes(name));
   $('shape-fallback').hidden =
-    !state.singleCellShapes || state.motifs.some((name) => !motifGroups.Shapes.includes(name));
+    (state.mode === 'cube' && state.faceGrid === 1) || !state.singleCellShapes || state.motifs.some((name) => !motifGroups.Shapes.includes(name));
   for (const btn of $('motifs').querySelectorAll('[data-motif]'))
     btn.setAttribute('aria-pressed', String(state.motifs.includes(btn.dataset.motif)));
   for (const btn of $('textures').children)
@@ -909,33 +940,29 @@ function draw() {
   $('seed').value = state[seedKey()];
   productPanel.render();
   print.dataset.mode = state.mode;
-  const render = flat ? renderFlat : renderPrint;
-  const output = outputPalette(state, flat);
-  const movable = flat && isFloating(state);
+  const render = flat ? renderFlat : renderMatrix;
+  const output = outputPalette(state, true);
+  const movable = isFloating(state);
   print.classList.toggle(
     'transparent-sheet',
-    flat && !output.surface && !details(state.product)?.interior,
+    !output.surface && !details(state.product)?.interior,
   );
-  print.classList.toggle('movable', movable);
-  print.tabIndex = flat ? 0 : -1;
+  print.classList.toggle('movable', movable || !flat);
+  print.tabIndex = 0;
   const { colors, base } = output;
   const tiles = [];
   print.innerHTML = render({ ...state, ...base }, colors, tiles);
-  if (flat) {
-    drawFrame(output);
-    const metadata = document.createElementNS('http://www.w3.org/2000/svg', 'metadata');
-    metadata.id = metadataId;
-    metadata.textContent = JSON.stringify(snapshot(state));
-    print.firstElementChild.prepend(metadata);
-  }
+  drawFrame(output);
+  const metadata = document.createElementNS('http://www.w3.org/2000/svg', 'metadata');
+  metadata.id = metadataId;
+  metadata.textContent = JSON.stringify(snapshot(state));
+  print.firstElementChild.prepend(metadata);
   sizePanel.render();
   tileEditor.render(tiles, output);
   savePanel.update();
-  print.title = movable
+  print.title = !flat ? $('cube-hint').textContent : movable
     ? 'Select a tile to edit. Drag the composition to move it.'
-    : flat
-      ? 'Select a tile to edit. Use Enter and the arrow keys to browse tiles.'
-      : 'Drag horizontally to rotate';
+    : 'Select a tile to edit. Use Enter and the arrow keys to browse tiles.';
   drawPalette(output);
   renderPins();
   updateHistory();
@@ -992,7 +1019,7 @@ if (location.hash.startsWith('#composition=')) {
     const value = JSON.parse(decodeURIComponent(location.hash.slice('#composition='.length)));
     const print = readSnapshot(value.settings);
     if (typeof value.name !== 'string' || value.name.length > 60) throw Error();
-    state = { ...state, ...openArtwork(print), mode: 'flat' };
+    state = { ...state, ...openArtwork(print) };
     received = value.name;
   } catch {
     announce('Could not open that print. Try Open SVG.');

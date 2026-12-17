@@ -1,6 +1,5 @@
 import { details, sizeNote } from './products.mjs';
 import { showGuide } from './guide-overlay.mjs';
-import { formats } from './geometry.mjs';
 import {
   artboardSize,
   ratio,
@@ -22,13 +21,9 @@ export function createSizePanel({ getState, change, mobileLayout, closeEditors }
   const units = $('trim-unit');
   const bleedUnit = $('bleed-unit');
   const fields = [$('trim-width'), $('trim-height'), $('print-ppi'), $('bleed')];
-  let currentMenu, currentProduct;
-  function populate(select, flat) {
+  let currentProduct;
+  function populate(select) {
     select.replaceChildren();
-    if (!flat) {
-      for (const format of Object.keys(formats)) select.add(new Option(format));
-      return;
-    }
     let group;
     for (const p of presets) {
       if (group?.label !== p.group) {
@@ -92,7 +87,6 @@ export function createSizePanel({ getState, change, mobileLayout, closeEditors }
 
   function choose(e) {
     const id = e.target.value;
-    if (getState().mode === 'cube') return change({ format: id });
     if (id === 'custom') {
       if (!panel.open) open();
       render();
@@ -149,15 +143,11 @@ export function createSizePanel({ getState, change, mobileLayout, closeEditors }
     render();
   };
 
+  populate(picker);
+  populate(preset);
   function render() {
     const state = getState();
-    const flat = state.mode === 'flat';
-    const selected = flat ? details(state.product) : null;
-    if (currentMenu !== state.mode) {
-      currentMenu = state.mode;
-      populate(picker, flat);
-      populate(preset, flat);
-    }
+    const selected = details(state.product);
     preset.hidden = !!selected;
     $('size-context').hidden = !selected;
     if (currentProduct !== state.product?.id) {
@@ -178,7 +168,7 @@ export function createSizePanel({ getState, change, mobileLayout, closeEditors }
     const guideVisible = !!inset && $('show-trim').checked;
     print.classList.toggle('cut-guide', guideVisible);
     const custom = state.customSize || (state.trim && !match);
-    $('bleed-control').hidden = !flat || (!selected && !inset);
+    $('bleed-control').hidden = !selected && !inset;
     $('bleed-control').classList.toggle('with-bleed', guideVisible);
     $('bleed-status').textContent =
       'Bleed ' + decimal(state.bleedMm) + ' mm' + (inset && !guideVisible ? ' · Hidden' : '');
@@ -200,20 +190,15 @@ export function createSizePanel({ getState, change, mobileLayout, closeEditors }
           : 'The shaded border extends past the dashed trim line. Both guides stay out of exports.';
     $('quick-guide').checked = $('show-trim').checked;
     $('quick-guide').parentElement.hidden = !inset;
-    $('open-size').hidden = !flat || !!selected || !custom;
+    $('open-size').hidden = !!selected || !custom;
     const provisional = selected && !template && !state.customSize;
     const pixels = width + ' × ' + height + ' px';
     const edit = $('edit-dimensions');
-    edit.disabled = !flat || !$('open-size').hidden;
+    edit.disabled = !$('open-size').hidden;
     edit.classList.toggle('needs-size', Boolean(provisional));
     $('dimensions').textContent = provisional ? 'Preview · Set size' : pixels;
     edit.title = !edit.disabled ? 'Size and bleed · ' + pixels + ' · ' + ppi + ' ppi' : pixels;
     edit.setAttribute('aria-label', provisional ? 'Preview · Set size and bleed' : edit.title);
-    if (!flat) {
-      close();
-      picker.value = state.format;
-      return;
-    }
     if (selected) {
       $('size-context').textContent = [ratio(w, h), selected.item.name, selected.area?.name]
         .filter(Boolean)

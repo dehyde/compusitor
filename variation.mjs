@@ -9,7 +9,8 @@ import {
   frameSwatches,
 } from './flat.mjs';
 import { artboardSize, presets, trimPatch } from './artboard.mjs';
-import { randomStream } from './geometry.mjs';
+import { randomStream, textures } from './geometry.mjs';
+import { layoutSeed } from './compositions.mjs';
 import { details, selectionPatch, selectionFor, isPostcard } from './products.mjs';
 import { shapes, edges, isFloating } from './silhouette.mjs';
 
@@ -32,12 +33,14 @@ export const pinGroups = {
 export const parentPin = (key) => Object.keys(pinGroups).find((k) => pinGroups[k].includes(key));
 
 export function variation(state, seed) {
+  const cube = state.mode === 'cube';
+  const classic = cube && state.cubeStyle === 'classic';
   const random = randomStream(seed),
     pick = (items) => items[Math.floor(random() * items.length)];
   const fixed = (key) => state.pins.includes(key) || productLocks(state, key);
   const patch = {
     paletteSeed:
-      fixed('palette') || fixed('colorMode') ? (state.paletteSeed ?? state.flatSeed) : null,
+      fixed('palette') || fixed('colorMode') ? (state.paletteSeed ?? layoutSeed(state)) : null,
   };
   const put = (key, val) => {
     if (!fixed(key)) patch[key] = val;
@@ -60,16 +63,27 @@ export function variation(state, seed) {
     }
     patch[key] = options.filter((v) => on.includes(v));
   }
-  put('flatSeed', seed);
-  put('columns', 3 + Math.floor(random() * 12));
+  if (!fixed('flatSeed')) patch[cube ? 'seed' : 'flatSeed'] = seed;
+  if (cube) {
+    put('cubes', 4 + Math.floor(random() * 61));
+    put('spacing', Math.round(random() ** 2 * 75));
+    put('angle', Math.floor(random() * 360));
+    if (!classic) {
+      put('faceGrid', pick([1, 1, 1, 2, 2, 3]));
+      put('faceSpan', 1 + Math.floor(random() * (patch.faceGrid ?? state.faceGrid)));
+    }
+  } else put('columns', 3 + Math.floor(random() * 12));
   const spanRoll = random();
   put('gutter', Math.round(random() ** 1.5 * 23));
   put('fillMode', pick(fillModes));
   if ((patch.fillMode ?? state.fillMode) === 'frame' && patch.gutter === 0) patch.gutter = 3;
   const coverage = Math.floor(random() * 88) + 8;
   if (!fixed('palette')) put('coverage', coverage);
-  choices('motifs', motifs, state.motifs, 0.27 + random() * 0.55);
-  choices('weights', weightLevels, state.weights ?? originalWeights, 0.3 + random() * 0.5);
+  if (classic) choices('textures', textures, state.textures, 0.7);
+  else {
+    choices('motifs', motifs, state.motifs, 0.27 + random() * 0.55);
+    choices('weights', weightLevels, state.weights ?? originalWeights, 0.3 + random() * 0.5);
+  }
   if (patch.motifs && !fixed('motifs:Round waves')) patch.roundWaveStyle = 'symmetric';
   if (!fixed('output')) {
     const item = details(state.product)?.item;
@@ -98,7 +112,8 @@ export function variation(state, seed) {
   const layout = randomStream(seed ^ 0x4310abcd);
   const select = (values) => values[Math.floor(layout() * values.length)];
   const floatingPin =
-    isFloating(state) && ['placement', 'shapeSize', 'edgeStyle', 'scatter'].some(fixed);
+    isFloating(state) && (cube ? ['placement', 'shapeSize'] :
+      ['placement', 'shapeSize', 'edgeStyle', 'scatter']).some(fixed);
   if (isFloating(state) || !fixed('edgeToEdge'))
     put('shape', select(floatingPin ? ['square', 'circle'] : shapes));
   const floating = isFloating({ ...state, ...patch });
@@ -116,12 +131,12 @@ export function variation(state, seed) {
       size = Math.max(12, Math.floor(max * (0.56 + layout() * 0.44)));
     }
     put('shapeSize', size);
-    put('edgeStyle', fixed('scatter') && state.edgeStyle === 'scatter' ? 'scatter' : select(edges));
-    if ((patch.edgeStyle ?? state.edgeStyle) === 'scatter')
+    if (!cube) put('edgeStyle', fixed('scatter') && state.edgeStyle === 'scatter' ? 'scatter' : select(edges));
+    if (!cube && (patch.edgeStyle ?? state.edgeStyle) === 'scatter')
       put('scatter', 20 + Math.floor(layout() * 81));
   }
   // Draw against the new grid, including a newly selected print area.
-  put('span', 1 + Math.floor(spanRoll * tileSpanLimit({ ...state, ...patch })));
+  if (!cube) put('span', 1 + Math.floor(spanRoll * tileSpanLimit({ ...state, ...patch })));
   const fill = random() < 0.5;
   if (!floating && !isPostcard(patch.product ?? state.product)) put('edgeToEdge', fill);
   if (!fixed('palette')) {

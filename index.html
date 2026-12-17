@@ -264,7 +264,7 @@
         </section>
         <aside class="controls" aria-label="Composition controls" tabindex="0">
           <section class="card" id="structure-panel">
-            <div class="master-pins" id="master-pins" role="group" aria-label="Variation locks" hidden>
+            <div class="master-pins" id="master-pins" role="group" aria-label="Variation locks">
               <button type="button" id="lock-all"><i data-icon="lock"></i>Lock all</button>
               <button type="button" id="unlock-all"><i data-icon="unlock"></i>Unlock all</button>
             </div>
@@ -280,7 +280,7 @@
             </div>
             <div id="tile-controls" hidden>
               <div class="card-head">
-                <h2>Selected tile</h2>
+                <h2 id="selected-heading">Selected tile</h2>
                 <button class="plain-btn" id="tile-done">Done</button>
               </div>
               <div class="shape-options" id="tile-fill" role="group" aria-label="Tile style">
@@ -327,19 +327,19 @@
                       <path
                         d="M1 2h12v11H1zM15 2h16v5H15zM1 15h12v7H1zM15 9h9v13h-9zM26 9h5v13h-5z"
                       /></svg
-                    >Full grid
+                    ><span>Full grid</span>
                   </button>
                   <button value="square">
                     <svg viewBox="0 0 32 24">
                       <path d="M6 2h9v8H6zM17 2h9v13h-9zM6 12h9v10H6zM17 17h9v5h-9z" /></svg
-                    >Square
+                    ><span>Square</span>
                   </button>
                   <button value="circle">
                     <svg viewBox="0 0 32 24">
                       <path
                         d="M15 2.05A10 10 0 0 0 6.2 10H15ZM17 2.05A10 10 0 0 1 25.54 15H17ZM6 12A10 10 0 0 0 15 21.95V12ZM17 21.95A10 10 0 0 0 24.66 17H17Z"
                       /></svg
-                    >Circle
+                    ><span>Circle</span>
                   </button>
                 </div>
                 <div id="grid-fill">
@@ -387,6 +387,22 @@
                   </div>
                   <div class="ranges" id="shape-ranges"></div>
                 </div>
+              </div>
+              <div id="cube-controls" hidden>
+                <div class="ranges" id="geometry-controls"></div>
+                <fieldset class="faces">
+                  <legend>Cube faces</legend>
+                  <div class="shape-options" id="cube-style" role="group" aria-label="Cube faces">
+                    <button value="motifs">Tile motifs</button>
+                    <button value="classic">Classic</button>
+                  </div>
+                  <small id="cube-hint"></small>
+                </fieldset>
+                <div class="ranges" id="face-controls"></div>
+                <fieldset class="faces" id="classic-controls" hidden>
+                  <legend>Face textures</legend>
+                  <div class="texture-list" id="textures"></div>
+                </fieldset>
               </div>
               <div class="ranges" id="grid-controls"></div>
               <div id="gutter-group" role="group" aria-label="Gutter and fill">
@@ -451,13 +467,6 @@
                   Choose a band, pattern or corner motif to fill non-square tiles. Otherwise they stay solid.
                 </small>
                 <div class="texture-list" id="motifs"></div>
-              </fieldset>
-            </div>
-            <div id="cube-controls" hidden>
-              <div class="ranges" id="geometry-controls"></div>
-              <fieldset class="faces">
-                <legend>Face textures</legend>
-                <div class="texture-list" id="textures"></div>
               </fieldset>
             </div>
           </section>

@@ -98,7 +98,8 @@ test('invalid imported settings are rejected before they reach the artwork or ga
     assert.throws(() => saveComposition(store, 'Invalid', { ...state, ...bad }));
   }
   assert.deepEqual(savedCompositions(store), [first]);
-  const safe = readSnapshot({ ...state, html: 'ignored', mode: 'cube' });
+  assert.throws(() => readSnapshot({ ...state, mode: 'cube' }), /Box Matrix/);
+  const safe = readSnapshot({ ...state, html: 'ignored' });
   assert.deepEqual(safe, snapshot(state));
 });
 

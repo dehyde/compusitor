@@ -5,6 +5,7 @@ import { selectProduct } from '../compositions.mjs';
 import { products, selectionFor } from '../products.mjs';
 import { example } from '../print-study/materials.mjs';
 import { renderFlat } from '../flat.mjs';
+import { printSVG } from '../save-panel.mjs';
 import { outputPalette } from '../palette.mjs';
 
 function store() {
@@ -46,6 +47,20 @@ function client(bucket, user) {
       { BUCKET: bucket },
     );
 }
+test('a saved Box Matrix reopens with the same projection and edited face across sessions', async () => {
+  const bucket = store();
+  const settings = {
+    ...example(), mode: 'cube', cubeStyle: 'motifs', seed: 333, cubes: 12, angle: 115, spacing: 10,
+    faceGrid: 1, faceSpan: 1, textures: ['Dot'], motifBalance: [20, 25, 30, 25],
+    tileEdits: { 'm:333:0:0:1:0:0:1:1': { motif: 'Chevrons', level: 2 } },
+  };
+  const response = await client(bucket, 'alice')('POST', '', { name: '', settings });
+  assert.equal(response.status, 201);
+  const { entries } = await (await client(bucket, 'alice')()).json();
+  assert.equal(entries[0].name, 'Box Matrix 333');
+  assert.equal(printSVG(entries[0].settings), printSVG(settings));
+});
+
 test('each authenticated visitor can reopen their own prints across sessions and delete only their own files', async () => {
   const bucket = store();
   const first = client(bucket, 'alice'),

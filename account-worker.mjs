@@ -1,5 +1,5 @@
 import { fourthwallRequest } from './fourthwall-worker.mjs';
-import { readSnapshot } from './compositions.mjs';
+import { readSnapshot, printName } from './compositions.mjs';
 
 // Allow per-tile styling on dense grids and multi-surface projects.
 const projectLimit = 512 * 1024;
@@ -60,7 +60,7 @@ export async function libraryRequest(request, env) {
         const data = JSON.parse(raw);
         settings = readSnapshot(data.settings);
         if (typeof data.name !== 'string' || data.name.length > 60) throw Error();
-        name = data.name.trim() || 'Memphis ' + settings.flatSeed;
+        name = data.name.trim() || printName(settings);
       } catch {
         return json({ error: 'Check the composition name and settings.' }, 400);
       }

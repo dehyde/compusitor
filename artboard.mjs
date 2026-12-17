@@ -3,12 +3,11 @@ import { formats } from './geometry.mjs';
 // Trim is always an integral number of output pixels. The bleed is a physical
 // length on each side, so changing resolution preserves the requested bleed.
 export function artboardSize(settings) {
-  const flat = settings.mode !== 'cube';
-  const trim = flat && settings.trim;
+  const trim = settings.trim;
   const [w, h] = trim ? [trim.width, trim.height] : formats[settings.format];
   const ppi = trim ? trim.ppi : 300;
   // Round the whole sheet once so 1/8 inch at 300 ppi adds exactly 75 px.
-  const extra = flat ? Math.round(((settings.bleedMm ?? 0) * 2 * ppi) / 25.4) : 0;
+  const extra = Math.round(((settings.bleedMm ?? 0) * 2 * ppi) / 25.4);
   return { w, h, ppi, inset: extra / 2, width: w + extra, height: h + extra };
 }
 

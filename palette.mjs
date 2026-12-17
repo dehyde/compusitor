@@ -26,7 +26,6 @@ export const plotSize = { width: 340, height: 214 };
 // A mug's interior guides the curve, while its white exterior remains
 // printable. Only an actual substrate color can knock ink out of the art.
 function productColor(settings) {
-  if (settings.mode === 'cube') return null;
   const product = details(settings.product);
   return (product?.background ?? product?.interior)?.toUpperCase() ?? null;
 }
@@ -62,13 +61,11 @@ export function sampleColors(settings, count = settings.count) {
   return swatchSamples(settings, count).map((p) => hex(p.rgb));
 }
 // Preserve the curve and its handles. Only the sampled output colors change.
-// Print targets belong to flat art. Box Matrix keeps its original palette.
 export function outputPalette(settings, compare = false) {
   const colors = sampleColors(settings);
   const base = baseColors({ ...settings, mode: settings.mode ?? 'flat' }, colors);
-  const product = settings.mode === 'cube' ? null : details(settings.product);
-  const target =
-    settings.mode === 'cube' ? 'screen' : (product?.target ?? settings.colorTarget ?? 'screen');
+  const product = details(settings.product);
+  const target = product?.target ?? settings.colorTarget ?? 'screen';
   const surface = product?.background?.toUpperCase() ?? null;
   const anchor = productAnchor(settings);
   if (surface) {
@@ -230,8 +227,7 @@ export function baseColors(settings, colors) {
   if (settings.colorMode === 'endpoints') return { ink: colors[0], paper: colors.at(-1) };
   if (settings.colorMode === 'random') {
     // The selected pair changes with the composition seed, never with a redraw.
-    const seed =
-      settings.mode === 'flat' ? (settings.paletteSeed ?? settings.flatSeed) : settings.seed;
+    const seed = settings.paletteSeed ?? (settings.mode === 'cube' ? settings.seed : settings.flatSeed);
     const first = (Math.imul(seed ^ (seed >>> 16), 2654435761) >>> 0) % colors.length;
     const second = (first + 1 + ((seed >>> 3) % (colors.length - 1))) % colors.length;
     return { ink: colors[first], paper: colors[second] };

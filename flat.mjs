@@ -137,7 +137,7 @@ export function partition(columns, rows, maxSpan, seed) {
 
 // Every cell has the same physical size in both directions. A gutter takes the
 // same amount off both dimensions, so W - H is still a whole number of cells.
-const cell = 120;
+export const cell = 120;
 // Targets follow the same Fibonacci sequences as the original three weights.
 // Pitches and check sizes divide the cell so both axes keep equal margins.
 const scales = [
@@ -639,164 +639,25 @@ export function renderFlat(settings, colors, tileMap) {
     framed && !floating
       ? `<rect x="${leftEdge - half}" y="${topEdge - half}" width="${frameWidth}" height="${frameHeight}" fill="${frameColor}"/>`
       : '';
-  // Explicit saves keep their original waves and seeded motif order.
-  const waveName =
-    settings.roundWaveStyle === 'semicircles'
-      ? 'Semicircles'
-      : settings.roundWaveStyle === 'concentric'
-        ? 'Concentric waves'
-        : 'Round waves';
-  const weights = settings.weights ?? originalWeights;
-  // Keep the original saved key so existing drafts retain the toggle.
-  const squareTilesOnly = settings.singleCellShapes;
-  const continuous = squareTilesOnly
-    ? settings.motifs.filter((name) => !motifGroups.Shapes.includes(name))
-    : null;
-  const squareShapes = settings.requireSquareShapes
-    ? settings.motifs.filter((name) => motifGroups.Shapes.includes(name))
-    : [];
-  const random = randomStream(flatSeed ^ 0x9e3779b9);
-  const retained = [];
-  const palette = [ink, ...colors];
-  const paint = (slot) => (slot === -1 ? paper : palette[Math.min(slot, colors.length)]);
-  function drawTile({ x, y, w, h }, bounds, defaults, turn, drawGaps = false, remainder = 0) {
-    // Eighth-cell units distinguish even the smallest scattered fragments.
-    const id = [flatSeed, columns, grid.rows, x * 8, y * 8, w * 8, h * 8].join(':');
-    const edit = settings.tileEdits?.[id];
-    const tile = { ...defaults, ...edit };
-    // Test the final grid piece, including splits and fractional scatter chips.
-    // Keep manual overrides intact so disabling the rule restores them.
-    const shapesAllowed = !squareTilesOnly || w === h;
-    const shapeRequired = w === h && squareShapes.length > 0;
-    if (shapeRequired) {
-      tile.solid = false;
-      if (!motifGroups.Shapes.includes(tile.motif)) {
-        tile.motif = squareShapes.includes(defaults.motif)
-          ? defaults.motif
-          : squareShapes[Math.floor(remainder * squareShapes.length)];
-      }
-    } else if (!shapesAllowed && motifGroups.Shapes.includes(tile.motif)) {
-      tile.motif = motifGroups.Shapes.includes(defaults.motif)
-        ? continuous[Math.floor(remainder * continuous.length)] ?? null
-        : defaults.motif;
-      if (!tile.motif) tile.solid = true;
-    }
-    const { motif, solid, level } = tile;
-    const background = paint(tile.background);
-    const foreground = paint(tile.foreground);
-    const { left, top, width, height } = bounds;
-    if (tileMap)
-      tileMap.push({ id, ...bounds, ...tile, shapesAllowed, shapeRequired, edited: !!edit });
-    if (solid)
-      return `<rect x="${left}" y="${top}" width="${width}" height="${height}" fill="${background}"/>`;
-    // Fragments can also hold a whole motif, scaled to their square.
-    const tileW = postcard ? width / scale : w < 1 ? cell : w * cell - gap;
-    const tileH = postcard ? height / scale : h < 1 ? cell : h * cell - gap;
-    const mark = drawMotif(
-      motif === 'Round waves' ? waveName : motif,
-      tileW,
-      tileH,
-      foreground,
-      turn,
-      level,
-      drawGaps,
-    );
-    return `<svg x="${left}" y="${top}" width="${width}" height="${height}" viewBox="0 0 ${tileW} ${tileH}" overflow="hidden"><rect width="100%" height="100%" fill="${background}"/><g fill="${foreground}">${mark}</g></svg>`;
-  }
-
   const pieces = tiles.map((t) => outline ? survivingTiles(t, columns, outline.cells) : [t]);
   const visible = pieces.flat();
-  const mix = settings.motifBalance && motifMix(settings.motifs, settings.motifBalance);
-  const nonSquareMix = mix && squareTilesOnly && motifMix(continuous, settings.motifBalance);
-  const mixRanks = mix && tileRanks(visible, flatSeed ^ 0x58ca27be);
-  const focus = settings.accentContrast && settings.coverage > 0 &&
-    chooseAccent(colors, settings, settings.contrastMode);
-  // Don't spend the only accent on a corner hidden by the circular cut.
-  const tinted = focus && !outline && settings.shape === 'circle'
-    ? visible.filter(({x, y, w, h}) =>
-        Math.hypot(2*x + w - columns, 2*y + h - columns) <= columns - gutter / 100)
-    : visible;
-  const tintRanks = focus && tileRanks(tinted, flatSeed ^ 0x38994ff1);
-  const tintCount = Math.max(1, Math.round(tinted.length * settings.coverage / 100));
-  const supporting = focus && colors.flatMap((c, i) =>
-    [ink, paper, colors[focus.slot - 1]].includes(c) ? [] : [i + 1]);
+  const { drawTile, paintParts } = tilePainter(settings, colors, tileMap, {
+    visible, rows: grid.rows, gap, scale, postcard, outline, floating,
+  });
+  const retained = [];
   const art = pieces.map((parts) => {
-    // Consume the same six draws even for a solid or fully customized tile.
-    // Reuse the fractional part for a replacement without shifting later tiles.
-    const motifRoll = random();
-    const roll = motifRoll * settings.motifs.length;
-    const colorRoll = random();
-    const sample = Math.floor(colorRoll * colors.length);
-    const accent = colors[sample];
-    const tint = random() * 100 < settings.coverage;
-    const originalLight =
-      tint && accent && !((floating || settings.product) && accent === ink) ? sample + 1 : -1;
-    const reverse = random() < 0.4;
-    const turn = Math.floor(random() * 4);
-    const level = weights[Math.floor(random() * weights.length)];
-    const drawPiece = (piece) => {
-      const group = nonSquareMix && piece.w !== piece.h ? nonSquareMix : mix;
-      const motif = group
-        ? mixChoice(group, (mixRanks.get(piece) + 0.5) / visible.length, motifRoll)
-        : settings.motifs[Math.floor(roll)];
-      let light = originalLight;
-      if (focus && tintRanks.has(piece)) {
-        const rank = tintRanks.get(piece);
-        light = rank >= tintCount ? -1 : rank % 3 === 0 || !supporting.length
-          ? focus.slot : supporting[Math.floor(colorRoll * supporting.length)];
-      }
-      const drawGaps = reverse && ['Stripes', 'Diagonals', 'Spread arcs'].includes(motif);
-      const [background, foreground] = reverse && !drawGaps ? [0, light] : [light, 0];
-      const fixedMark = !settings.weights && (motif === 'Rings' || motif === 'Crosses');
-      const defaults = { motif, level: fixedMark ? 3 : level, foreground, background, solid: !motif };
-      return drawTile(
-        piece,
-        {
-          left: leftEdge + piece.x * dx + half,
-          top: topEdge + piece.y * dy + half,
-          width: postcard ? piece.w * dx - 2 * half : (piece.w * cell - gap) * scale,
-          height: postcard ? piece.h * dy - 2 * half : (piece.h * cell - gap) * scale,
-        },
-        defaults,
-        turn,
-        drawGaps,
-        roll % 1,
-      );
-    };
     if (outline) retained.push(...parts);
-    return parts.map(drawPiece).join('');
+    return paintParts(parts, (piece) => ({
+      left: leftEdge + piece.x * dx + half,
+      top: topEdge + piece.y * dy + half,
+      width: postcard ? piece.w * dx - 2 * half : (piece.w * cell - gap) * scale,
+      height: postcard ? piece.h * dy - 2 * half : (piece.h * cell - gap) * scale,
+    }));
   });
   const composition = floating
     ? floatingArt(settings, grid, retained, outline, art, frameColor, colors, drawTile)
     : frame + art.join('');
-  // The art stays in trim coordinates. Only the backing extends into bleed.
-  // Place it outside the disc clip but inside the product knockout mask.
-  const fillSheet = mode === 'background';
-  const inset = fillSheet ? size.inset : 0;
-  const backing = fillSheet
-    ? `<rect x="${-inset}" y="${-inset}" width="${size.width}" height="${size.height}" fill="${paintColor}"/>`
-    : '';
-  const body = backing + composition;
-  // Omit the substrate from the ink layer. A transparent fill alone would
-  // reveal the solid ink beneath inverted motifs instead of the product.
-  let drawing = body;
-  if (surface) {
-    const paint = /(fill|stroke)="(#[a-f0-9]{6})"/gi;
-    const isGround = (value) => value.toUpperCase() === paper.toUpperCase();
-    const stencil = body.replace(
-      paint,
-      (_, key, value) => key + '="' + (isGround(value) ? 'black' : 'white') + '"',
-    );
-    const inks = body.replace(paint, (match, key, value) =>
-      isGround(value) ? key + '="none"' : match,
-    );
-    drawing =
-      `<defs><mask id="substrate" maskUnits="userSpaceOnUse" x="${-inset}" y="${-inset}" width="${width + 2 * inset}" height="${height + 2 * inset}">` +
-      stencil +
-      '</mask></defs><g mask="url(#substrate)">' +
-      inks +
-      '</g>';
-  }
+  let drawing = printLayers(size, composition, mode, paintColor, surface, paper);
   // Both the printed and knockout layers use the same circular cut.
   if (floating && !outline && settings.shape === 'circle') {
     const inset = gap * scale;
@@ -860,4 +721,165 @@ function floatingArt(settings, grid, tiles, outline, art, frameColor, accents, d
     })
     .join('');
   return frames.join('') + content + chips;
+}
+
+// Both layouts allocate motifs and accents across the entire composition.
+// Projection happens after painting, so a cube's physical square stays square
+// for motif eligibility even when its screen projection is a rhombus.
+export function tilePainter(settings, colors, tileMap, options) {
+  const { flatSeed, columns, gutter, ink, paper } = settings;
+  const { visible, rows, gap, scale, postcard, outline, floating } = options;
+  // Explicit saves keep their original waves and seeded motif order.
+  const waveName =
+    settings.roundWaveStyle === 'semicircles'
+      ? 'Semicircles'
+      : settings.roundWaveStyle === 'concentric'
+        ? 'Concentric waves'
+        : 'Round waves';
+  const weights = settings.weights ?? originalWeights;
+  // Keep the original saved key so existing drafts retain the toggle.
+  const squareTilesOnly = settings.singleCellShapes;
+  const continuous = squareTilesOnly
+    ? settings.motifs.filter((name) => !motifGroups.Shapes.includes(name))
+    : null;
+  const squareShapes = settings.requireSquareShapes
+    ? settings.motifs.filter((name) => motifGroups.Shapes.includes(name))
+    : [];
+  const random = randomStream(flatSeed ^ 0x9e3779b9);
+  const palette = [ink, ...colors];
+  const paint = (slot) => (slot === -1 ? paper : palette[Math.min(slot, colors.length)]);
+  function drawTile({ x, y, w, h, faceId }, bounds, defaults, turn, drawGaps = false, remainder = 0) {
+    // Eighth-cell units distinguish even the smallest scattered fragments.
+    const id = faceId ?? [flatSeed, columns, rows, x * 8, y * 8, w * 8, h * 8].join(':');
+    const edit = settings.tileEdits?.[id];
+    const tile = { ...defaults, ...edit };
+    // Test the final grid piece, including splits and fractional scatter chips.
+    // Keep manual overrides intact so disabling the rule restores them.
+    const shapesAllowed = !squareTilesOnly || w === h;
+    const shapeRequired = w === h && squareShapes.length > 0;
+    if (shapeRequired) {
+      tile.solid = false;
+      if (!motifGroups.Shapes.includes(tile.motif)) {
+        tile.motif = squareShapes.includes(defaults.motif)
+          ? defaults.motif
+          : squareShapes[Math.floor(remainder * squareShapes.length)];
+      }
+    } else if (!shapesAllowed && motifGroups.Shapes.includes(tile.motif)) {
+      tile.motif = motifGroups.Shapes.includes(defaults.motif)
+        ? continuous[Math.floor(remainder * continuous.length)] ?? null
+        : defaults.motif;
+      if (!tile.motif) tile.solid = true;
+    }
+    const { motif, solid, level } = tile;
+    const background = paint(tile.background);
+    const foreground = paint(tile.foreground);
+    const { left, top, width, height } = bounds;
+    if (tileMap)
+      tileMap.push({ id, ...bounds, ...tile, shapesAllowed, shapeRequired, edited: !!edit });
+    if (solid)
+      return `<rect x="${left}" y="${top}" width="${width}" height="${height}" fill="${background}"/>`;
+    // Fragments can also hold a whole motif, scaled to their square.
+    const tileW = postcard ? width / scale : w < 1 ? cell : w * cell - gap;
+    const tileH = postcard ? height / scale : h < 1 ? cell : h * cell - gap;
+    const mark = drawMotif(
+      motif === 'Round waves' ? waveName : motif,
+      tileW,
+      tileH,
+      foreground,
+      turn,
+      level,
+      drawGaps,
+    );
+    return `<svg x="${left}" y="${top}" width="${width}" height="${height}" viewBox="0 0 ${tileW} ${tileH}" overflow="hidden"><rect width="100%" height="100%" fill="${background}"/><g fill="${foreground}">${mark}</g></svg>`;
+  }
+
+  const mix = settings.motifBalance && motifMix(settings.motifs, settings.motifBalance);
+  const nonSquareMix = mix && squareTilesOnly && motifMix(continuous, settings.motifBalance);
+  const mixRanks = mix && tileRanks(visible, flatSeed ^ 0x58ca27be);
+  const focus = settings.accentContrast && settings.coverage > 0 &&
+    chooseAccent(colors, settings, settings.contrastMode);
+  // Don't spend the only accent on a corner hidden by the circular cut.
+  const tinted = focus && !outline && settings.shape === 'circle'
+    ? visible.filter(({x, y, w, h}) =>
+        Math.hypot(2*x + w - columns, 2*y + h - columns) <= columns - gutter / 100)
+    : visible;
+  const tintRanks = focus && tileRanks(tinted, flatSeed ^ 0x38994ff1);
+  const tintCount = Math.max(1, Math.round(tinted.length * settings.coverage / 100));
+  const supporting = focus && colors.flatMap((c, i) =>
+    [ink, paper, colors[focus.slot - 1]].includes(c) ? [] : [i + 1]);
+  function paintParts(parts, bounds) {
+    // Consume the same six draws even for a solid or fully customized tile.
+    // Reuse the fractional part for a replacement without shifting later tiles.
+    const motifRoll = random();
+    const roll = motifRoll * settings.motifs.length;
+    const colorRoll = random();
+    const sample = Math.floor(colorRoll * colors.length);
+    const accent = colors[sample];
+    const tint = random() * 100 < settings.coverage;
+    const originalLight =
+      tint && accent && !((floating || settings.product) && accent === ink) ? sample + 1 : -1;
+    const reverse = random() < 0.4;
+    const turn = Math.floor(random() * 4);
+    const level = weights[Math.floor(random() * weights.length)];
+    const drawPiece = (piece) => {
+      const group = nonSquareMix && piece.w !== piece.h ? nonSquareMix : mix;
+      const motif = group
+        ? mixChoice(group, (mixRanks.get(piece) + 0.5) / visible.length, motifRoll)
+        : settings.motifs[Math.floor(roll)];
+      let light = originalLight;
+      if (focus && tintRanks.has(piece)) {
+        const rank = tintRanks.get(piece);
+        light = rank >= tintCount ? -1 : rank % 3 === 0 || !supporting.length
+          ? focus.slot : supporting[Math.floor(colorRoll * supporting.length)];
+      }
+      const drawGaps = reverse && ['Stripes', 'Diagonals', 'Spread arcs'].includes(motif);
+      const [background, foreground] = reverse && !drawGaps ? [0, light] : [light, 0];
+      const fixedMark = !settings.weights && (motif === 'Rings' || motif === 'Crosses');
+      const defaults = { motif, level: fixedMark ? 3 : level, foreground, background, solid: !motif };
+      return drawTile(
+        piece,
+        bounds(piece),
+        defaults,
+        turn,
+        drawGaps,
+        roll % 1,
+      );
+    };
+    return parts.map(drawPiece).join('');
+  }
+  return { drawTile, paintParts };
+}
+
+export function printLayers(size, composition, mode, paintColor, surface, paper) {
+  const { w: width, h: height } = size;
+  // The art stays in trim coordinates. Only the backing extends into bleed.
+  // Place it outside the disc clip but inside the product knockout mask.
+  const fillSheet = mode === 'background';
+  const inset = fillSheet ? size.inset : 0;
+  const backing = fillSheet
+    ? `<rect x="${-inset}" y="${-inset}" width="${size.width}" height="${size.height}" fill="${paintColor}"/>`
+    : '';
+  const body = backing + composition;
+  // Omit the substrate from the ink layer. A transparent fill alone would
+  // reveal the solid ink beneath inverted motifs instead of the product.
+  let drawing = body;
+  if (surface) {
+    // Transparent face gutters also occlude any cubes behind them.
+    const paint = /(fill|stroke)="(#[a-f0-9]{6}|transparent)"/gi;
+    const isGround = (value) => value === 'transparent' || value.toUpperCase() === paper.toUpperCase();
+    const stencil = body.replace(
+      paint,
+      (_, key, value) => key + '="' + (isGround(value) ? 'black' : 'white') + '"',
+    );
+    const inks = body.replace(paint, (match, key, value) =>
+      isGround(value) ? key + '="none"' : match,
+    );
+    drawing =
+      `<defs><mask id="substrate" maskUnits="userSpaceOnUse" x="${-inset}" y="${-inset}" width="${width + 2 * inset}" height="${height + 2 * inset}">` +
+      stencil +
+      '</mask></defs><g mask="url(#substrate)">' +
+      inks +
+      '</g>';
+  }
+  return drawing;
 }

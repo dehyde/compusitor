@@ -4,8 +4,9 @@ import { savePrint, site } from './account.mjs';
 import { artboardSize } from './artboard.mjs';
 import { tagPNG, pngArchive } from './png.mjs';
 import { renderFlat } from './flat.mjs';
+import { renderMatrix } from './matrix.mjs';
 import { outputPalette } from './palette.mjs';
-import { readSnapshot } from './compositions.mjs';
+import { readSnapshot, printName } from './compositions.mjs';
 
 const $ = (id) => document.getElementById(id);
 const svgBlob = () =>
@@ -39,7 +40,7 @@ async function png(blob, state, size = artboardSize(state)) {
       ),
     );
     canvas.width = canvas.height = 0;
-    return state.mode === 'flat' ? tagPNG(file, ppi) : file;
+    return tagPNG(file, ppi);
   } finally {
     URL.revokeObjectURL(url);
   }
@@ -47,7 +48,8 @@ async function png(blob, state, size = artboardSize(state)) {
 
 export function printSVG(design) {
   const { colors, base } = outputPalette(design);
-  return renderFlat({ ...design, ...base }, colors);
+  const render = design.mode === 'cube' ? renderMatrix : renderFlat;
+  return render({ ...design, ...base }, colors);
 }
 export async function downloadProduct(designs, progress) {
   const { item } = details(designs[0].product);
@@ -92,7 +94,7 @@ export function artworkPNG(state) {
     );
   return png(
     new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }),
-    { ...state, mode: 'flat' },
+    state,
     size,
   );
 }
@@ -188,7 +190,7 @@ export function createSavePanel({ getState, load, closeEditors, mobileLayout, an
       img.src = URL.createObjectURL(blob);
       $('print').append(img);
       $('press-hint').hidden = false;
-      imageFile = new File([blob], 'memphis-' + state.flatSeed + '.png', { type: 'image/png' });
+      imageFile = new File([blob], printName(state).toLowerCase().replaceAll(' ', '-') + '.png', { type: 'image/png' });
       if (navigator.share && navigator.canShare?.({ files: [imageFile] })) {
         canShare = true;
         imageAction.querySelector('span').textContent = 'Save or share';
@@ -225,15 +227,8 @@ export function createSavePanel({ getState, load, closeEditors, mobileLayout, an
 
   function update() {
     const state = getState();
-    const flat = state.mode === 'flat';
-    $('save').hidden =
-      $('mobile-save').hidden =
-      $('gallery').hidden =
-      $('mobile-gallery').hidden =
-        !flat;
-    if (!flat) close();
     if (!dialog.open) return;
-    name.placeholder = 'Memphis ' + state.flatSeed;
+    name.placeholder = printName(state);
     status.textContent = '';
     updatePreview(state);
   }

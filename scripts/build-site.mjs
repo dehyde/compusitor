@@ -45,6 +45,7 @@ for (const name of [
   'tile-editor.mjs',
   'silhouette.mjs',
   'geometry.mjs',
+  'matrix.mjs',
   'curve-editor.mjs',
   'palette.mjs',
   'save-panel.mjs',

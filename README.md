@@ -50,7 +50,15 @@ The **Gutter** slider under **Structure** sets the same width between tiles and 
 - **Frame** colors the gutters and a matching border. At zero gutter the frame disappears. Floating frames follow the shape and leave gaps between scattered pieces.
 - **Background** fills the whole sheet through the bleed, even at zero gutter. On colored products, transparent parts of the motifs still reveal the product.
 
-**Box Matrix** arranges textured cubes on a three-dimensional lattice. Change the cube count, spacing, face textures, and artboard format. Drag the print horizontally or use the rotation slider to orbit the matrix. Each mode keeps its own seed and structure settings. Generate a variation or enter a seed to recall the layout. Both modes share the artboard format and palette. Undo and redo step through edits. Save a composition to your account to keep it across devices.
+## Box Matrix
+
+Use the switch above the canvas on desktop or open **Structure** on mobile. **Fit matrix** fits the complete cluster to the print area. **Floating** places a smaller cluster on the sheet. **Sphere** arranges whole cubes in a rounded volume. Both floating layouts offer placement presets, size and manual positioning.
+
+- Drag a cube horizontally to rotate the view. Drag empty space to move a floating matrix, or Shift-drag over a face. The arrow keys move a floating selection when the canvas has focus.
+- **Tile motifs** starts with one tile on each face. **Columns per face** goes up to a 3 × 3 grid. Increase **Maximum tile span** to merge cells. The generator checks square rules on the face before projecting it. Motif balance and accent coverage apply across the matrix. Some tiles can be behind other cubes.
+- Click or tap a tile to edit its colors, motif, weight or solid fill. Edits follow that physical face through rotation. Gutter and Frame apply to each face. Background covers the entire artboard and bleed.
+- **Classic** keeps the original arc, dot and solid face textures. Return to **Tile motifs** for individual tile editing. Variation respects the selected style, pins, product requirements and per-area settings.
+- Both layouts share the palette, motifs, print sizes, product catalog, previews, account gallery and export tools. Each layout keeps its own seed. Different print areas of one product can use different layouts.
 
 On mobile, the bottom toolbar opens structure and color sheets while the composition remains visible. On desktop, scroll the right panel past **Structure** to **Color Coordinates**. The live color space, palette and curve controls are always expanded. The artboard and header stay in place.
 
@@ -58,7 +66,7 @@ On mobile, the bottom toolbar opens structure and color sheets while the composi
 
 Light and dark can be pure black and white, the curve endpoints, a deterministic pair of sampled colors, or the darkest and brightest sampled colors by relative luminance. Random palette colors change with the composition seed. Existing saved custom ink and paper colors remain available as Saved custom colors.
 
-**Emphasize one color** starts on for flat compositions. **Auto** looks for one swatch that stands apart from the rest after fitting to the print palette. Choose hue, saturation, lightness, Lab red–green or Lab blue–yellow to favor a particular difference. A dot marks the chosen accent. Shuffle the palette or generate a variation to try a stronger contrast. Pinned points and the product color stay fixed. A limited range of yarns or inks may soften the result. **Accent coverage** sets how many tiles use color. About a third of those favor the accent when other supporting colors are available. Set coverage to zero for ink and paper alone. Turn emphasis off to restore the original sampling. Earlier designs retain their colors until the palette is shuffled or emphasis is explicitly changed.
+**Emphasize one color** starts on in both layouts. **Auto** looks for one swatch that stands apart from the rest after fitting to the print palette. Choose hue, saturation, lightness, Lab red–green or Lab blue–yellow to favor a particular difference. A dot marks the chosen accent. Shuffle the palette or generate a variation to try a stronger contrast. Pinned points and the product color stay fixed. A limited range of yarns or inks may soften the result. **Accent coverage** sets how many tiles use color. About a third of those favor the accent when other supporting colors are available. Set coverage to zero for ink and paper alone. Turn emphasis off to restore the original sampling. Earlier designs retain their colors until the palette is shuffled or emphasis is explicitly changed.
 
 ## Variations and pins
 
@@ -134,7 +142,7 @@ For private Sites hosting, keep a stable server-only `FOURTHWALL_SESSION_KEY` (3
 
 Fourthwall can use different names for a storefront and its dashboard. If the storefront is `example-shop.fourthwall.com` and the verified dashboard address starts with `https://admin.fourthwall.com/store/studio/`, set the server variable `FOURTHWALL_DASHBOARD_SLUGS` to `{"example-shop":"studio"}`. Each entry affects only that store’s designer links. Existing connections pick up the mapping on the next request after deployment.
 
-## Color limits for flat prints
+## Color limits for prints
 
 Open **Colors** on mobile or use the inline **Color Coordinates** panel on desktop. On Screen and Custom artboards, select a target to limit the palette as you drag. The live counts compare your original palette with the available references. This works with RGB, HSL and Lab. The small dots show reference colors, and dotted lines connect a requested sample to its replacement. A narrow band above a changed swatch shows its original color.
 
@@ -159,7 +167,7 @@ The optional [print study](./print-study/) shows an illustrated T-shirt, a poste
 
 For either ink product, download an sRGB test PNG with labeled color patches. The shirt uses the standard 12 × 16 inch front at 150 ppi. Posters use 10 × 10 or 12 × 16 inches at 300 ppi, rotated for landscape. The labels are part of the sample sheet. Check a real sample on the intended product and blank before relying on a close match. The print study runs locally and places no orders.
 
-## Save a flat composition
+## Save a composition
 
 Refreshing the same tab restores the current draft, including all print areas, the active side, palette and pins. This working copy lasts for the tab session. Use **Save to account** to keep an online copy available across devices.
 
@@ -167,7 +175,7 @@ Open **Save** in the top bar on desktop or the bottom toolbar on mobile.
 
 - Give the composition a name or use its seed. Select **Save to account** to add an editable snapshot to your private online library. Each save includes all print areas.
 - Open **Gallery** beside Save to browse thumbnails or search by name or product. Select a print to preview it. Swipe across the preview on mobile or use the left and right arrows. Only **Open in editor** replaces the current composition. You can undo opening a print.
-- Use **Save SVG** to keep an editable copy outside this browser. On any device, choose **Open SVG** in Gallery. The playground reads the settings embedded in new Memphis SVGs and redraws the seed, tiles, frame and palette. Older SVGs without settings remain usable as vector images.
+- Use **Save SVG** to keep an editable copy outside this browser. On any device, choose **Open SVG** in Gallery. The playground reads the settings embedded in new flat and Box Matrix SVGs and redraws the composition. Older SVGs without settings remain usable as vector images.
 - Use **Save PNG** for an image at the artboard dimensions. Phones that support file sharing offer **Save or share**. You can also touch and hold the preview while the panel is open.
 
 The deployed Sites worker uses a private R2 bucket bound as `BUCKET` and the verified Sites identity on each request. Run `node scripts/build-site.mjs` from the Sites checkout with esbuild installed and the platform’s hosting configuration present. Only deploy behind the authenticating gateway. The static edition opens the hosted site with the composition in a URL fragment for confirmation. Previous browser saves are read-only. Open a legacy print and save it to the account to migrate it. **Export** also downloads PNGs and SVGs, including editable settings in flat SVGs.

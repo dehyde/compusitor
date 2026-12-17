@@ -6,14 +6,14 @@ import { readSnapshot, snapshot } from '../compositions.mjs';
 import { renderFlat } from '../flat.mjs';
 import { outputPalette } from '../palette.mjs';
 
-test('preset sizes and pixel density survive editable artwork, without affecting cube dimensions', () => {
+test('preset sizes and pixel density survive editable artwork, in both layouts', () => {
   for (const preset of presets) {
     const state = readSnapshot({ ...example(), ...trimPatch(preset), bleedMm: 3 });
     const { w, h, ppi, inset } = artboardSize(state);
     assert.deepEqual([w, h, ppi], [preset.width, preset.height, preset.ppi]);
     assert.equal(inset, Math.round((6 * ppi) / 25.4) / 2);
     assert.deepEqual(readSnapshot(JSON.parse(JSON.stringify(snapshot(state)))), state);
-    assert.equal(artboardSize({ ...state, mode: 'cube' }).inset, 0);
+    assert.deepEqual(artboardSize({ ...state, mode: 'cube' }), artboardSize(state));
   }
 });
 test('bleed surrounds identical trim geometry and never adds guides to the SVG', () => {
